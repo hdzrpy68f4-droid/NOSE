@@ -630,10 +630,10 @@ function watchedMaths() {
   check('build.sh syntax-checks js/b2b-rank and fingerprints it like the other bundles',
     [/^ +node --check "\$old"/m.test(build), /^fingerprint js +b2b-rank js$/m.test(build)], [true, true]);
   const lines = build.split('\n');
-  const from = lines.findIndex(l => l.startsWith('# The dispensary ranking engine (js/b2b-rank)'));
+  const from = lines.findIndex(l => l.startsWith('# The shared files, in the order they read each other'));
   const to = from < 0 ? -1 : lines.findIndex((l, i) => i > from && l === 'done');
   const rule = from >= 0 && to > from ? lines.slice(from, to + 1).join('\n') : null;
-  check('build.sh holds the load-order rule for it, from its comment to its "done"', rule !== null && rule.includes("'/js/b2b-rank\\.") && rule.includes("'/js/match-math\\."), true);
+  check('build.sh holds the load-order rule for it, from its comment to its "done"', rule !== null && / b2b-rank:match-math[ ;]/.test(rule), true);
   const run = html => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2b-rank-rule-'));
     fs.writeFileSync(path.join(dir, 'page.html'), html);

@@ -181,31 +181,6 @@ for f in "${HTML[@]}"; do
   fi
 done
 
-# The app bundle takes its maths from js/match-math (window.NoseMatch), so every
-# page that loads js/nose must load js/match-math first. Both are deferred
-# scripts, which run in document order. (grep finding nothing is the normal
-# case on most pages; "|| true" keeps pipefail from ending the build there.)
-for f in "${HTML[@]}"; do
-  n=$(grep -n -m1 '/js/nose\.[0-9a-f]*\.js' "$f" | cut -d: -f1 || true)
-  [ -n "$n" ] || continue
-  m=$(grep -n -m1 '/js/match-math\.[0-9a-f]*\.js' "$f" | cut -d: -f1 || true)
-  if [ -z "$m" ] || [ "$m" -ge "$n" ]; then
-    echo "FAIL: $f loads js/nose without js/match-math before it"; exit 1
-  fi
-done
-
-# The dispensary ranking engine (js/b2b-rank) reads its maths from
-# window.NoseMatch too, so the same rule holds for it. No page loads it yet.
-# test/b2b-rank-test.js runs these lines, from this comment to the "done".
-for f in "${HTML[@]}"; do
-  n=$(grep -n -m1 '/js/b2b-rank\.[0-9a-f]*\.js' "$f" | cut -d: -f1 || true)
-  [ -n "$n" ] || continue
-  m=$(grep -n -m1 '/js/match-math\.[0-9a-f]*\.js' "$f" | cut -d: -f1 || true)
-  if [ -z "$m" ] || [ "$m" -ge "$n" ]; then
-    echo "FAIL: $f loads js/b2b-rank without js/match-math before it"; exit 1
-  fi
-done
-
 # The shared files, in the order they read each other: each reads the window
 # global of the one it names when it runs, so on every page that loads it
 # that one must load first, on an earlier line - deferred scripts run in
@@ -215,10 +190,14 @@ done
 #   js/b2b-widget  after js/aroma-bar     renderBar(), NoseBar
 #                  after js/b2b-rank      palateFrom(), rank() and the rest, NoseRank
 #                  after js/b2b-strings   every word it shows, NoseStrings
-# (js/b2b-rank after js/match-math is the rule above.)
-# test/b2b-widget-test.mjs runs these lines, from this comment to the "done".
+#   js/b2b-rank    after js/match-math    all of its maths, NoseMatch
+# (js/nose reads NoseMatch too; it follows js/aroma-bar, which follows js/match-math.)
+# (grep finding nothing is the normal case on most pages; "|| true" keeps
+# pipefail from ending the build there.)
+# test/b2b-widget-test.mjs and test/b2b-rank-test.js run these lines, from
+# this comment to the "done".
 for f in "${HTML[@]}"; do
-  for pair in aroma-bar:match-math nose:aroma-bar b2b-widget:aroma-bar b2b-widget:b2b-rank b2b-widget:b2b-strings; do
+  for pair in aroma-bar:match-math nose:aroma-bar b2b-widget:aroma-bar b2b-widget:b2b-rank b2b-widget:b2b-strings b2b-rank:match-math; do
     later=${pair%%:*} earlier=${pair##*:}
     n=$(grep -n -m1 "/js/${later}\\.[0-9a-f]*\\.js" "$f" | cut -d: -f1 || true)
     [ -n "$n" ] || continue
