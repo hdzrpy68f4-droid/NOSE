@@ -45,6 +45,7 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const JS = path.join(ROOT, 'js');
 const matchLib = require(path.join(ROOT, 'scripts/lib/match.js'));
+const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
 const M = matchLib.load();
 const golden = require(path.join(ROOT, 'test/fixtures/match-golden.json'));
 const { FEED_FIELDS, FEED_STORE_FIELDS } = require(path.join(ROOT, 'netlify/functions/lib/b2b-store.js'));
@@ -62,7 +63,7 @@ const numbersOf = list => list.map(e => [e.batch.batch_id, e.score, e.shown, e.b
 
 /* ===================================================== one file, two ways */
 
-const files = fs.readdirSync(JS).filter(f => /^b2b-rank(\.[0-9a-f]{8})?\.js$/.test(f));
+const files = builtFiles(JS, 'b2b-rank', 'js');
 check('exactly one js/b2b-rank.<hash>.js', files.length, 1);
 if (files.length !== 1) {
   console.error('\nb2b-rank-test: cannot go on without exactly one engine file - run: bash build.sh');

@@ -83,7 +83,7 @@ function oldMaths(bundlePath) {
 function todaysMaths() {
   const M = require(path.join(ROOT, 'scripts/lib/match.js')).load();
   const jsDir = path.join(ROOT, 'js');
-  const bundles = fs.readdirSync(jsDir).filter(f => /^nose(\.[0-9a-f]{8})?\.js$/.test(f));
+  const bundles = require(path.join(ROOT, 'scripts/lib/built.js')).builtFiles(jsDir, 'nose', 'js');
   if (bundles.length !== 1) throw new Error(`expected exactly one js/nose.<hash>.js, found ${bundles.length}`);
   const lines = fs.readFileSync(path.join(jsDir, bundles[0]), 'utf8').split('\n');
   const code = [...block(lines, '    const PROFILES = [', l => l.startsWith('    ];')), '    ];'].join('\n');

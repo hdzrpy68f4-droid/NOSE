@@ -64,6 +64,7 @@ const BEACON = path.join(ROOT, 'netlify/lib/beacon.js');
 const APP_HTML = path.join(ROOT, 'app.html');
 const PRIVACY = path.join(ROOT, 'privacy/index.html');
 const M = require(path.join(ROOT, 'scripts/lib/match.js')).load();
+const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
 const golden = require(path.join(ROOT, 'test/fixtures/match-golden.json'));
 
 /* A run that stops on a promise nothing keeps alive exits 0 quietly. Only
@@ -191,7 +192,7 @@ function pieceOf(src, opening) {
 
 async function main() {
   const jsDir = path.join(ROOT, 'js');
-  const bundles = fs.readdirSync(jsDir).filter(f => /^nose(\.[0-9a-f]{8})?\.js$/.test(f));
+  const bundles = builtFiles(jsDir, 'nose', 'js');
   check('exactly one js/nose.<hash>.js', bundles.length, 1);
   const app = fs.readFileSync(path.join(jsDir, bundles[0]), 'utf8');
   const voteSrc = fs.readFileSync(VOTE, 'utf8');

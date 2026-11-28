@@ -44,7 +44,7 @@ const ROOT = path.resolve(__dirname, '..');
 const FAMILY_KEYS = ['citrus', 'earthy', 'spice', 'pine', 'floral', 'herbal'];
 const NAMES = FAMILY_KEYS.flatMap(f => [`--${f}`, `--${f}-text`]);
 const SKIP_DIRS = new Set(['node_modules', '.git', 'vendor', 'b2b-out', 'wip', '.netlify']);
-const TOKENS_FILE = /^tokens(\.[0-9a-f]{8})?\.css$/;
+const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
 const MIN_RATIO = 4.5;
 
 let failures = 0;
@@ -69,7 +69,7 @@ function walk(dir, out = []) {
 }
 
 /* ---- 1. one tokens file, twelve properties, nothing else ---------------- */
-const tokenFiles = fs.readdirSync(path.join(ROOT, 'css')).filter(f => TOKENS_FILE.test(f)).map(f => `css/${f}`);
+const tokenFiles = builtFiles(path.join(ROOT, 'css'), 'tokens', 'css').map(f => `css/${f}`);
 const tokens = {};
 let tokensPath = null;
 if (check(`one tokens file: ${tokenFiles.join(', ') || 'none'}`, tokenFiles.length === 1,
@@ -150,7 +150,7 @@ if (haveTokens) {
   const fills = FAMILY_KEYS.map(fill);
   const same = (a, b) => JSON.stringify(a.map(up)) === JSON.stringify(b.map(up));
 
-  const bars = fs.readdirSync(path.join(ROOT, 'js')).filter(f => /^aroma-bar(\.[0-9a-f]{8})?\.js$/.test(f));
+  const bars = builtFiles(path.join(ROOT, 'js'), 'aroma-bar', 'js');
   if (check(`one js/aroma-bar: ${bars.join(', ') || 'none'}`, bars.length === 1)) {
     let bar = null, err = '';
     try { bar = require(path.join(ROOT, 'js', bars[0])); } catch (e) { err = e.message; }
@@ -163,7 +163,7 @@ if (haveTokens) {
               || `order ${bar.FAMILY_ORDER}` : `could not load it: ${err}`);
   }
 
-  const heroes = fs.readdirSync(path.join(ROOT, 'js')).filter(f => /^hero(\.[0-9a-f]{8})?\.js$/.test(f));
+  const heroes = builtFiles(path.join(ROOT, 'js'), 'hero', 'js');
   /* js/hero's FILLS went on 2026-11-18: the desk moved into js/aroma-bar and takes FAMILIES' colours. */
   check(`js/hero holds no copy of the fills: ${heroes.join(', ') || 'none'}`,
     heroes.length === 1 && !/#[0-9A-Fa-f]{6}/.test(read(`js/${heroes[0]}`)));
@@ -224,7 +224,7 @@ if (haveTokens) {
   const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const sheets = [...fs.readdirSync(path.join(ROOT, 'css')).filter(f => f.endsWith('.css') && !f.startsWith('b2b-widget')).map(f => `css/${f}`),
-    ...fs.readdirSync(ROOT).filter(f => /^family(\.[0-9a-f]{8})?\.css$/.test(f))];
+    ...builtFiles(ROOT, 'family', 'css')];
   const faint = sheets.filter(f => /outline(-color)?\s*:[^;}]*rgba\(/.test(stripCss(read(f))));
   check('no stylesheet of the site draws an outline in a translucent colour', !faint.length, faint.join(', '));
   const world = sheets.find(f => /^css\/world(\.[0-9a-f]{8})?\.css$/.test(f));

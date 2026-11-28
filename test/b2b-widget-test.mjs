@@ -67,6 +67,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
 
 let finished = false;
 process.on('exit', code => {
@@ -106,7 +107,7 @@ if (!playwright) {
 /* --- the built files ------------------------------------------------------ */
 
 function built(dir, stem, ext) {
-  const all = fs.readdirSync(path.join(ROOT, dir)).filter(f => new RegExp(`^${stem}(\\.[0-9a-f]{8})?\\.${ext}$`).test(f));
+  const all = builtFiles(path.join(ROOT, dir), stem, ext);
   const hashed = all.filter(f => /\.[0-9a-f]{8}\./.test(f));
   if (all.length !== 1 || hashed.length !== 1) {
     console.error(`FAIL: expected one built ${dir}/${stem}.<hash>.${ext}, found ${all.length ? all.join(', ') : 'none'} - run: bash build.sh`);

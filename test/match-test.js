@@ -35,6 +35,7 @@ const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
 const matchLib = require(path.join(ROOT, 'scripts/lib/match.js'));
+const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
 const golden = require(path.join(ROOT, 'test/fixtures/match-golden.json'));
 
 let failures = 0;
@@ -49,7 +50,7 @@ const decode = v => (v && typeof v === 'object' && !Array.isArray(v) && typeof v
 
 /* --- one file, loadable both ways ---------------------------------------- */
 const jsDir = path.join(ROOT, 'js');
-const files = fs.readdirSync(jsDir).filter(f => /^match-math(\.[0-9a-f]{8})?\.js$/.test(f));
+const files = builtFiles(jsDir, 'match-math', 'js');
 check('exactly one js/match-math.<hash>.js', files.length, 1);
 const file = path.join(jsDir, files[0]);
 const M = matchLib.load();
@@ -70,7 +71,7 @@ check('it exports the maths, frozen',
 }
 
 /* --- the app takes all of it from there, and nothing else holds a copy ---- */
-const bundles = fs.readdirSync(jsDir).filter(f => /^nose(\.[0-9a-f]{8})?\.js$/.test(f));
+const bundles = builtFiles(jsDir, 'nose', 'js');
 check('exactly one js/nose.<hash>.js', bundles.length, 1);
 const app = fs.readFileSync(path.join(jsDir, bundles[0]), 'utf8');
 const MATHS = /\bfunction\s+(normalize|cosine|matchBand|shownScore|sanitizeTerps|averageProfiles|coerce|total)\s*\(|\bconst\s+(TERPENES|TERP_ALIAS)\s*=/g;

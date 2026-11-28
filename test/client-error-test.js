@@ -24,6 +24,7 @@ for (const k of ['NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN', 'NETLIFY_BLOBS_CONTEXT
 const fs = require('fs');
 const path = require('path');
 const { ROOT, makeBlobs, loadFunctions, quietly } = require('./lib/functions-harness.js');
+const { builtFiles } = require('../scripts/lib/built.js');
 
 let finished = false;
 process.on('exit', code => {
@@ -58,7 +59,7 @@ async function main() {
   }
 
   /* Every name the app's step() is called with. */
-  const bundles = fs.readdirSync(path.join(ROOT, 'js')).filter(f => /^nose(\.[0-9a-f]{8})?\.js$/.test(f));
+  const bundles = builtFiles(path.join(ROOT, 'js'), 'nose', 'js');
   check('exactly one js/nose.<hash>.js', bundles.length, 1);
   const app = fs.readFileSync(path.join(ROOT, 'js', bundles[0]), 'utf8');
   check('the bundle reports a failed step as "init:" + its name', app.includes("window.__noseReport('init:'+name,"), true);

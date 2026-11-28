@@ -12,14 +12,13 @@
  * js/match-math.js counts, as build.sh's own fingerprint() allows.
  */
 
-const fs = require('fs');
 const path = require('path');
+const { builtFiles } = require('./built');
 
 const JS_DIR = path.resolve(__dirname, '../../js');
-const FILE = /^match-math(\.[0-9a-f]{8})?\.js$/;
 
 function matchFile(dir = JS_DIR) {
-  const found = fs.readdirSync(dir).filter(f => FILE.test(f));
+  const found = builtFiles(dir, 'match-math', 'js');
   if (found.length !== 1) {
     throw new Error(`expected exactly one js/match-math.<hash>.js, found ${found.length ? found.join(', ') : 'none'}` +
                     ' - run: bash build.sh');

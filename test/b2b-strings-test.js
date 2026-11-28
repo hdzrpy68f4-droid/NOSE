@@ -31,6 +31,7 @@ const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
 const JS = path.join(ROOT, 'js');
+const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
 
 /* The prompt's words - relax, calm, sleep, energ, focus, uplift, euphor,
    sedat, mood, high, buzz, stoned, pain, anxiety, stress, treat, relief, cure
@@ -59,10 +60,10 @@ function check(name, actual, expected) {
   console.log(`FAIL  ${name}\n      expected ${e.slice(0, 400)}\n      actual   ${a.slice(0, 400)}`);
 }
 
-function one(dir, re, what) {
-  const found = fs.readdirSync(dir).filter(f => re.test(f));
+function one(dir, stem, ext) {
+  const found = builtFiles(dir, stem, ext);
   if (found.length !== 1) {
-    console.error(`b2b-strings-test: expected exactly one ${what}, found ${found.length ? found.join(', ') : 'none'} - run: bash build.sh`);
+    console.error(`b2b-strings-test: expected exactly one js/${stem}.<hash>.${ext}, found ${found.length ? found.join(', ') : 'none'} - run: bash build.sh`);
     process.exit(1);
   }
   return path.join(dir, found[0]);
@@ -102,7 +103,7 @@ function barWords(bar) {
 }
 
 function main() {
-  const file = one(JS, /^b2b-strings(\.[0-9a-f]{8})?\.js$/, 'js/b2b-strings.<hash>.js');
+  const file = one(JS, 'b2b-strings', 'js');
   const src = fs.readFileSync(file, 'utf8');
   const S = require(file);
 
@@ -159,7 +160,7 @@ function main() {
   const M = require(path.join(ROOT, 'scripts/lib/match.js')).load();
   const labels = [1, 0.8, 0.6, 0].map(s => M.matchBand(s)[0]);
   check('the match labels listed are matchBand()\'s own, from the strongest band down', S.SHOWN_FROM_OTHER_FILES.matchLabels, labels);
-  const barFile = one(JS, /^aroma-bar(\.[0-9a-f]{8})?\.js$/, 'js/aroma-bar.<hash>.js');
+  const barFile = one(JS, 'aroma-bar', 'js');
   const BAR = require(barFile);
   check('the family labels listed are js/aroma-bar\'s FAMILIES, in FAMILY_ORDER',
     S.SHOWN_FROM_OTHER_FILES.familyLabels, BAR.FAMILY_ORDER.map(k => BAR.FAMILIES[k].label));
@@ -187,7 +188,7 @@ function main() {
   }
 
   /* --- the widget reads these words, and only these --------------------------- */
-  const widgetFile = one(JS, /^b2b-widget(\.[0-9a-f]{8})?\.js$/, 'js/b2b-widget.<hash>.js');
+  const widgetFile = one(JS, 'b2b-widget', 'js');
   const widget = fs.readFileSync(widgetFile, 'utf8');
   const used = [...new Set((widget.match(/\bS\.(\w+)/g) || []).map(m => m.slice(2)))].sort();
   check('every word the widget reads is in the strings file', used.filter(k => !(k in S.default)), []);
