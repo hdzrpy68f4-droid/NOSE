@@ -174,7 +174,8 @@ async function quietly(fn) {
 /* ------------------------------------------------- the app, from its bundle */
 
 /* One top-level piece of the bundle's source, by its opening text: from there
-   to the bracket that closes the first one opened, quotes stepped over. */
+   to the bracket that closes the first one opened, quotes and comments stepped
+   over (an apostrophe in a comment is not a quote). */
 function pieceOf(src, opening) {
   const at = src.indexOf(opening);
   if (at < 0) return null;
@@ -183,6 +184,8 @@ function pieceOf(src, opening) {
   for (let i = open; i < src.length; i++) {
     const c = src[i];
     if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+    if (c === '/' && src[i + 1] === '/') { i = src.indexOf('\n', i); if (i < 0) return null; continue; }
+    if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 1; if (i < 1) return null; continue; }
     if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
     if (c === '{' || c === '[') depth++;
     if (c === '}' || c === ']') { depth--; if (depth === 0) return src.slice(at, i + 1); }
@@ -471,6 +474,8 @@ async function main() {
 
   /* The bundle's own pieces, run as the page runs them on the default /app
      pair, with the maths from js/match-math.*.js and a beacon that records. */
+  const quoted = "function f(){ // the jar's name\n  /* it's } here */ return ['}']; }";
+  check('pieceOf() steps over an apostrophe or a bracket in a comment, and a bracket in a string', pieceOf(`${quoted}\nnext();`, 'function f('), quoted);
   const sent = [];
   const pieces = ['const PROFILES =', 'const SMELL_NOTES=', 'function chosenNotes(', 'function profileById(', 'function palateProfiles(', 'function palateVector(',
                   'function reportableId(', 'function resetFeedback(', 'function sendFeedback('].map(o => pieceOf(app, o));
