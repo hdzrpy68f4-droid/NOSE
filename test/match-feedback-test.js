@@ -184,6 +184,7 @@ function pieceOf(src, opening) {
   for (let i = open; i < src.length; i++) {
     const c = src[i];
     if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+    // shortcut: a regex literal holding // or /* reads as a comment; none of the pieces taken has one - a real tokenizer if one ever does.
     if (c === '/' && src[i + 1] === '/') { i = src.indexOf('\n', i); if (i < 0) return null; continue; }
     if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 1; if (i < 1) return null; continue; }
     if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
