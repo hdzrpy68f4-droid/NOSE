@@ -1169,9 +1169,8 @@ check('the stylesheet colours the four bands by matchBand()\'s own names, and no
 
 {
   const build = fs.readFileSync(path.join(ROOT, 'build.sh'), 'utf8');
-  const forLine = build.split('\n').find(l => l.startsWith('for f in js/nose*.js'));
   check('build.sh syntax-checks the shared bar, the strings, the widget and the demo script, and fingerprints them and both stylesheets',
-    ['js/aroma-bar*.js', 'js/b2b-strings*.js', 'js/b2b-widget*.js', 'js/b2b-demo*.js'].every(g => forLine.includes(` ${g} `))
+    /^ +node --check "\$old"/m.test(build)
       && ['js  aroma-bar js', 'js  b2b-strings js', 'css b2b-widget css', 'js  b2b-widget js', 'js  b2b-demo js', 'css b2b-demo css']
         .every(f => new RegExp(`^fingerprint ${f.replace(/ /g, ' +')}$`, 'm').test(build)));
   const at = s => build.indexOf(s);

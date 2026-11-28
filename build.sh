@@ -4,49 +4,6 @@
 #   2. re-fingerprints js/ and css/ bundles and rewrites all references
 #   3. fails the build if the CSP has been loosened or inline code crept back
 #   4. fails the build if an image the engine references is missing
-#
-# CHANGES FROM THE PREVIOUS VERSION (all documented so you can diff with confidence):
-#   [FIX]  The inline-script guard matched <script type="application/ld+json">,
-#          because the JSON's opening "{" satisfies the [^<] in the pattern.
-#          That aborted the build with exit 1 before anything ran. JSON-LD is a
-#          data block — browsers do not execute non-JS MIME type scripts and CSP
-#          script-src does not govern them — so it is now excluded by type.
-#          The guard still catches genuine inline <script> blocks.
-#   [FIX]  Reference rewriting only touched index.html and app.html. Any other
-#          static page holding a fingerprinted path kept the stale hash and
-#          404'd its bundle. Now rewrites every .html in the tree.
-#   [FIX]  `ls ... | head -1` could trip pipefail via SIGPIPE, and gave no useful
-#          message when the glob matched nothing. Replaced with a nullglob array
-#          plus an explicit error.
-#   [NEW]  Verifies the six family images exist in every format the <picture>
-#          element requests, plus favicon.svg. Missing images are the one class
-#          of error that looks fine in the build log and broken in the browser.
-#   [NEW]  Warns (does not fail) if the nose.example placeholder domain is still
-#          present, so a staging deploy is still possible.
-#   [NEW]  js/match-math.js - the matching algorithm, shared by the app and the
-#          Codespace scripts - is syntax-checked and fingerprinted like the other
-#          bundles, and a page that loads js/nose without js/match-math BEFORE
-#          it fails the build: the app reads its maths from window.NoseMatch.
-#   [NEW]  scripts/check-trust.mjs fails the build if the About page's old
-#          promise - that NOSE keeps nothing - comes back anywhere a visitor
-#          can read it. Lab reports are kept (PARSER-HANDOFF.md s13).
-#   [NEW]  js/b2b-rank.js - the dispensary ranking engine, which takes all of
-#          its maths from window.NoseMatch - is syntax-checked and
-#          fingerprinted like the other bundles, and a page that loads it
-#          without js/match-math BEFORE it fails the build (PARSER-HANDOFF.md
-#          s14). test/b2b-rank-test.js runs that rule's own lines.
-#   [NEW]  js/aroma-bar.js - the aroma bar (FAMILIES, FAMILY_ORDER,
-#          familyShares, renderBar), moved out of js/nose so the app and the
-#          dispensary widget draw one bar - js/b2b-strings.js, js/b2b-widget.js
-#          with css/b2b-widget.css, and the demo page's js/b2b-demo.js and
-#          css/b2b-demo.css are syntax-checked and fingerprinted. The widget's
-#          stylesheet name is written into the widget before the widget is
-#          fingerprinted. A page that loads one of the shared files before a
-#          file it reads fails the build: js/aroma-bar after js/match-math,
-#          js/nose and js/b2b-widget after js/aroma-bar, js/b2b-widget after
-#          js/b2b-rank and js/b2b-strings. test/b2b-widget-test.mjs runs those
-#          lines. The family-image check reads js/aroma-bar, where FAMILIES
-#          lives now, and fails unless it finds the six (PARSER-HANDOFF.md s14).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -120,6 +77,10 @@ fingerprint() {
     echo "FAIL: $old is $(wc -c < "$old") bytes — refusing to fingerprint an empty file"
     exit 1
   fi
+  # Every script bundle is syntax-checked here, so the fingerprint list below is the only list of bundles.
+  if [ "$ext" = js ]; then
+    node --check "$old" || { echo "FAIL: $old has a syntax error"; exit 1; }
+  fi
   hash=$(sha256sum "$old" | cut -c1-8)
   new="${base}${prefix}.${hash}.${ext}"
 
@@ -145,10 +106,6 @@ fingerprint() {
   fi
   echo "==> $new"
 }
-for f in js/nose*.js js/match-math*.js js/aroma-bar*.js js/b2b-rank*.js js/b2b-strings*.js js/b2b-widget*.js js/b2b-demo*.js js/hero*.js js/agegate*.js js/account*.js js/menu*.js; do
-  [ -f "$f" ] || continue
-  node --check "$f" || { echo "FAIL: $f has a syntax error"; exit 1; }
-done
 fingerprint js  nose    js
 fingerprint js  match-math js
 fingerprint js  aroma-bar js
@@ -216,7 +173,8 @@ grep -q "style-src 'self';"  _headers || { echo "FAIL: style-src loosened";  exi
   || { echo "FAIL: inline <style> reintroduced"; exit 1; }
 
 # Executable inline scripts only. type="application/ld+json" is structured data,
-# is never executed, and is not covered by script-src — see [FIX] note above.
+# is never executed, and is not covered by script-src. The pattern alone would
+# match it, because the JSON's opening "{" satisfies [^<].
 for f in "${HTML[@]}"; do
   if grep -oE '<script[^>]*>[^<]' "$f" | grep -qv 'application/ld+json'; then
     echo "FAIL: inline script in $f"; exit 1

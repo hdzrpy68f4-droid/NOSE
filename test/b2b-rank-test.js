@@ -628,7 +628,7 @@ function watchedMaths() {
 {
   const build = fs.readFileSync(path.join(ROOT, 'build.sh'), 'utf8');
   check('build.sh syntax-checks js/b2b-rank and fingerprints it like the other bundles',
-    [/^for f in [^\n]* js\/b2b-rank\*\.js [^\n]*; do$/m.test(build), /^fingerprint js +b2b-rank js$/m.test(build)], [true, true]);
+    [/^ +node --check "\$old"/m.test(build), /^fingerprint js +b2b-rank js$/m.test(build)], [true, true]);
   const lines = build.split('\n');
   const from = lines.findIndex(l => l.startsWith('# The dispensary ranking engine (js/b2b-rank)'));
   const to = from < 0 ? -1 : lines.findIndex((l, i) => i > from && l === 'done');
