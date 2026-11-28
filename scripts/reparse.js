@@ -3,10 +3,13 @@
 /* Run the whole archive through the current parser - and, with --reextract,
  * the current extractor first - and keep every reading that changed.
  *
- *   node scripts/reparse.js --dry-run               what would change; writes nothing
- *   node scripts/reparse.js                         parse every stored text again, and save
- *   node scripts/reparse.js --reextract --dry-run
- *   node scripts/reparse.js --reextract             extract every PDF again first
+ *   node scripts/reparse.js                         what would change; writes nothing (so does --dry-run)
+ *   node scripts/reparse.js --apply                 parse every stored text again, and save
+ *   node scripts/reparse.js --reextract
+ *   node scripts/reparse.js --reextract --apply     extract every PDF again first
+ *
+ * Nothing is written without --apply, as with remove-copies.js; until
+ * 2026-11-28 a bare run saved.
  *
  * For each document, 100 at a time: the text of its newest extraction is
  * parsed by the current parse-coa.js and saved through nose.save_scan with
@@ -44,7 +47,7 @@ const path = require('path');
 const rerun = require('./lib/rerun');
 
 const { LIB, MIN_TEXT, PAGE_SIZE, SECRETS } = rerun;
-const USAGE = 'usage: node scripts/reparse.js [--dry-run] [--reextract]';
+const USAGE = 'usage: node scripts/reparse.js [--apply | --dry-run] [--reextract]';
 
 const RECORD_SQL = `
   insert into nose.reparse_runs
@@ -202,7 +205,7 @@ async function reparse({ db, parse, extract = null, blobs = null, reextract = fa
     log(`run #${run.id} recorded: parser ${stamps.parserVersion}${reextract ? ` with extractor ${stamps.extractorVersion}` : ''}` +
         ` checked ${plural(counts.documents, 'document')}${last ? ` (through document #${last})` : ''} on ${run.day} (UTC)`);
   } else {
-    log('dry run - nothing was written');
+    log('dry run - nothing was written; --apply saves it');
   }
   if (reextract) {
     log(`re-extract: ${plural(counts.newTexts, 'new text')} ${dryRun ? 'would be kept' : 'kept'}; ` +
@@ -226,12 +229,12 @@ function terminal() {
 }
 
 async function main(argv = process.argv.slice(2)) {
-  const bad = argv.filter(a => a !== '--dry-run' && a !== '--reextract');
-  if (bad.length) {
-    console.error(`unknown: ${bad.join(' ')}\n${USAGE}`);
+  const bad = argv.filter(a => !['--apply', '--dry-run', '--reextract'].includes(a));
+  if (bad.length || (argv.includes('--apply') && argv.includes('--dry-run'))) {
+    console.error(`${bad.length ? `unknown: ${bad.join(' ')}` : '--apply and --dry-run together'}\n${USAGE}`);
     process.exit(2);
   }
-  const dryRun = argv.includes('--dry-run');
+  const dryRun = !argv.includes('--apply');
   const reextract = argv.includes('--reextract');
 
   const { refusal, stamps } = rerun.stampsOrRefusal({

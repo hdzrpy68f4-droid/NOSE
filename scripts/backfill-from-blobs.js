@@ -2,8 +2,11 @@
 'use strict';
 /* Give every orphaned PDF its database rows.
  *
- *   node scripts/backfill-from-blobs.js --dry-run    what would be saved; writes nothing
- *   node scripts/backfill-from-blobs.js              save it
+ *   node scripts/backfill-from-blobs.js              what would be saved; writes nothing (so does --dry-run)
+ *   node scripts/backfill-from-blobs.js --apply      save it
+ *
+ * Nothing is written without --apply, as with remove-copies.js; until
+ * 2026-11-28 a bare run saved.
  *
  * The archive's two halves are written independently (lib/archive.js), so a
  * scan made while Supabase was paused or down keeps its PDF in Netlify Blobs
@@ -52,7 +55,7 @@ const WITHHELD_SQL = `
   select kind from nose.withheld
    where (kind = 'file' and sha256 = $1) or (kind = 'text' and sha256 = $2)
    limit 1`;
-const USAGE = 'usage: node scripts/backfill-from-blobs.js [--dry-run]';
+const USAGE = 'usage: node scripts/backfill-from-blobs.js [--apply | --dry-run]';
 
 async function backfill({ db, blobs, parse, extract, dryRun = false, stamps, log = console.log }) {
   const store = require(path.join(LIB, 'store.js'));
@@ -156,19 +159,19 @@ async function backfill({ db, blobs, parse, extract, dryRun = false, stamps, log
   }
 
   if (orphans.length) log('');
-  if (dryRun) log('dry run - nothing was written');
+  if (dryRun) log('dry run - nothing was written; --apply saves it');
   log(`${counts.pdfs} PDFs in Blobs, ${counts.orphans} with no document row: ${counts.saved} ${dryRun ? 'would be saved' : 'saved'}, ` +
       `${counts.copies} duplicate ${counts.copies === 1 ? 'copy' : 'copies'}, ${counts.skipped} skipped, ${counts.failed} failed`);
   return counts;
 }
 
 async function main(argv = process.argv.slice(2)) {
-  const bad = argv.filter(a => a !== '--dry-run');
-  if (bad.length) {
-    console.error(`unknown: ${bad.join(' ')}\n${USAGE}`);
+  const bad = argv.filter(a => a !== '--apply' && a !== '--dry-run');
+  if (bad.length || (argv.includes('--apply') && argv.includes('--dry-run'))) {
+    console.error(`${bad.length ? `unknown: ${bad.join(' ')}` : '--apply and --dry-run together'}\n${USAGE}`);
     process.exit(2);
   }
-  const dryRun = argv.includes('--dry-run');
+  const dryRun = !argv.includes('--apply');
   const { refusal, stamps } = rerun.stampsOrRefusal({ write: !dryRun, extractor: true });
   if (refusal) {
     console.error(`REFUSED: ${refusal}`);

@@ -108,7 +108,7 @@ async function reviewQueue({ db, limit = DEFAULT_LIMIT, fixtures = false, log = 
   if (predates) {
     const one = predates === 1;
     quiet.push(`${plural(predates, 'document')} ${one ? 'was' : 'were'} last read before novelty existed, so only a refusal ` +
-               `can show for ${one ? 'it' : 'them'} - to fill it in: node scripts/reparse.js`);
+               `can show for ${one ? 'it' : 'them'} - to fill it in: node scripts/reparse.js --apply`);
   }
   if (quiet.length) { log(''); quiet.forEach(q => log(q)); }
 

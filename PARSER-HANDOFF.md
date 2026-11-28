@@ -316,9 +316,9 @@ a stale one fails the lint rather than misleading the next session.
 
 | Command | Purpose |
 |---|---|
-| `reparse.js --dry-run` | **run after every parser change, before trusting the gates**: which archived reports it reads differently; writes nothing. Without the flag it saves and records the run |
-| `reparse.js --reextract` | only after `extract-text.js` changes: extract every stored PDF again, keep new texts, then parse (`--dry-run` works too) |
-| `backfill-from-blobs.js` | a PDF with no database row (scanned while Supabase was paused or down) is extracted, parsed and saved as `backfill` |
+| `reparse.js --dry-run` | **run after every parser change, before trusting the gates**: which archived reports it reads differently; writes nothing. Since 2026-11-28 a bare run is the same dry run; `--apply` saves and records the run (until then a bare run saved) |
+| `reparse.js --reextract` | only after `extract-text.js` changes: extract every stored PDF again, keep new texts, then parse; a dry run unless `--apply` |
+| `backfill-from-blobs.js` | a PDF with no database row (scanned while Supabase was paused or down) is extracted, parsed and saved as `backfill`; a dry run unless `--apply` |
 | `export-candidate.js <sha>` | an archived report's PDF and text into the fixture folders, to name and baseline by hand (§10); never commits. `--real`: every real scan (each document the seed did not store) into `test/fixtures/candidates/`, which the gates do not count |
 | `review-queue.js` | **what needs a look**: documents whose latest reading was refused or has `novelty` (§7), newest first, with reasons; reads only |
 | `drift.js "<strain>" [--lab X] [--client Y]` | one strain's usable batches - one per sample (§13) - in date order - total terpenes, top five as share of total - and the app's own score and band between consecutive batches; undated batches apart; reads only |
@@ -792,7 +792,7 @@ Written on 2026-11-19, after the first 14 real scans needed all of it
 5. **A parser fix**, if one is needed: the fixtures already there must read
    the same (the gate, parity, and `node test/mutation-test.js` on their
    texts alone). Run `reparse.js --dry-run` in the Codespace before the push
-   and `reparse.js` after it.
+   and `reparse.js --apply` after it.
 6. **The counts**: `scripts/gates.sh` (the coa gate and parity lines),
    CLAUDE.md's two command comments, §2's block and `readBy` table, §5's
    "Expect" line, §3's column-major note (`node test/columnmajor-audit.js`),
@@ -1323,8 +1323,8 @@ scripts/set-writer-password.js                        rotates nose_writer, print
 scripts/probe-db.js                                   checks the real project
 scripts/archive-health.js                             both halves: rows, sizes, orphans, newest parse
 scripts/seed-from-fixtures.js                         every fixture PDF through storeScan, context seed
-scripts/reparse.js                                    every document through today's parser (--reextract: extractor too)
-scripts/backfill-from-blobs.js                        PDFs with no document row get one, context backfill
+scripts/reparse.js                                    every document through today's parser (--reextract: extractor too); writes only with --apply
+scripts/backfill-from-blobs.js                        PDFs with no document row get one, context backfill; writes only with --apply
 scripts/export-candidate.js                           an archived report into the fixture folders, never committed
 scripts/review-queue.js                               latest reading refused or new to the parser, newest first
 scripts/lib/rerun.js                                  what those share: the stamp-or-refuse helper, reads, comparison
@@ -1421,7 +1421,7 @@ and as text that sorts a 2025 date before a 2024 one. Since 2026-09-23 the
 parser also emits the ISO forms (§7, `lib/coa-dates.js`), so the columns fill
 wherever the printed date is one of the four accepted forms - Kaycha's
 two-digit years included. They fill for a stored document only once it is
-read again: `node scripts/reparse.js`. The `client` column fills too.
+read again: `node scripts/reparse.js --apply`. The `client` column fills too.
 `tested_on` (since 2026-10-14) reads `testedOn` the same way, with the same
 pattern, and fills the same way: once each document is read again.
 - **No `ON DELETE CASCADE`.** Deleting a document with parses must fail loudly.
@@ -2205,6 +2205,7 @@ under the cap.
 - [Method's full panel is read and J figures count, 2026-11-25](docs/handoff/13-records.md#methods-full-panel-is-read-and-j-figures-count-2026-11-25)
 - [Six-digit email codes on /account/, 2026-11-25](docs/handoff/13-records.md#six-digit-email-codes-on-account-2026-11-25)
 - [A site-wide brake on email codes, 2026-11-25](docs/handoff/13-records.md#a-site-wide-brake-on-email-codes-2026-11-25)
+- [reparse and backfill write only with --apply, 2026-11-28](docs/handoff/13-records.md#reparse-and-backfill-write-only-with---apply-2026-11-28)
 
 ## 14. Dispensary integration
 

@@ -6496,3 +6496,27 @@ eight days. The owner chose a brake for the whole site.
 - **Privacy page**, the sentence offered to the owner with this option: the
   attempt-counts item adds that since November 25 there is "one count of all
   code tries together, from every address, which holds no address at all".
+
+### reparse and backfill write only with --apply, 2026-11-28
+
+The scripts that write to the real archive did not agree on their safe
+default: `remove-copies.js` changes nothing without `--apply`,
+`remove-document.js` and `b2b-store.js delete-store` nothing without
+`--yes`, but a bare `reparse.js` or `backfill-from-blobs.js` saved, and only
+`--dry-run` held them back. One habit carried to the wrong script wrote to
+the archive.
+
+- **Now** a bare run of either is the dry run, `--apply` writes, and
+  `--dry-run` is still accepted (it is the default, so the old dry-run
+  command means what it meant). `--apply --dry-run` together is refused
+  with the usage. The dry run's closing line says `--apply saves it`.
+- **The hints that print a command** say `--apply`: `archive-health.js`
+  (PDFs with no document row) and `review-queue.js` (readings from before
+  novelty). §5's table, §10's step 5 and §13's dates paragraph say it too.
+- **Tests:** `rerun-test` refuses `--apply` with no secrets like the other
+  forms, refuses `--apply --dry-run` for both scripts, and pins the new
+  closing line; `review-queue-test` pins the new hint. That a bare run is
+  a dry run is read from the code (`dryRun = !argv.includes('--apply')`):
+  with no secrets every form refuses before choosing, so no gate runs it.
+- **Until the Codespace pulls this,** its copy still saves on a bare run.
+  Type `--dry-run` for a dry run and `--apply` only once it has pulled.

@@ -95,7 +95,7 @@ async function run(db, log = console.log) {
   check('the seeded fixture is counted, not listed',
     q.lines.includes('1 test fixture (seeded) is not listed - add --fixtures to see it'), true);
   check('a reading from before novelty is counted, with the command that fills it in',
-    q.lines.includes('1 document was last read before novelty existed, so only a refusal can show for it - to fill it in: node scripts/reparse.js'), true);
+    q.lines.includes('1 document was last read before novelty existed, so only a refusal can show for it - to fill it in: node scripts/reparse.js --apply'), true);
   check('it ends by saying how to turn one into a fixture',
     q.lines.slice(-2), ['To turn one into a test fixture:  node scripts/export-candidate.js <fingerprint> [LAB-FORM-NNN]',
                         'then write its expected values into the baseline by hand, from the PDF (PARSER-HANDOFF s10).']);

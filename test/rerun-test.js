@@ -135,7 +135,7 @@ async function run(db, log = console.log) {
   check('dry run: writes no parse', await count('parses'), parses);
   check('dry run: records no run', await count('reparse_runs'), 0);
   check('dry run: says so, and ends with the counts', dry0.lines.slice(-2).join(' | '),
-    'dry run - nothing was written | 5 documents: 5 unchanged / 0 values changed / 0 accepted→rejected / 0 rejected→accepted / 0 failed');
+    'dry run - nothing was written; --apply saves it | 5 documents: 5 unchanged / 0 values changed / 0 accepted→rejected / 0 rejected→accepted / 0 failed');
 
   const real0 = await go();
   check('a run that changes nothing writes no parse', await count('parses'), parses);
@@ -412,13 +412,20 @@ async function run(db, log = console.log) {
   const cli = (script, args) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', script), ...args],
                                           { env: bare, encoding: 'utf8', timeout: 20000 });
   for (const [script, args] of [['reparse.js', []], ['reparse.js', ['--dry-run']], ['reparse.js', ['--reextract']],
-                                ['backfill-from-blobs.js', []], ['export-candidate.js', ['abcdef1']]]) {
+                                ['reparse.js', ['--apply']], ['backfill-from-blobs.js', []], ['backfill-from-blobs.js', ['--apply']],
+                                ['export-candidate.js', ['abcdef1']]]) {
     const res = cli(script, args);
     check(`${script} ${args.join(' ')} with no secrets refuses`.replace(/ +with/, ' with'),
       res.status === 1 && /^REFUSED: NOSE_DB_URL.* not set/.test(res.stderr), true);
   }
   const usage = cli('reparse.js', ['--everything']);
   check('reparse.js with an unknown option prints its usage', usage.status === 2 && /usage: node scripts\/reparse\.js/.test(usage.stderr), true);
+  /* A bare run is a dry run since 2026-11-28; only --apply writes, so asking for both is refused. */
+  for (const script of ['reparse.js', 'backfill-from-blobs.js']) {
+    const both = cli(script, ['--apply', '--dry-run']);
+    check(`${script} --apply --dry-run is refused with its usage`,
+      both.status === 2 && /--apply and --dry-run together/.test(both.stderr) && /usage: .*\[--apply \| --dry-run\]/.test(both.stderr), true);
+  }
 
   return failures;
 }
