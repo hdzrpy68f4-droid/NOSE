@@ -278,5 +278,21 @@ p = read(['Some New Lab LLC', 'Certificate of Analysis', 'Matrix: Flower', 'TERP
 check('a J figure in a top ten, "30.0 J" and "0.00300 J": read, from the % column',
   [p.readBy, p.usable, p.terps.terpineol], ['forward', true, 0.003]);
 
+/* A long run of spaces after a figure (since 2026-11-30): VALUE_LINE
+   backtracked polynomially, and 400 spaces took 30 s. 20 lines of 2,000 now
+   parse at once; 2 s is a generous ceiling for a slow machine. */
+{
+  const t0 = Date.now();
+  parseCoa(['TERPENES', ...Array.from({ length: 20 }, () => ['LIMONENE', '1' + ' '.repeat(2000) + 'x']).flat(), 'Total Terpenes: 1.0%'].join('\n'));
+  const ms = Date.now() - t0;
+  check(`a figure followed by 2,000 spaces, 20 times, parses in under 2 s (took ${ms < 2000 ? 'under 2 s' : ms + ' ms'})`, ms < 2000, true);
+  /* Just under the length cap the pattern still took 2 ms a line: 20,000 such
+     lines ran 38 s until runs of spaces were squashed first. */
+  const t1 = Date.now();
+  parseCoa(['TERPENES', ...Array.from({ length: 20000 }, () => ['LIMONENE', '1' + ' '.repeat(62) + 'x']).flat(), 'Total Terpenes: 1.0%'].join('\n'));
+  const ms1 = Date.now() - t1;
+  check(`20,000 lines of a figure and 62 spaces parse in under 5 s (took ${ms1 < 5000 ? 'under 5 s' : ms1 + ' ms'})`, ms1 < 5000, true);
+}
+
 if (failures) { console.log(`\nshifted-rows: ${failures} failure${failures === 1 ? '' : 's'}`); process.exit(1); }
 console.log('\nshifted-rows clean');

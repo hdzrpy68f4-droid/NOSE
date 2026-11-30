@@ -175,6 +175,7 @@
     // --- sign in
     function doLogin() {
       var btn = $('login-submit');
+      if (btn.disabled) return;   // Enter during a request sent it twice (2026-11-30 audit)
       var email = $('login-email').value.trim();
       var password = $('login-password').value;
 
@@ -260,6 +261,7 @@
     // --- confirm a new account by its code: signed in at once
     function doConfirmCode() {
       var btn = $('signup-code-submit');
+      if (btn.disabled) return;
       var code = codeIn('signup-code-input');
       if (!SIX.test(code)) {
         message($('signup-code-message'), 'Enter the six-digit code from the email.', 'error');
@@ -321,6 +323,7 @@
     // --- finish a reset by its code; then sign in with the new password
     function doResetCode() {
       var btn = $('reset-code-submit');
+      if (btn.disabled) return;
       var code = codeIn('reset-code-input');
       var password = $('reset-password').value;
       if (!SIX.test(code)) {

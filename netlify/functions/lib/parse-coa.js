@@ -359,7 +359,14 @@ function resultToNumber(token, takeLast){
    estimated figure with a J in the same cell, "0.00300 J": a value, counted
    (s4); left out of this pattern, its row was dropped. */
 const VALUE_LINE = /^[<\u2264]?\s*\d[\d.,]*(?:\s+[<\u2264]?\d[\d.,]*)*\s*(?:%|mg|mg\/g|mg\/unit|ug\/g|ug\/ml|ppm|ppb|aw)?\s*[^\w]*(?:\s+J)?$/i;
-const isNumberish = t => VALUE_LINE.test(String(t).trim());
+/* VALUE_LINE backtracks polynomially on a long run of spaces: one text item of
+   400 spaces held the parser 30 s, past the function's limit (2026-11-30
+   audit). The longest value line in the 106 fixtures is 33 characters, none
+   with a double space, so a longer line is never a value cell. */
+const VALUE_LINE_MAX = 64;
+/* Runs of spaces are squashed first: every space in VALUE_LINE is \s* or \s+,
+   so the answer is the same, and a line just under the cap took 2 ms a test. */
+const isNumberish = t => { const s = String(t).trim().replace(/\s+/g, ' '); return s.length <= VALUE_LINE_MAX && VALUE_LINE.test(s); };
 
 /* Cannabinoid names, in the spellings observed across the seven labs. Never
    mapped into the vector (spec rule: cannabinoids are excluded) and used as a

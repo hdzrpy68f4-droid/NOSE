@@ -43,10 +43,12 @@ failed=0
 gate() {
   local label=$1 shown=$2 pattern=$3
   shift 3
-  local out line
-  out=$("$@" 2>&1)
+  local out line rc
+  out=$("$@" 2>&1); rc=$?
   line=$(grep -E -m1 -- "$pattern" <<<"$out")
-  if [ -n "$line" ]; then
+  # The line alone was enough until 2026-11-30: a test that printed it and
+  # then failed or crashed still passed. Both must hold now.
+  if [ -n "$line" ] && [ "$rc" -eq 0 ]; then
     printf 'ok    %-15s %s\n' "$label" "$line"
   else
     printf 'FAIL  %-15s expected: %s\n' "$label" "$shown"

@@ -6520,3 +6520,56 @@ the archive.
   with no secrets every form refuses before choosing, so no gate runs it.
 - **Until the Codespace pulls this,** its copy still saves on a bare run.
   Type `--dry-run` for a dry run and `--apply` only once it has pulled.
+
+### Audit fixes: fetch deadline, a slow pattern, widget desks and five app details, 2026-11-30
+
+A whole-repo audit on 2026-11-30 (its report stays on this computer, as
+`docs/reviews/` does). What it fixed:
+
+- **The fetch deadline covers the body.** `fetchOnce` cleared its abort
+  timer when the headers arrived, so a server sending a few bytes a second
+  held `coa` to Netlify's limit (15.1 s against the 8 s budget in a probe).
+  The timer now runs through `readCapped` and a `finally` clears it on
+  every way out; `readCapped` cancels on abort and checks after each read,
+  so a cut-short body is never taken as whole. `fetch-guard-test`: a body
+  that stalls ends as "took too long" inside the budget. The cost: a lab whose
+  page and PDF together take over 8 s is now refused, as §13's "the fetch
+  budget is for the whole chain" always said.
+- **Three IPv6 ranges blocked**: `::/96` (the URL parser writes
+  `[::127.0.0.1]` as `::7f00:1`), 6to4 `2002::/16` and local-use NAT64
+  `64:ff9b:1::/48`. `fetch-guard-test` lists four such forms.
+- **`isNumberish` squashes runs of spaces and refuses a line over 64
+  characters** before `VALUE_LINE` runs. The pattern backtracks
+  polynomially on a run of spaces: 400 spaces after a figure took 30 s, and
+  20,000 lines of 62 took 38 s; now 233 ms. Every space in the pattern is
+  `\s*` or `\s+`, so squashing changes no answer. The longest value line in
+  the 106 fixtures is 33 characters, none with a double space; 103 accepted
+  / 3 rejected, parity, the Kaycha anchors and the mutation count are
+  unchanged, and the parser before and after reads all 1,773 saved reports
+  and 106 fixtures alike. `shifted-rows-test` times both cases.
+- **The widget lets go of its desks.** `createDesk` returns `destroy()`;
+  the widget destroys a render's desks before replacing them and when it
+  leaves the page. Each card's desk had kept two window listeners, one
+  document listener and two observers for good: 10 renders of 12 cards
+  left 240, 120 and 240. Stores get it with the next widget release.
+- **/app:** only the newest COA read answers (`coaAttempt`, as
+  `scanAttempt` does for the camera) - a slower earlier reply took the card
+  under the later link, and a superseded read's "Reading the lab report..."
+  in another tab is hidden; the import message goes to `#palateSyncMessage`
+  beside the Import button, not the hidden Manual panel; a jar with no
+  usable values gets no result ("0, led by Citrus" was made up);
+  `describeMatch` reads `matchBand()` instead of repeating its edges; dead
+  `safeText` gone. **Home:** "How it works" (`#how-it-works`) no longer
+  jumps back to the top - `route()` leaves the scroll and focus alone for a
+  hash naming an element on the page. **/account/:** Enter during a request
+  does nothing, as the disabled button does (it sent the request twice and
+  left "Signing in…" on the button).
+- **`probe-db.js`'s denied checks run inside begin/rollback**, as its b2b
+  half did: the TRUNCATE and INSERT checks ran in autocommit, so a drifted
+  grant would have wiped `parses` or `withheld`. Not yet run on the real
+  project.
+- **`gates.sh` needs the exit code too**: a test that printed its line and
+  then failed passed. All gates exit 0 today.
+- **Docs and hygiene:** CLAUDE.md lists every environment variable (the
+  account ones were in no reference); `.gitignore` takes `research/` and
+  `audit-reports/`.

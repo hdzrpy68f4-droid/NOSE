@@ -29,7 +29,9 @@ const blocked = [
   // and the rest of the ranges
   '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '192.0.0.8', '198.18.0.1',
   '224.0.0.1', '255.255.255.255', '[::1]', '[fd00::1]', '[fe80::1]', '[ff02::1]', '[::ffff:7f00:1]', '[::ffff:a9fe:a9fe]',
-  '[64:ff9b::10.0.0.1]', 'localhost', 'printer.local', 'db.internal'
+  '[64:ff9b::10.0.0.1]', 'localhost', 'printer.local', 'db.internal',
+  // IPv4 carried in IPv6 forms the 2026-11-30 audit found passing
+  '[::127.0.0.1]', '[::a9fe:a9fe]', '[2002:7f00:1::]', '[64:ff9b:1::7f00:1]'
 ];
 check(`${blocked.length} private hosts are refused`, blocked.filter(h => !verdict(h)), []);
 const open = ['example.com', '8.8.8.8', '172.32.0.1', '100.128.0.1', '[2606:4700::1111]', '[::ffff:8.8.8.8]', '[64:ff9b::808:808]', 'cdn.shopify.com'];
@@ -59,6 +61,20 @@ check('a redirect to a private host is refused, as before', typeof FR.fetchPdf, 
   }), { status: 200, headers: { 'content-type': 'application/pdf' } });
   const small = await FR.fetchPdf(new URL('https://lab.example/small.pdf'));
   check('a small PDF streamed in two pieces arrives whole', [small.error || null, small.buffer && Buffer.compare(small.buffer, pdf)], [null, 0]);
+
+  /* Headers at once, then a body that stalls (since 2026-11-30): the deadline
+     covered only the headers, so a trickling server held the function to
+     Netlify's limit. The stall must end as "took too long" inside the budget,
+     and the cut-short body is never taken as a whole document. */
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    start(c) { c.enqueue(pdf.subarray(0, 600)); }   // never closes
+  }), { status: 200, headers: { 'content-type': 'application/pdf' } });
+  const t0 = Date.now();
+  const stalled = await FR.fetchPdf(new URL('https://lab.example/stall.pdf'));
+  const took = Date.now() - t0;
+  check('a body that stalls after its headers ends as "took too long", within the fetch budget',
+    [stalled.error, !stalled.buffer, took <= FR.LIMITS.TOTAL_BUDGET_MS + 1500],
+    ['The lab server took too long to respond.', true, true]);
   /* A public name that resolves to a private address (since 2026-11-16). */
   {
     const asked = [];

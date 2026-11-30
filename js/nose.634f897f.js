@@ -108,7 +108,6 @@
        read High. An empty jar is skipped, as averageProfiles() skips it.
        PARSER-HANDOFF s13, "The method page says what the code does". */
     function confidence(profiles){ const counts=profiles.map(profile=>Object.keys(normalize(profile.terps)).length).filter(Boolean); const min=counts.length?Math.min(...counts):0; if(min>=9) return 'High — broad measured panels'; if(min>=5) return 'Moderate — useful but incomplete'; return 'Low — few measured compounds'; }
-    function safeText(value){ return String(value ?? ''); }
     function slugify(value){ return String(value).toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60) || 'saved-profile'; }
 
     function describeMatch(a,b,score){
@@ -116,9 +115,10 @@
       const shared=topA.filter(([key])=>familyShares(b.terps)[key]>.10).slice(0,2).map(([key])=>FAMILIES[key].label.toLowerCase());
       const candidateTop=FAMILIES[topB[0][0]].label.toLowerCase();
       const sameTop=topA[0][0]===topB[0][0];
-      if(score>=.9) return `Very similar measured proportions with a shared ${shared.join(' and ')} backbone.`;
-      if(score>=.75) return `Related aroma shape${shared.length ? ` with shared ${shared.join(' and ')} notes` : ''}. The new jar leans more ${candidateTop}.`;
-      if(score>=.55) return `Some overlap, but the dominant balance changes${sameTop ? ' within the same leading family' : ' to a different leading family'}.`;
+      const band=matchBand(score)[1];
+      if(band==='Strong') return `Very similar measured proportions with a shared ${shared.join(' and ')} backbone.`;
+      if(band==='Good') return `Related aroma shape${shared.length ? ` with shared ${shared.join(' and ')} notes` : ''}. The new jar leans more ${candidateTop}.`;
+      if(band==='Moderate') return `Some overlap, but the dominant balance changes${sameTop ? ' within the same leading family' : ' to a different leading family'}.`;
       return `The measured profile points in a different direction, led by ${candidateTop}.`;
     }
 
@@ -355,7 +355,7 @@
       const palateVec=palateVector();
       /* No palate, or no jar to compare: no result is shown, and no vote can
          be sent for one that is no longer on screen. */
-      if(!b||!Object.keys(palateVec).length){ document.getElementById('fullResult').hidden=true; feedbackContext=null; return; }
+      if(!b||!Object.keys(palateVec).length||!Object.keys(normalize(b.terps)).length){ document.getElementById('fullResult').hidden=true; feedbackContext=null; return; }
       const a={name:palateLabel(),terps:palateVec};
       const score=cosine(palateVec,normalize(b.terps));
       const familyA=familyShares(palateVec), familyB=familyShares(b.terps);
@@ -493,7 +493,14 @@
       if(panel&&!panel.contains(card)) message.insertAdjacentElement('afterend',card);
     }
 
+    let coaAttempt=0, coaReading=null;
     async function fetchCoaReport(href,messageId){
+      /* Only the newest read may answer: a slower earlier reply took over the
+         card under the later link (2026-11-30 audit). A superseded read in
+         another tab would leave "Reading the lab report..." there, so it goes. */
+      const attempt=++coaAttempt, stale=()=>attempt!==coaAttempt;
+      if(coaReading&&coaReading!==messageId&&$id(coaReading)) $id(coaReading).hidden=true;
+      coaReading=messageId;
       /* A card still open from a read in another tab is taken by this one:
          that tab's message ("<lab> read. Check the values below...") would be
          left over nothing, so it goes with the card (2026-11-17). */
@@ -511,12 +518,15 @@
         /* Netlify's rate limit answers a 429 whose body is not this
            function's JSON (PARSER-HANDOFF s13, "Rate limits at Netlify's
            edge"). */
+        if(stale()) return;
         if(res.status===429){ showMessage(messageId,'Too many reports read from this connection in the last minute. Wait a minute, then try again.','error'); return; }
         data=await res.json();
       }catch{
+        if(stale()) return;
         showMessage(messageId,'Could not reach the report reader. Check your connection, or enter the values manually.','error');
         return;
       }
+      if(stale()) return;
       if(!res.ok||!data||!data.terps){
         const why=Array.isArray(data&&data.reasons)&&data.reasons.length
           ? ' '+data.reasons.join('; ')+'.'
@@ -1167,7 +1177,7 @@
     }
 
     function exportSaved(){ const blob=new Blob([JSON.stringify({version:1,profiles:state.saved},null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='nose-palate.json'; a.click(); URL.revokeObjectURL(url); }
-    function importSaved(file){ const reader=new FileReader(); reader.onload=()=>{ try { const data=JSON.parse(String(reader.result)); const profiles=Array.isArray(data)?data:data.profiles; if(!Array.isArray(profiles)) throw new Error('Invalid format'); const incoming=profiles.filter(item=>item&&item.name&&item.terps).map(item=>({...item,id:item.id||`saved-${slugify(item.name)}-${Date.now()}`})); if(state.saved.length&&!confirm('Replace the '+state.saved.length+' jar'+(state.saved.length===1?'':'s')+' in this browser with '+incoming.length+' from this file? What is here now will be lost.')) return; state.saved=incoming; const persisted=persistSaved(); updateSavedSummary(); dropMissingJars(); showMessage('manualMessage',`Imported ${state.saved.length} profiles${persisted?' into this browser':' for this session'}.`,'success'); } catch { alert('That file is not a valid NOSE palate export.'); } }; reader.readAsText(file); }
+    function importSaved(file){ const reader=new FileReader(); reader.onload=()=>{ try { const data=JSON.parse(String(reader.result)); const profiles=Array.isArray(data)?data:data.profiles; if(!Array.isArray(profiles)) throw new Error('Invalid format'); const incoming=profiles.filter(item=>item&&item.name&&item.terps).map(item=>({...item,id:item.id||`saved-${slugify(item.name)}-${Date.now()}`})); if(state.saved.length&&!confirm('Replace the '+state.saved.length+' jar'+(state.saved.length===1?'':'s')+' in this browser with '+incoming.length+' from this file? What is here now will be lost.')) return; state.saved=incoming; const persisted=persistSaved(); updateSavedSummary(); dropMissingJars(); palateMessage(`Imported ${state.saved.length} profiles${persisted?' into this browser':' for this session'}.`); } catch { alert('That file is not a valid NOSE palate export.'); } }; reader.readAsText(file); }
 
     /* The same check is reused by the QR scanner. */
     function checkCoaUrl(value){
@@ -1225,8 +1235,11 @@
         if(href===here) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
       });
 
-      window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-      { const mc=$id('main-content'); if(mc) mc.focus({preventScroll:true}); }
+      /* A hash naming an element on this page (#how-it-works) is an anchor,
+         not a route: the browser already scrolled there (2026-11-30 audit). */
+      const anchor=requested&&!owned.includes(requested)&&document.getElementById(requested);
+      if(!anchor) window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+      if(!anchor){ const mc=$id('main-content'); if(mc) mc.focus({preventScroll:true}); }
       if(next==='app') step('result',updateFullResult); else step('scanner stop',stopQrScanner);
     }
 

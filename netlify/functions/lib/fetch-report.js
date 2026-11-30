@@ -65,7 +65,10 @@ const BLOCKED = new net.BlockList();
 for (const [a, p] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
   ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
   ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]]) BLOCKED.addSubnet(a, p, 'ipv4');
-for (const [a, p] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+/* ::/96 (IPv4-compatible; the URL parser writes [::127.0.0.1] as ::7f00:1),
+   6to4 2002::/16 and local-use NAT64 64:ff9b:1::/48 each carried a private
+   IPv4 address past the list until 2026-11-30 (audit). */
+for (const [a, p] of [['::', 96], ['2002::', 16], ['64:ff9b:1::', 48], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
   ['2001:db8::', 32], ['100::', 64]]) BLOCKED.addSubnet(a, p, 'ipv6');
 function isBlockedAddress(h){
   const kind = net.isIP(h);
@@ -176,22 +179,33 @@ function validateUrl(raw){
 /* A reply's body, or null once it passes `max` bytes, when reading stops and
    the rest is cancelled. A reply with no stream (a stand-in in a test) is read
    whole, as before. */
-async function readCapped(res, max){
+async function readCapped(res, max, signal){
   if (!res.body || typeof res.body.getReader !== 'function'){
     const whole = Buffer.from(await res.arrayBuffer());
     return whole.length > max ? null : whole;
   }
   const reader = res.body.getReader();
-  const parts = [];
-  let total = 0;
-  for (;;){
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max){ reader.cancel().catch(() => {}); return null; }
-    parts.push(Buffer.from(value));
+  /* The deadline holds while the body arrives, not only until its headers: a
+     server trickling bytes kept the function running to Netlify's limit
+     (2026-11-30 audit). A cancel ends a pending read as "done", so the abort
+     is checked after every read - a cut-short body is never taken as whole. */
+  const stop = () => reader.cancel().catch(() => {});
+  if (signal) signal.addEventListener('abort', stop, { once: true });
+  try {
+    const parts = [];
+    let total = 0;
+    for (;;){
+      const { done, value } = await reader.read();
+      if (signal && signal.aborted) throw Object.assign(new Error('body read timed out'), { name: 'AbortError' });
+      if (done) break;
+      total += value.byteLength;
+      if (total > max){ reader.cancel().catch(() => {}); return null; }
+      parts.push(Buffer.from(value));
+    }
+    return Buffer.concat(parts, total);
+  } finally {
+    if (signal) signal.removeEventListener('abort', stop);
   }
-  return Buffer.concat(parts, total);
 }
 
 /* Follow redirects by hand so each hop can be re-validated. */
@@ -221,44 +235,46 @@ async function fetchOnce(startUrl, deadline){
         return { error: hop === 0 && current === startUrl ? 'That address points to a private network, not a public lab report.' : 'That link redirects somewhere it should not.' };
       return { error: 'Could not reach that address.' };
     }
-    clearTimeout(timer);
-
-    if (res.status >= 300 && res.status < 400){
-      const location = res.headers.get('location');
-      if (!location) return { error: 'The lab server sent an incomplete redirect.' };
-      let next;
-      try { next = new URL(location, current); }
-      catch { return { error: 'The lab server sent an invalid redirect.' }; }
-      if (next.protocol !== 'https:' || isBlockedHost(next.hostname))
-        return { error: 'That link redirects somewhere it should not.' };
-      current = next;
-      continue;
-    }
-
-    if (!res.ok)
-      return { error: `The lab server returned ${res.status} for that link.` };
-
-    const declared = Number(res.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > MAX_BYTES)
-      return { error: 'That file is larger than this tool will fetch.' };
-
-    /* Read with a running count and stop past MAX_BYTES, as b2b-catalog.js
-       does: a reply with no Content-Length was read whole before this check
-       until 2026-11-14, so a fast stream could fill the function's memory
-       (security audit item 7). */
-    let buf;
     try {
-      buf = await readCapped(res, MAX_BYTES);
-    } catch (err) {
-      if (err && err.name === 'AbortError') return { error: 'The lab server took too long to respond.' };
-      return { error: 'Could not reach that address.' };
-    }
-    if (buf === null)
-      return { error: 'That file is larger than this tool will fetch.' };
-    if (buf.length < 512)
-      return { error: 'That link did not return a document.' };
+      if (res.status >= 300 && res.status < 400){
+        const location = res.headers.get('location');
+        if (!location) return { error: 'The lab server sent an incomplete redirect.' };
+        let next;
+        try { next = new URL(location, current); }
+        catch { return { error: 'The lab server sent an invalid redirect.' }; }
+        if (next.protocol !== 'https:' || isBlockedHost(next.hostname))
+          return { error: 'That link redirects somewhere it should not.' };
+        current = next;
+        continue;
+      }
 
-    return { buffer: buf, finalUrl: current };
+      if (!res.ok)
+        return { error: `The lab server returned ${res.status} for that link.` };
+
+      const declared = Number(res.headers.get('content-length'));
+      if (Number.isFinite(declared) && declared > MAX_BYTES)
+        return { error: 'That file is larger than this tool will fetch.' };
+
+      /* Read with a running count and stop past MAX_BYTES, as b2b-catalog.js
+         does: a reply with no Content-Length was read whole before this check
+         until 2026-11-14, so a fast stream could fill the function's memory
+         (security audit item 7). */
+      let buf;
+      try {
+        buf = await readCapped(res, MAX_BYTES, controller.signal);
+      } catch (err) {
+        if (err && err.name === 'AbortError') return { error: 'The lab server took too long to respond.' };
+        return { error: 'Could not reach that address.' };
+      }
+      if (buf === null)
+        return { error: 'That file is larger than this tool will fetch.' };
+      if (buf.length < 512)
+        return { error: 'That link did not return a document.' };
+
+      return { buffer: buf, finalUrl: current };
+    } finally {
+      clearTimeout(timer);   // kept running through the body read, cleared on every way out
+    }
   }
 
   return { error: 'That link redirected too many times.' };

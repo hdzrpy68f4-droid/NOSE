@@ -30,3 +30,8 @@ docs/project-notes/nose-b2b-readiness-audit-2026-10-26.md
 # public, so they stay on this computer only, as the three audits above do.
 docs/reviews/
 coa-crawl-out/
+
+# Local research and this audit: dispensary pages scraped for research (never
+# commit; this repo is public) and audit reports that list open weaknesses.
+research/
+audit-reports/

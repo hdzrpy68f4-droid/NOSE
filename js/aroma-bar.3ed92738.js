@@ -170,13 +170,19 @@
     function run() { if (!raf && seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
     function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
 
+    function onVisibility() { if (document.hidden) stop(); else run(); }
+    var io = null, ro = null;
     window.addEventListener('resize', resize);
-    document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else run(); });
+    document.addEventListener('visibilitychange', onVisibility);
     if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (e) { seen = e[0].isIntersecting; if (!seen) stop(); else { resize(); run(); } }).observe(canvas);
+      io = new IntersectionObserver(function (e) { seen = e[0].isIntersecting; if (!seen) stop(); else { resize(); run(); } });
+      io.observe(canvas);
     }
     /* a desk in a panel that starts hidden has no size until it is shown */
-    if ('ResizeObserver' in window) new ResizeObserver(function () { if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize(); }).observe(canvas);
+    if ('ResizeObserver' in window) {
+      ro = new ResizeObserver(function () { if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize(); });
+      ro.observe(canvas);
+    }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(resize);
     window.addEventListener('load', resize);
 
@@ -187,7 +193,18 @@
         resize();
         if (reduce) { cur = tgt.slice(); draw(0); } else run();
       },
-      resize: resize
+      resize: resize,
+      /* Lets go of the page: the widget re-renders its cards, and each old
+         desk held window listeners and observers on a store's page for good
+         (2026-11-30 audit). */
+      destroy: function () {
+        stop();
+        window.removeEventListener('resize', resize);
+        window.removeEventListener('load', resize);
+        document.removeEventListener('visibilitychange', onVisibility);
+        if (io) io.disconnect();
+        if (ro) ro.disconnect();
+      }
     };
   }
 

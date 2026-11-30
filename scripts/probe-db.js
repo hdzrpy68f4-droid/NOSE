@@ -55,12 +55,19 @@ async function connect(url, opts) {
   return c;
 }
 
+/* Each statement runs inside begin/rollback, as b2bRoleChecks' denied() does:
+   if a grant ever drifted, a bare probe would otherwise really TRUNCATE parses
+   or the withheld list (2026-11-30 audit). Never call it inside an open
+   transaction - its rollback would end that one too. */
 async function expectDenied(c, label, sql) {
   try {
+    await c.query('begin');
     await c.query(sql);
-    ok(label, false, 'the statement was allowed');
+    ok(label, false, 'the statement was allowed (rolled back)');
   } catch (e) {
     ok(label, e.code === '42501', `${e.code} ${e.message}`);
+  } finally {
+    await c.query('rollback').catch(() => {});
   }
 }
 

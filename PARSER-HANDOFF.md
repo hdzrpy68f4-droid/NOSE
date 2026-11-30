@@ -2206,6 +2206,7 @@ under the cap.
 - [Six-digit email codes on /account/, 2026-11-25](docs/handoff/13-records.md#six-digit-email-codes-on-account-2026-11-25)
 - [A site-wide brake on email codes, 2026-11-25](docs/handoff/13-records.md#a-site-wide-brake-on-email-codes-2026-11-25)
 - [reparse and backfill write only with --apply, 2026-11-28](docs/handoff/13-records.md#reparse-and-backfill-write-only-with---apply-2026-11-28)
+- [Audit fixes: fetch deadline, a slow pattern, widget desks and five app details, 2026-11-30](docs/handoff/13-records.md#audit-fixes-fetch-deadline-a-slow-pattern-widget-desks-and-five-app-details-2026-11-30)
 
 ## 14. Dispensary integration
 

@@ -100,6 +100,8 @@
   /* A batch's profile on the desk, held still so it reads at a glance: each
      family's share, full at 60%, the six names under it. The bar where a
      canvas cannot be drawn. */
+  const DESKS = new WeakMap();   // canvas -> its desk, let go of when the card leaves the view
+  const dropDesks = view => view.querySelectorAll('canvas.nm-eq').forEach(c => { const d = DESKS.get(c); if (d) d.destroy(); });
   function profile(terps) {
     const box = node('div', 'nm-bar');
     const canvas = node('canvas', 'nm-eq');
@@ -107,6 +109,7 @@
     box.append(canvas);
     const desk = BAR.createDesk(canvas, true);
     if (!desk) { BAR.renderBar(box, terps); return box; }
+    DESKS.set(canvas, desk);
     const shares = BAR.familyShares(terps);
     box.setAttribute('role', 'img');
     box.setAttribute('aria-label', BAR.profileLabel(shares));
@@ -455,7 +458,7 @@
       this._queued = false;
     }
     connectedCallback() { LIVE.add(this); this._schedule(); }
-    disconnectedCallback() { LIVE.delete(this); }
+    disconnectedCallback() { LIVE.delete(this); dropDesks(this._view); }
     attributeChangedCallback() { this._schedule(); }
 
     _schedule() {
@@ -465,6 +468,7 @@
     }
 
     _show(content) {
+      dropDesks(this._view);
       if (!content) { this._view.replaceChildren(); return; }
       if (!this._style) {
         /* Linked on the first thing shown, so a widget that shows nothing
