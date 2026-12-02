@@ -45,6 +45,12 @@ const MAX_BYTES   = 12 * 1024 * 1024;   // COAs run to a few hundred KB; 12MB is
    single request; whichever is smaller wins. */
 const TOTAL_BUDGET_MS = 8000;
 const TIMEOUT_MS  = 7500;   // under NOSE's own 10s budget for a reply, so our message wins
+/* ACS Laboratory's portal answers in under a second, then sends its 2.6 MB
+   reports at about 290 KB/s: 8.9 to 9.1 s for each of three downloads
+   (2026-12-02), so 8 s failed every ACS link. Its host alone gets longer;
+   every other lab keeps 8 s. */
+const SLOW_HOSTS = [{ host: /(^|\.)acslabcannabis\.com$/i, totalMs: 15000, eachMs: 14500 }];
+const budgetFor = hostname => SLOW_HOSTS.find(h => h.host.test(hostname)) || { totalMs: TOTAL_BUDGET_MS, eachMs: TIMEOUT_MS };
 const MAX_REDIRECTS = 3;
 const MAX_PAGE_HOPS = 2;   // a portal may put a listings page before the report page
 
@@ -209,7 +215,7 @@ async function readCapped(res, max, signal){
 }
 
 /* Follow redirects by hand so each hop can be re-validated. */
-async function fetchOnce(startUrl, deadline){
+async function fetchOnce(startUrl, deadline, eachMs = TIMEOUT_MS){
   let current = startUrl;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++){
@@ -218,7 +224,7 @@ async function fetchOnce(startUrl, deadline){
     if (left <= 0) return { error: 'The lab server took too long to respond.' };
     if (await resolvesPrivate(current.hostname, deadline))
       return { error: hop === 0 && current === startUrl ? 'That address points to a private network, not a public lab report.' : 'That link redirects somewhere it should not.' };
-    const timer = setTimeout(() => controller.abort(), Math.min(TIMEOUT_MS, Math.max(1, (deadline || Infinity) - Date.now())));
+    const timer = setTimeout(() => controller.abort(), Math.min(eachMs, Math.max(1, (deadline || Infinity) - Date.now())));
     let res;
     try {
       res = await fetch(current.toString(), {
@@ -366,8 +372,9 @@ function resolvePdfFromPage(buf, pageUrl){
 }
 
 async function fetchPdf(startUrl){
-  const deadline = Date.now() + TOTAL_BUDGET_MS;
-  const first = await fetchOnce(startUrl, deadline);
+  const budget = budgetFor(startUrl.hostname);
+  const deadline = Date.now() + budget.totalMs;
+  const first = await fetchOnce(startUrl, deadline, budget.eachMs);
   if (first.error) return first;
   if (isPdf(first.buffer))
     return { buffer: first.buffer, finalUrl: first.finalUrl.toString() };
@@ -386,7 +393,7 @@ async function fetchPdf(startUrl){
       const key = resolved.toString();
       if (visited.has(key)) break;
       visited.add(key);
-      const next = await fetchOnce(resolved, deadline);
+      const next = await fetchOnce(resolved, deadline, budget.eachMs);
       if (next.error) return next;
       if (isPdf(next.buffer))
         return { buffer: next.buffer, finalUrl: next.finalUrl.toString(), viaPage: page.finalUrl.toString() };
@@ -407,5 +414,6 @@ module.exports = {
   /* For test/fetch-guard-test.js: stand in for the name lookup, and put it back. */
   _setResolver(fn){ const was = resolveAll; resolveAll = fn; return was; },
   _guardedLookup: guardedLookup,
-  LIMITS: Object.freeze({ MAX_BYTES, TOTAL_BUDGET_MS, TIMEOUT_MS, MAX_REDIRECTS, MAX_PAGE_HOPS })
+  LIMITS: Object.freeze({ MAX_BYTES, TOTAL_BUDGET_MS, TIMEOUT_MS, MAX_REDIRECTS, MAX_PAGE_HOPS }),
+  _budgetFor: budgetFor
 };

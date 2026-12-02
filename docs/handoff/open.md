@@ -349,11 +349,11 @@ schema comment if wanted.
 - **`auth-reset`, `auth-reset-finish` and `auth-confirm` have no edge rate
   limit** (security audit item 9, the part left): Pro's five rules are in
   use.
-- **ACS's portal is slower than the fetcher's 8 s budget** (found 2026-12-02,
-  record "Google Drive report links"): `portal.acslabcannabis.com/qr-coa-view`
-  sends its roughly 2.6 MB PDF in about 9.4 s, so a scanned ACS QR code (Trulieve)
-  fails with "took too long" though the parser reads the PDF. Raising the budget
-  touches the 10 s reply limit; decide with that in view.
+- **An ACS scan is not saved to the archive** (2026-12-02, record "ACS's portal gets a longer fetch budget"):
+  ACS's host now has 15 s to send its report, but the archive's deadline is 9 s
+  from the handler's start (`ARCHIVE_DEADLINE_MS`), so a scan that took longer
+  than that is read and answered but not archived. Decide whether the archive's
+  limit should move for ACS.
 
 ## §14, dispensary integration: still open
 
