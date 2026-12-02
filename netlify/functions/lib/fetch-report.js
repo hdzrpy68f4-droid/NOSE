@@ -318,6 +318,15 @@ function resolvePdfFromPage(buf, pageUrl){
       candidates.push(`/coa/coa-download/${encodeURIComponent(sample)}?wl_id=0&mrk=0&is_view=1`);
   }
 
+  /* Google Drive: a shared file's /file/d/<id>/view page is HTML, with no
+     link to the file in the markup. The same id as a download link returns
+     the PDF (Insa's TerpLife reports are shared this way). The id is read
+     from the page's own address and must be plain id characters. */
+  if (/^drive\.google\.com$/i.test(pageUrl.hostname)){
+    const id = /^\/file\/d\/([A-Za-z0-9_-]{10,80})(?:\/|$)/.exec(pageUrl.pathname);
+    if (id) candidates.push(`/uc?export=download&id=${id[1]}`);
+  }
+
   /* coaportal.com is Method Testing Labs' portal - one path segment per brand,
      e.g. /sunburn/. It puts TWO pages between the QR code and the file: a
      listings page linking to a report page, which carries the file behind

@@ -6668,3 +6668,28 @@ deploys: the owner's `LICENSE` (`c9d00a6`) did, until `c5b0f9e` blocked it.
   404. It passed against the site before this deploy.
 - **The forced 404s in `_redirects` stay**, a second wall; `check-published.js`
   still scans every deployable file outside them, a wider set than `dist/`.
+
+### Google Drive report links, 2026-12-02
+
+- **Why:** Insa's menu links its TerpLife and ACT reports as Google Drive
+  `/file/d/<id>/view` pages. The fetcher saw HTML with no link to the file
+  and said "no report could be found on it". Found by reading 46 report links
+  found in the Florida dispensary research through `lib/read-report.js`
+  (read-only, nothing archived): every other lab and portal read, Drive did not.
+- **Now** `resolvePdfFromPage` in `lib/fetch-report.js` has a Drive rule: a
+  page on exactly `drive.google.com` whose path is `/file/d/<id>/...`, with
+  `<id>` 10 to 80 of `[A-Za-z0-9_-]`, resolves to
+  `/uc?export=download&id=<id>`. The id comes from the page's own address,
+  never from its markup. The result still goes through the same guards and
+  must present PDF magic bytes, so a wrong guess fails safely.
+- **Probed:** 5 Insa links as given. 3 read (one TerpLife, two ACT), 2 timed
+  out at the 8 s budget (a `/view` link costs two page loads and Drive is slow).
+  One of those two also timed out as a direct download.
+- **Test:** `fetch-guard-test` gained one check: a real Drive page resolves
+  to its download link; a look-alike host
+  (`drive.google.com.evil.example`) and a folder link give none.
+- **Not changed:** the parser. **Known and open:** ACS's portal
+  (`portal.acslabcannabis.com/qr-coa-view`, Trulieve) takes about 9.4 s to send
+  a roughly 2.6 MB PDF, over the fetcher's 8 s budget, so every ACS QR link
+  fails with "took too long". The same four PDFs parse (ACS, forward, totals
+  1.05 to 1.74%). Raising the budget touches the 10 s reply limit; not done.
