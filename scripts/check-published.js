@@ -124,14 +124,18 @@ function walk(dir, out = []) {
   return out;
 }
 
-function trackedFiles() {
+function trackedFiles(...more) {
   try {
-    return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
+    return execFileSync('git', ['ls-files', '-z', ...more], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
       .split('\0').filter(Boolean).map(f => path.join(ROOT, f)).filter(f => fs.existsSync(f));
   } catch {
     return walk(ROOT);   /* no git (unusual): check everything present */
   }
 }
+/* What a deploy can carry: what git tracks plus new files it does not ignore,
+   never what .gitignore keeps out (research/, b2b-out/). Kept here, not in
+   scripts/lib/tracked.js, because b2b-store-test runs a lone copy of this file. */
+const deployable = () => [...new Set(trackedFiles('--cached', '--others', '--exclude-standard'))];
 
 function scan(files, patterns, why, hits) {
   for (const file of files) {
@@ -179,7 +183,7 @@ function strays(prefixes, blockedFiles) {
 }
 
 const { prefixes, files: blockedFiles } = blockedPaths();
-const published = walk(ROOT).filter(f => {
+const published = deployable().filter(f => {
   const rel = path.relative(ROOT, f).split(path.sep).join('/');
   return !prefixes.some(p => rel.startsWith(p)) && !blockedFiles.includes(rel);
 });

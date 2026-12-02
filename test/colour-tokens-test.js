@@ -45,6 +45,7 @@ const FAMILY_KEYS = ['citrus', 'earthy', 'spice', 'pine', 'floral', 'herbal'];
 const NAMES = FAMILY_KEYS.flatMap(f => [`--${f}`, `--${f}-text`]);
 const SKIP_DIRS = new Set(['node_modules', '.git', 'vendor', 'b2b-out', 'wip', '.netlify']);
 const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
+const { trackedFiles } = require(path.join(ROOT, 'scripts/lib/tracked.js'));
 const MIN_RATIO = 4.5;
 
 let failures = 0;
@@ -60,13 +61,9 @@ const stripCss = s => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const stripHtml = s => s.replace(/<!--[\s\S]*?-->/g, '');
 const up = s => String(s).toUpperCase();
 
-function walk(dir, out = []) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(path.join(dir, e.name), out); }
-    else if (/\.(css|html)$/.test(e.name)) out.push(rel(path.join(dir, e.name)));
-  }
-  return out;
-}
+/* The tree's stylesheets and pages, as scripts/lib/tracked.js lists it:
+   nothing .gitignore keeps out (research/), no folder in SKIP_DIRS. */
+const walk = root => trackedFiles(root).filter(f => /\.(css|html)$/.test(f) && !f.split('/').slice(0, -1).some(d => SKIP_DIRS.has(d)));
 
 /* ---- 1. one tokens file, twelve properties, nothing else ---------------- */
 const tokenFiles = builtFiles(path.join(ROOT, 'css'), 'tokens', 'css').map(f => `css/${f}`);

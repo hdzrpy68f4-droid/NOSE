@@ -26,22 +26,16 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { trackedFiles } = require('./lib/tracked.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const NO_CHROME = new Set(['b2b/demo/index.html']);
 const SKIP = new Set(['node_modules', '.git', 'vendor', 'test', 'docs', 'partials', 'scripts', 'netlify', 'supabase', 'b2b-out']);
 
+/* The tree's pages, as scripts/lib/tracked.js lists the tree: nothing
+   .gitignore keeps out (research/), and no folder named in SKIP at any depth. */
 function pages(root = ROOT) {
-  const out = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (SKIP.has(e.name)) continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.html')) out.push(path.relative(root, p).split(path.sep).join('/'));
-    }
-  })(root);
-  return out.sort();
+  return trackedFiles(root).filter(f => f.endsWith('.html') && !f.split('/').slice(0, -1).some(d => SKIP.has(d)));
 }
 
 /* The address a page is served at: index.html is /, app.html is /app,

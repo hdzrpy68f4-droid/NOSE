@@ -6607,3 +6607,26 @@ until 2026-11-28.
 - **Nothing on the page changes.** The one new thing shipped is the
   frozen `window.NoseVote` object. It sends nothing by itself, and a vote
   sent through it carries what the page's own buttons send.
+
+### The build and its checks read the tree as git does, 2026-12-02
+
+Untracked, gitignored files on the disk made six local gates fail while
+CI passed: `research/` (web scrapes, never committed) held HTML pages and
+text that the build and its checks read as part of the site. A deploy
+builds from a git checkout, so it never saw them.
+
+- **What reads the tree now** lists what git tracks plus new files it does
+  not ignore (`git ls-files --cached --others --exclude-standard`), so a
+  page added but not committed still counts and nothing `.gitignore` names
+  does: `build.sh`'s page list and its inline-style checks,
+  `stamp-chrome.js`'s pages, `colour-tokens-test`'s files (all through
+  `scripts/lib/tracked.js`), and the published files of `check-published.js`
+  and `check-trust.mjs`, which keep their own copy because their tests run a
+  lone copy of each. Outside a git checkout each falls back to walking the
+  folder.
+- **Tests:** `check-trust-test` passes a gitignored `research/` page that
+  holds the old promise (it fails with the old walk), and `page-chrome-test`
+  counts a committed page and a new one but not one under an ignored folder.
+- **Checked:** the page list is the same 31 as the old `find` with
+  `research/` left out; all 42 gates pass in a checkout that holds
+  `research/`, where 6 failed before.

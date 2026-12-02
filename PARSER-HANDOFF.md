@@ -2208,6 +2208,7 @@ under the cap.
 - [reparse and backfill write only with --apply, 2026-11-28](docs/handoff/13-records.md#reparse-and-backfill-write-only-with---apply-2026-11-28)
 - [Audit fixes: fetch deadline, a slow pattern, widget desks and five app details, 2026-11-30](docs/handoff/13-records.md#audit-fixes-fetch-deadline-a-slow-pattern-widget-desks-and-five-app-details-2026-11-30)
 - [Tests run the app's code instead of copies cut from its text, 2026-12-01](docs/handoff/13-records.md#tests-run-the-apps-code-instead-of-copies-cut-from-its-text-2026-12-01)
+- [The build and its checks read the tree as git does, 2026-12-02](docs/handoff/13-records.md#the-build-and-its-checks-read-the-tree-as-git-does-2026-12-02)
 
 ## 14. Dispensary integration
 

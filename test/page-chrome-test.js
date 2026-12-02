@@ -98,5 +98,20 @@ check('the tree is as stamped (scripts/stamp-chrome.js --check)', S.main(['--che
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+/* Which pages count: a new page counts before it is committed; one under a
+   folder .gitignore names (research/) never does (scripts/lib/tracked.js). */
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nose-chrome-git-'));
+  const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), s); };
+  put('.gitignore', 'research/\n');
+  put('index.html', '<p></p>\n');
+  execFileSync('git', ['init', '-q'], { cwd: tmp, stdio: 'ignore' });
+  execFileSync('git', ['add', '-A'], { cwd: tmp, stdio: 'ignore' });
+  put('about/index.html', '<p></p>\n');
+  put('research/scrap.html', '<p></p>\n');
+  check('the pages: a committed one and a new one count, one under an ignored folder does not', S.pages(tmp), ['about/index.html', 'index.html']);
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 if (failures) { console.log(`\npage-chrome: ${failures} failure${failures === 1 ? '' : 's'}`); process.exit(1); }
 console.log('\npage-chrome clean');

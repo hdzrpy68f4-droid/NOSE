@@ -7,11 +7,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# Every HTML file in the tree, excluding vendored and VCS directories.
-mapfile -t HTML < <(
-  find . \( -name node_modules -o -name .git -o -name vendor \) -prune \
-     -o -name '*.html' -print | sort
-)
+# Every HTML file in the tree but vendor/: what git tracks or would (a new page
+# counts), never what .gitignore keeps out, such as research/ (scripts/lib/tracked.js).
+mapfile -t HTML < <(node scripts/lib/tracked.js | grep -E '\.html$' | grep -vE '^(vendor|node_modules)/' | sed 's#^#./#')
 [ ${#HTML[@]} -gt 0 ] || { echo "FAIL: no HTML files found"; exit 1; }
 echo "==> ${#HTML[@]} HTML files in scope"
 
@@ -167,9 +165,11 @@ echo "==> sanity checks"
 grep -q "script-src 'self';" _headers || { echo "FAIL: script-src loosened"; exit 1; }
 grep -q "style-src 'self';"  _headers || { echo "FAIL: style-src loosened";  exit 1; }
 
-[ "$(grep -rho 'style="' --include='*.html' --exclude-dir=node_modules --exclude-dir=netlify --exclude-dir=test . | wc -l)" -eq 0 ] \
+# The pages, test/ and netlify/ left out (their HTML is fixtures and templates).
+mapfile -t SITE < <(printf '%s\n' "${HTML[@]}" | grep -vE '^\./(test|netlify)/')
+[ "$(grep -ho 'style="' "${SITE[@]}" | wc -l)" -eq 0 ] \
   || { echo "FAIL: inline style attribute reintroduced"; exit 1; }
-[ "$(grep -rho '<style' --include='*.html' --exclude-dir=node_modules --exclude-dir=netlify --exclude-dir=test . | wc -l)" -eq 0 ] \
+[ "$(grep -ho '<style' "${SITE[@]}" | wc -l)" -eq 0 ] \
   || { echo "FAIL: inline <style> reintroduced"; exit 1; }
 
 # Executable inline scripts only. type="application/ld+json" is structured data,

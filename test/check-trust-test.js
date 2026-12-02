@@ -154,6 +154,10 @@ test('a file that is neither tracked nor published is ignored', () => {
   passes(site({ untracked: { 'docs/draft.md': `${N} ${S} ${O} ${D}\n` } }));
 });
 
+test('a file .gitignore keeps out is never deployed, so it is not checked (research/, 2026-12-02)', () => {
+  passes(site({ files: { '.gitignore': 'research/\n' }, untracked: { 'research/page.html': `<p>${N} ${S} ${O} ${D}</p>\n` } }));
+});
+
 test('an unforced 404 does not unpublish, as in check-published.js', () => {
   fails(site({ redirects: '/docs/*  /404.html  404\n', files: { 'docs/notes.md': `A refused write: ${N} ${S}.\n` } }), [],
     'docs/notes.md:1:', '(published)');

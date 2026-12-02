@@ -123,14 +123,18 @@ function walk(dir, out = []) {
   return out;
 }
 
-function trackedFiles() {
+function trackedFiles(...more) {
   try {
-    return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
+    return execFileSync('git', ['ls-files', '-z', ...more], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
       .split('\0').filter(Boolean).map(f => path.join(ROOT, f)).filter(f => fs.existsSync(f));
   } catch {
     return walk(ROOT);   /* no git (unusual): check everything present */
   }
 }
+/* What a deploy can carry: what git tracks plus new files it does not ignore,
+   never what .gitignore keeps out (research/, b2b-out/). Kept here, not in
+   scripts/lib/tracked.js, because check-trust-test runs a lone copy of this file. */
+const deployable = () => [...new Set(trackedFiles('--cached', '--others', '--exclude-standard'))];
 
 const rel = f => path.relative(ROOT, f).split(path.sep).join('/');
 
@@ -156,7 +160,7 @@ function scan(file, patterns, where, prepare = t => t) {
 }
 
 const { prefixes, files: blockedFiles } = blockedPaths();
-const present = walk(ROOT);
+const present = deployable();
 const published = present.filter(f => {
   const r = rel(f);
   return !prefixes.some(p => r.startsWith(p)) && !blockedFiles.includes(r);
