@@ -2221,6 +2221,7 @@ under the cap.
 - [Tests run the app's code instead of copies cut from its text, 2026-12-01](docs/handoff/13-records.md#tests-run-the-apps-code-instead-of-copies-cut-from-its-text-2026-12-01)
 - [The build and its checks read the tree as git does, 2026-12-02](docs/handoff/13-records.md#the-build-and-its-checks-read-the-tree-as-git-does-2026-12-02)
 - [One folder is published, 2026-12-02](docs/handoff/13-records.md#one-folder-is-published-2026-12-02)
+- [Google Drive report links, 2026-12-02](docs/handoff/13-records.md#google-drive-report-links-2026-12-02)
 
 ## 14. Dispensary integration
 

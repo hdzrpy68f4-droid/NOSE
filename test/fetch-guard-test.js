@@ -124,6 +124,17 @@ check('a redirect to a private host is refused, as before', typeof FR.fetchPdf, 
     FR._setResolver(was);
   }
 
+  {
+    /* Insa's reports are Google Drive /view pages: the id becomes the download link. */
+    const page = Buffer.from('<html><body>Google Drive</body></html>');
+    const res = u => { const r = FR.resolvePdfFromPage(page, new URL(u)); return r && r.toString(); };
+    check('a Google Drive /view page resolves to its own download link; a look-alike host or a path with no file id does not',
+      [res('https://drive.google.com/file/d/1SA91CDl_JmlGnG-tPqA0QwxPunlGwPsS/view?usp=sharing'),
+       res('https://drive.google.com.evil.example/file/d/1SA91CDl_JmlGnG-tPqA0QwxPunlGwPsS/view'),
+       res('https://drive.google.com/drive/folders/1SA91CDl_JmlGnG-tPqA0QwxPunlGwPsS')],
+      ['https://drive.google.com/uc?export=download&id=1SA91CDl_JmlGnG-tPqA0QwxPunlGwPsS', null, null]);
+  }
+
   if (failures) { console.log(`\nfetch-guard: ${failures} failure${failures === 1 ? '' : 's'}`); process.exit(1); }
   console.log('\nfetch-guard clean');
 })().catch(e => { console.error(e); process.exit(1); });
