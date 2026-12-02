@@ -295,6 +295,9 @@
         }
       }catch(e){ /* never let telemetry break the UI */ }
     }
+    /* test/match-feedback-test.js loads this file and votes through these,
+       so it runs the page's own vote code, not copies of it. */
+    window.NoseVote = Object.freeze({ SMELL_NOTES, notes:feedbackNotes, profileById, palateVector, reset:resetFeedback, send:sendFeedback });
     function wireFeedback(){
       const wrap=document.getElementById('matchFeedback');
       /* One toggle button per smell word, from SMELL_NOTES: native buttons,

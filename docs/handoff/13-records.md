@@ -6573,3 +6573,37 @@ A whole-repo audit on 2026-11-30 (its report stays on this computer, as
 - **Docs and hygiene:** CLAUDE.md lists every environment variable (the
   account ones were in no reference); `.gitignore` takes `research/` and
   `audit-reports/`.
+
+### Tests run the app's code instead of copies cut from its text, 2026-12-01
+
+Three tests ran shipped code by cutting it out of a file's text: copies
+that could drift from what ships, and broke on an apostrophe in a comment
+until 2026-11-28.
+
+- **The vote.** `match-feedback-test` cut nine pieces and two lines out of
+  `js/nose.*.js` (`pieceOf`) and stitched them together with its own glue.
+  Now `js/nose` publishes `window.NoseVote` (`SMELL_NOTES`, `notes`,
+  `profileById`, `palateVector`, `reset`, `send`), as it already published
+  `window.NoseSamples` for the home page's desk, and the test runs the
+  whole bundle in a stand-in page (`test/lib/nose-app.js`: no elements, so
+  each init step leaves the page alone) and votes through it. Breaking
+  `sendFeedback`'s payload in the bundle fails three checks. `pieceOf`
+  stays for one check that reads `updateFullResult`'s source.
+- **The demo jars.** `match-golden-make` read `PROFILES` out of the
+  bundle's text; it now runs the bundle the same way and takes
+  `window.NoseSamples`. Its output is byte for byte what the old script
+  writes. `oldMaths()` still cuts the September bundle by text, by design:
+  it is the record of the code before the move. Found on the way, and
+  older than this change (the old script does the same): a bare run no
+  longer rewrites `match-golden.json` unchanged, because the file holds the
+  56 accepted fixtures of its day and today's corpus reads 103. `match-test`
+  reads the profiles from the file, so it is not affected; the header's
+  "byte for byte" holds only for that file's inputs.
+- **The load order.** `b2b-rank-test` and `b2b-widget-test` ran the rule
+  as lines cut from `build.sh`, from a comment to a `done`. The rule is now
+  `scripts/load-order.sh` (pages as arguments, the same `FAIL:` line and
+  exit 1); `build.sh` runs it on every page and both tests run it on
+  throwaway pages. Dropping `b2b-rank:match-math` from it fails two checks.
+- **Nothing on the page changes.** The one new thing shipped is the
+  frozen `window.NoseVote` object. It sends nothing by itself, and a vote
+  sent through it carries what the page's own buttons send.

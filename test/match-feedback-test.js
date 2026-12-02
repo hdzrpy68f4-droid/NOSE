@@ -54,7 +54,6 @@ const crypto = require('crypto');
 const fs = require('fs');
 const Module = require('module');
 const path = require('path');
-const vm = require('vm');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -65,6 +64,7 @@ const APP_HTML = path.join(ROOT, 'app.html');
 const PRIVACY = path.join(ROOT, 'privacy/index.html');
 const M = require(path.join(ROOT, 'scripts/lib/match.js')).load();
 const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
+const { runApp } = require(path.join(ROOT, 'test/lib/nose-app.js'));
 const golden = require(path.join(ROOT, 'test/fixtures/match-golden.json'));
 
 /* A run that stops on a promise nothing keeps alive exits 0 quietly. Only
@@ -473,31 +473,31 @@ async function main() {
   check('...and its only sender posts that context, with the vote and the chosen words, to match-feedback',
     [(app.match(/'\/api\/match-feedback'/g) || []).length, /const payload=\{\.\.\.feedbackContext,vote,notes:chosenNotes\(\)\};/.test(app)], [2, true]);
 
-  /* The bundle's own pieces, run as the page runs them on the default /app
-     pair, with the maths from js/match-math.*.js and a beacon that records. */
+  /* The whole bundle, run in a stand-in page with the maths from
+     js/match-math.*.js and a beacon that records; it votes on the default
+     /app pair through window.NoseVote, the page's own vote code. */
   const quoted = "function f(){ // the jar's name\n  /* it's } here */ return ['}']; }";
   check('pieceOf() steps over an apostrophe or a bracket in a comment, and a bracket in a string', pieceOf(`${quoted}\nnext();`, 'function f('), quoted);
   const sent = [];
-  const pieces = ['const PROFILES =', 'const SMELL_NOTES=', 'function chosenNotes(', 'function profileById(', 'function palateProfiles(', 'function palateVector(',
-                  'function reportableId(', 'function resetFeedback(', 'function sendFeedback('].map(o => pieceOf(app, o));
-  /* The two one-line statements the words need, which pieceOf() cannot take. */
-  const lines = [/^\s*const MAX_NOTES=\d+;$/m, /^\s*const feedbackNotes=new Set\(\);$/m].map(re => (app.match(re) || [null])[0]);
-  check('the vote\'s pieces are in the bundle: PROFILES, SMELL_NOTES, chosenNotes, profileById, palateProfiles, palateVector, reportableId, resetFeedback, sendFeedback, MAX_NOTES and feedbackNotes',
-    [...pieces, ...lines].map(p => typeof p === 'string'), [...pieces, ...lines].map(() => true));
-  const defaults = app.match(/palateIds:\['([a-z0-9-]+)'\], appCandidate:'([a-z0-9-]+)',/);
+  let page = false;   // no elements while the bundle starts, so its init steps leave the page alone
   const element = () => ({ hidden: false, textContent: 'x', querySelectorAll: () => [] });
-  const sandbox = {
-    window: { NoseMatch: M }, Blob: class { constructor(parts, opts) { this.text = parts.join(''); this.type = opts.type; } },
-    navigator: { sendBeacon: (url, blob) => { sent.push({ url, type: blob.type, body: blob.text }); return true; } },
-    document: { getElementById: element }, state: { palateIds: [defaults[1]], appCandidate: defaults[2], saved: [], compared: [] },
+  const win = runApp(app, bundles[0], M, {
+    Blob: class { constructor(parts, opts) { this.text = parts.join(''); this.type = opts.type; } },
+    navigator: { userAgent: '', sendBeacon: (url, blob) => { sent.push({ url, type: blob.type, body: blob.text }); return true; } },
+    document: { addEventListener() {}, getElementById: () => (page ? element() : null), querySelectorAll: () => [], querySelector: () => null },
+  });
+  page = true;
+  const V = win.NoseVote;
+  const sandbox = {};
+  check('the bundle publishes its vote code as window.NoseVote: SMELL_NOTES, notes, profileById, palateVector, reset and send',
+    V ? Object.keys(V) : null, ['SMELL_NOTES', 'notes', 'profileById', 'palateVector', 'reset', 'send']);
+  const defaults = app.match(/palateIds:\['([a-z0-9-]+)'\], appCandidate:'([a-z0-9-]+)',/);
+  sandbox.list = () => V.SMELL_NOTES.map(([slug, label]) => [slug, label]);
+  /* picks: the words pressed after the result shows, as a click adds them */
+  sandbox.run = (vote, picks = []) => {
+    const b = V.profileById(defaults[2]); const score = M.cosine(V.palateVector(), M.normalize(b.terps));
+    V.reset(score, b); picks.forEach(s => V.notes.add(s)); V.send(vote); return score;
   };
-  vm.createContext(sandbox);
-  vm.runInContext(`const { normalize, averageProfiles, cosine, matchBand, shownScore } = window.NoseMatch;\n${pieces.join('\n')}\n${lines.join('\n')}\n` +
-    'let feedbackContext=null;\n' +
-    'this.list = () => SMELL_NOTES.map(([slug, label]) => [slug, label]);\n' +
-    /* picks: the words pressed after the result shows, as a click adds them */
-    'this.run = (vote, picks = []) => { const b=profileById(state.appCandidate); const palateVec=palateVector(); const score=cosine(palateVec,normalize(b.terps));' +
-    ' resetFeedback(score,b); picks.forEach(s => feedbackNotes.add(s)); sendFeedback(vote); return score; };', sandbox);
   check('the bundle\'s SMELL_NOTES is the prompt\'s list, slugs and labels, in its order', sandbox.list(), SMELL_WORDS);
   check('...and its slugs are match-feedback.js\'s NOTES, in the same order', sandbox.list().map(w => w[0]), NOTES);
   check('the default /app pair is the home page\'s, lemon-tart against cold-creek', [defaults[1], defaults[2]], ['lemon-tart', 'cold-creek']);

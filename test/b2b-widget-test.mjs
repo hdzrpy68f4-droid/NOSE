@@ -49,8 +49,8 @@
  *     store's catalog, and none is about effects
  *   - the demo page: noindex, linked from nowhere, its test store the
  *     generator's, working under the site's own CSP
- *   - build.sh's load-order rule for the shared files, its own lines, on
- *     throwaway pages, and the widget carrying its stylesheet's built name
+ *   - build.sh's load-order rule for the shared files, scripts/load-order.sh,
+ *     run on throwaway pages, and the widget carrying its stylesheet's built name
  *
  * Needs Playwright with its Chromium (as input-paths does) and
  * test/fixtures/extracted (node test/extract-dump.js).
@@ -1180,15 +1180,14 @@ check('the stylesheet colours the four bands by matchBand()\'s own names, and no
   check('the family-image check reads js/aroma-bar, where FAMILIES lives, and fails unless it finds the six',
     /grep -ohE '\/images\/families\/\[a-z\]\+\\\.jpg' js\/aroma-bar\.\*\.js/.test(build) && /-eq 6 \]/.test(build));
 
-  const lines = build.split('\n');
-  const from = lines.findIndex(l => l.startsWith('# The shared files, in the order they read each other'));
-  const to = from < 0 ? -1 : lines.findIndex((l, i) => i > from && l === 'done');
-  const rule = from >= 0 && to > from ? lines.slice(from, to + 1).join('\n') : null;
-  check('build.sh holds the load-order rule for the shared files, from its comment to its "done"', rule !== null && rule.includes('b2b-widget:b2b-strings'));
+  const ORDER = path.join(ROOT, 'scripts/load-order.sh');
+  const rule = fs.existsSync(ORDER) ? fs.readFileSync(ORDER, 'utf8') : null;
+  check('build.sh runs scripts/load-order.sh, the load-order rule for the shared files, on every page',
+    /^bash scripts\/load-order\.sh "\$\{HTML\[@\]\}"$/m.test(build) && rule !== null && rule.includes('b2b-widget:b2b-strings'));
   const run = html => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2b-widget-rule-'));
     fs.writeFileSync(path.join(dir, 'page.html'), html);
-    const r = spawnSync('bash', ['-c', `set -euo pipefail\ncd '${dir}'\nHTML=(./page.html)\n${rule}\necho 'load order ok'`], { encoding: 'utf8' });
+    const r = spawnSync('bash', ['-c', 'bash "$0" ./page.html && echo \'load order ok\'', ORDER.split(path.sep).join('/')], { cwd: dir, encoding: 'utf8' });
     fs.rmSync(dir, { recursive: true, force: true });
     return [r.status, `${r.stdout}${r.stderr}`.trim()];
   };

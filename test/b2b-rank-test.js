@@ -27,8 +27,8 @@
  *     voteScore() leaves out the voted batch
  *   - no function reads a batch's name or brand, or any field it does not need
  *   - build.sh syntax-checks and fingerprints it, and its load-order rule -
- *     build.sh's own lines, run here - fails a page that loads it before
- *     js/match-math
+ *     scripts/load-order.sh, which build.sh runs, run here - fails a page
+ *     that loads it before js/match-math
  *   - no effect wording in the engine
  *
  * Every feed here is built with lib/b2b-store.js's own FEED_FIELDS, so it has
@@ -629,15 +629,14 @@ function watchedMaths() {
   const build = fs.readFileSync(path.join(ROOT, 'build.sh'), 'utf8');
   check('build.sh syntax-checks js/b2b-rank and fingerprints it like the other bundles',
     [/^ +node --check "\$old"/m.test(build), /^fingerprint js +b2b-rank js$/m.test(build)], [true, true]);
-  const lines = build.split('\n');
-  const from = lines.findIndex(l => l.startsWith('# The shared files, in the order they read each other'));
-  const to = from < 0 ? -1 : lines.findIndex((l, i) => i > from && l === 'done');
-  const rule = from >= 0 && to > from ? lines.slice(from, to + 1).join('\n') : null;
-  check('build.sh holds the load-order rule for it, from its comment to its "done"', rule !== null && / b2b-rank:match-math[ ;]/.test(rule), true);
+  const ORDER = path.join(ROOT, 'scripts/load-order.sh');
+  const rule = fs.existsSync(ORDER) ? fs.readFileSync(ORDER, 'utf8') : null;
+  check('build.sh runs scripts/load-order.sh on every page, and its rule holds js/b2b-rank after js/match-math',
+    [/^bash scripts\/load-order\.sh "\$\{HTML\[@\]\}"$/m.test(build), rule !== null && / b2b-rank:match-math[ ;]/.test(rule)], [true, true]);
   const run = html => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2b-rank-rule-'));
     fs.writeFileSync(path.join(dir, 'page.html'), html);
-    const r = spawnSync('bash', ['-c', `set -euo pipefail\ncd '${dir}'\nHTML=(./page.html)\n${rule}\necho 'load order ok'`], { encoding: 'utf8' });
+    const r = spawnSync('bash', ['-c', 'bash "$0" ./page.html && echo \'load order ok\'', ORDER.split(path.sep).join('/')], { cwd: dir, encoding: 'utf8' });
     fs.rmSync(dir, { recursive: true, force: true });
     return [r.status, `${r.stdout}${r.stderr}`.trim()];
   };

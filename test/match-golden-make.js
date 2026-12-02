@@ -13,7 +13,8 @@
  *       today's commit into "about" and "source"
  *
  * With no bundle named, the maths comes from js/match-math.*.js through
- * scripts/lib/match.js and the demo profiles from js/nose.*.js's PROFILES.
+ * scripts/lib/match.js and the demo profiles from js/nose.*.js, run whole by
+ * test/lib/nose-app.js, as it publishes them (window.NoseSamples).
  * Without --why the "about" and "source" strings already in the file are
  * kept. Run with --why only in the commit that changes the maths, and say
  * why there; never to make a test pass. PARSER-HANDOFF s13, "The maths has a
@@ -79,15 +80,15 @@ function oldMaths(bundlePath) {
 }
 
 /* Today's maths: js/match-math.*.js as the app loads it, and the demo
-   profiles from the one js/nose.*.js, read from its own text. */
+   profiles the one js/nose.*.js publishes as window.NoseSamples when run. */
 function todaysMaths() {
   const M = require(path.join(ROOT, 'scripts/lib/match.js')).load();
   const jsDir = path.join(ROOT, 'js');
   const bundles = require(path.join(ROOT, 'scripts/lib/built.js')).builtFiles(jsDir, 'nose', 'js');
   if (bundles.length !== 1) throw new Error(`expected exactly one js/nose.<hash>.js, found ${bundles.length}`);
-  const lines = fs.readFileSync(path.join(jsDir, bundles[0]), 'utf8').split('\n');
-  const code = [...block(lines, '    const PROFILES = [', l => l.startsWith('    ];')), '    ];'].join('\n');
-  const PROFILES = vm.runInContext(`${code}\n;PROFILES`, vm.createContext({}));
+  const { runApp } = require(path.join(ROOT, 'test/lib/nose-app.js'));
+  const PROFILES = runApp(fs.readFileSync(path.join(jsDir, bundles[0]), 'utf8'), bundles[0], M).NoseSamples;
+  if (!Array.isArray(PROFILES)) throw new Error(`${bundles[0]} did not publish window.NoseSamples`);
   return { ...M, PROFILES };
 }
 
