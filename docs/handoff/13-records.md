@@ -6693,3 +6693,22 @@ deploys: the owner's `LICENSE` (`c9d00a6`) did, until `c5b0f9e` blocked it.
   a roughly 2.6 MB PDF, over the fetcher's 8 s budget, so every ACS QR link
   fails with "took too long". The same four PDFs parse (ACS, forward, totals
   1.05 to 1.74%). Raising the budget touches the 10 s reply limit; not done.
+
+### ACS's portal gets a longer fetch budget, 2026-12-02
+
+- **Why:** `portal.acslabcannabis.com/qr-coa-view` (Trulieve's reports) answers
+  in about 0.6 s, then sends its roughly 2.6 MB PDF at about 290 KB/s: 8.7 to
+  9.4 s in six curl timings, so the fetcher's 8 s budget failed every ACS link
+  with "took too long". The same four PDFs parse (ACS, forward, totals 1.05 to
+  1.74). The 8 s is NOSE's own reply goal, not a Netlify limit (60 s).
+- **Now** `lib/fetch-report.js` has `SLOW_HOSTS`: a host matching
+  `acslabcannabis.com` (or a subdomain) gets 15 s a link and 14.5 s a request;
+  every other host keeps 8 s and 7.5 s. `budgetFor(hostname)` is read from the
+  link's own host in `fetchPdf` and passed to each `fetchOnce`.
+- **Probed:** the four ACS links through `lib/read-report.js`: 3 accepted on
+  the first run, the fourth timed out once, then read on a second run.
+- **Test:** `fetch-guard-test` checks the budget per host: ACS and a subdomain
+  get 15 s / 14.5 s; a look-alike host (`acslabcannabis.com.evil.example`),
+  `yourcoa.com` and `mete.labdrive.net` keep the default.
+- **Not changed:** the 9 s archive deadline. An ACS scan that takes longer
+  than 9 s is read and answered but not archived (`open.md`, §13).

@@ -2222,6 +2222,7 @@ under the cap.
 - [The build and its checks read the tree as git does, 2026-12-02](docs/handoff/13-records.md#the-build-and-its-checks-read-the-tree-as-git-does-2026-12-02)
 - [One folder is published, 2026-12-02](docs/handoff/13-records.md#one-folder-is-published-2026-12-02)
 - [Google Drive report links, 2026-12-02](docs/handoff/13-records.md#google-drive-report-links-2026-12-02)
+- [ACS's portal gets a longer fetch budget, 2026-12-02](docs/handoff/13-records.md#acss-portal-gets-a-longer-fetch-budget-2026-12-02)
 
 ## 14. Dispensary integration
 

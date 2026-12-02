@@ -135,6 +135,14 @@ check('a redirect to a private host is refused, as before', typeof FR.fetchPdf, 
       ['https://drive.google.com/uc?export=download&id=1SA91CDl_JmlGnG-tPqA0QwxPunlGwPsS', null, null]);
   }
 
+  {
+    /* ACS's portal sends its reports at ~290 KB/s (9 s for 2.6 MB); only its host gets longer than 8 s. */
+    const b = h => { const x = FR._budgetFor(h); return [x.totalMs, x.eachMs]; };
+    check('ACS Laboratory\'s host gets 15 s a link and 14.5 s a request, a subdomain too; every other host, and a look-alike, keeps the 8 s / 7.5 s default',
+      [b('portal.acslabcannabis.com'), b('acslabcannabis.com'), b('acslabcannabis.com.evil.example'), b('yourcoa.com'), b('mete.labdrive.net')],
+      [[15000, 14500], [15000, 14500], [FR.LIMITS.TOTAL_BUDGET_MS, FR.LIMITS.TIMEOUT_MS], [8000, 7500], [8000, 7500]]);
+  }
+
   if (failures) { console.log(`\nfetch-guard: ${failures} failure${failures === 1 ? '' : 's'}`); process.exit(1); }
   console.log('\nfetch-guard clean');
 })().catch(e => { console.error(e); process.exit(1); });
