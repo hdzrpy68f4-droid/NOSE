@@ -122,6 +122,17 @@ lab". What remains:
 
 ## §13, the archive and the app: still open
 
+- **A bare `node test/match-golden-make.js` no longer reproduces
+  `match-golden.json`** (found 2026-12-01, records "Tests run the app's code
+  instead of copies cut from its text"). The file holds the profiles of the
+  56 accepted fixtures of its day; today's corpus reads 103, so a bare run
+  writes 47 more and every pair, palate and band that follows. `match-test`
+  reads the profiles from the file and passes. The cost: the next
+  `--why` regeneration, for a change meant to move scores, also adds those
+  47 profiles, and its diff mixes the two. Before that change, regenerate
+  once with `--why "the fixtures added since <date>"` in a commit of its
+  own, so the maths change's diff shows only the maths.
+
 - **A scan made while the database is down is neither capped nor checked
   against `withheld`**: the database answers neither, so its PDF is written,
   for backfill (§13, "What gets kept"). `backfill-from-blobs.js` then refuses
