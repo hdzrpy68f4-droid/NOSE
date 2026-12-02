@@ -348,10 +348,15 @@ async function handlerReply(fixture, body) {
 
 /* --- the site, served as Netlify serves it -------------------------------- */
 
+/* dist/, the folder Netlify publishes since 2026-12-02 (scripts/make-dist.js):
+   what is served here is what ships, its _headers among it. */
+const DIST = path.join(ROOT, 'dist');
+if (!fs.existsSync(path.join(DIST, 'app.html'))) { console.error('FAIL: dist/ has no app.html - run: bash build.sh'); process.exit(1); }
+
 function siteHeaders() {
   const out = {};
   let all = false;
-  for (const line of fs.readFileSync(path.join(ROOT, '_headers'), 'utf8').split('\n')) {
+  for (const line of fs.readFileSync(path.join(DIST, '_headers'), 'utf8').split('\n')) {
     if (/^\S/.test(line)) { all = line.trim() === '/*'; continue; }
     const m = /^\s+([^:\s][^:]*):\s*(.*)$/.exec(line);
     if (all && m) out[m[1].trim()] = m[2].trim();
@@ -363,15 +368,14 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webp': 'image/webp', '.avif': 'image/avif', '.json': 'application/json', '.xml': 'application/xml',
   '.txt': 'text/plain; charset=utf-8' };
-const SOURCE_ONLY = /^\/(netlify|node_modules|docs|test|scripts|supabase|wip)\//;   // 404! in _redirects
 
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   if (p === '/app' || p === '/app/') p = '/app.html';            // _redirects: 200 rewrite
   if (p.endsWith('/')) p += 'index.html';
-  const file = path.normalize(path.join(ROOT, p));
-  const ok = (req.method === 'GET' || req.method === 'HEAD') && file.startsWith(ROOT + path.sep)
-    && !SOURCE_ONLY.test(p) && fs.existsSync(file) && fs.statSync(file).isFile();
+  const file = path.normalize(path.join(DIST, p));
+  const ok = (req.method === 'GET' || req.method === 'HEAD') && file.startsWith(DIST + path.sep)
+    && fs.existsSync(file) && fs.statSync(file).isFile();
   if (!ok) { res.writeHead(404, HEADERS); res.end(); return; }
   res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
   res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));

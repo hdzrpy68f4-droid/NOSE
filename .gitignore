@@ -35,3 +35,7 @@ coa-crawl-out/
 # commit; this repo is public) and audit reports that list open weaknesses.
 research/
 audit-reports/
+
+# Written by build.sh on every build (scripts/make-dist.js): the folder Netlify
+# publishes. Never commit it.
+dist/

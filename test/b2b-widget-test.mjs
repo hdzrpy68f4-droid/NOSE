@@ -1078,15 +1078,11 @@ check(`the browser cases ran in ${ran.join(', ')}`, !process.env.NOSE_ENGINES ? 
 
 /* ================================================ the demo page, in the tree */
 
-const pages = [];
-(function walk(dir) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', '.git', 'vendor', 'test'].includes(e.name)) continue;
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p);
-    else if (e.name.endsWith('.html')) pages.push(p);
-  }
-})(ROOT);
+/* The tree as git has it (scripts/lib/tracked.js): never dist/, the build's
+   copy for Netlify, nor anything else .gitignore keeps out. */
+const tree = require(path.join(ROOT, 'scripts/lib/tracked.js')).trackedFiles(ROOT);
+const under = (f, dirs) => f.split('/').slice(0, -1).some(d => dirs.includes(d));
+const pages = tree.filter(f => f.endsWith('.html') && !under(f, ['vendor', 'test'])).map(f => path.join(ROOT, f));
 /* Since 2026-11-15 /dispensaries/ links the demo's pitch view, and nothing
    else links it; it stays out of the sitemap and robots.txt, and noindex. */
 const demoLinkers = pages.filter(p => !p.endsWith(path.join('b2b', 'demo', 'index.html')) && /\/b2b\//.test(fs.readFileSync(p, 'utf8')))
@@ -1104,15 +1100,7 @@ check('the demo page holds no inline script or style, so build.sh\'s checks pass
 
 /* A definition, as code: at the start of a line, not quoted in a test. */
 const BAR_DEFS = /^\s*(?:function\s+(?:renderBar|familyShares)\s*\(|const\s+(?:FAMILIES|FAMILY_ORDER)\s*=)/m;
-const holders = [];
-(function walk(dir) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', '.git', 'vendor'].includes(e.name)) continue;
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p);
-    else if (/\.(c|m)?js$/.test(e.name) && BAR_DEFS.test(fs.readFileSync(p, 'utf8'))) holders.push(path.relative(ROOT, p).split(path.sep).join('/'));
-  }
-})(ROOT);
+const holders = tree.filter(f => /\.(c|m)?js$/.test(f) && !under(f, ['vendor']) && BAR_DEFS.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
 check('one copy of the bar: only js/aroma-bar defines FAMILIES, FAMILY_ORDER, familyShares and renderBar (the stale draft in wip/ was deleted on 2026-11-14)',
   same(holders.sort(), [`js/${F.bar}`]), JSON.stringify(holders));
 {

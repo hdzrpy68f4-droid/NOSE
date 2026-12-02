@@ -161,6 +161,10 @@ gate 'trust guard'    'check-trust clean'        '^check-trust clean$' \
   node test/check-trust-test.js
 gate 'build'          'OK — ready to deploy'     '^OK — ready to deploy$' \
   bash build.sh
+# dist/, the folder Netlify publishes: the served files and nothing else,
+# _headers and _redirects as committed, every link in it found in it.
+gate 'dist'           'dist clean'               '^dist clean$' \
+  node test/dist-test.js
 # The family colours' one home, css/tokens.<hash>.css, linked first by every
 # page as built, and the copies that cannot read it (js/aroma-bar, js/hero,
 # favicon.svg, the aroma pages' theme-color) equal to it. Offline.

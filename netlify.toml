@@ -1,6 +1,6 @@
 [build]
   command = "bash build.sh"
-  publish = "."
+  publish = "dist"
 
 [functions]
   directory = "netlify/functions"

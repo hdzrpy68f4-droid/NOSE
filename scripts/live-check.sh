@@ -79,11 +79,19 @@ case "$code" in
   *) fail "the b2b-feed function answered $code with no key, not 400 or 404" ;;
 esac
 
-for path in /PARSER-HANDOFF.md /CLAUDE.md /package.json /README.md; do
+for path in /PARSER-HANDOFF.md /CLAUDE.md /package.json /README.md /build.sh /LICENSE /netlify.toml; do
   code=$(status "$site$path")
   [ "$code" = 404 ] || fail "$path answered $code, not 404: source is being served"
 done
-ok '/PARSER-HANDOFF.md, /CLAUDE.md, /package.json and /README.md answer 404'
+ok '/PARSER-HANDOFF.md, /CLAUDE.md, /package.json, /README.md, /build.sh, /LICENSE and /netlify.toml answer 404'
+
+# _headers reached the site: Netlify reads it from the publish folder (dist/
+# since 2026-12-02), and without it every page loses its CSP.
+for page in / /app; do
+  curl -s -D - -o /dev/null --max-time 30 "$site$page" | grep -qi "^content-security-policy: default-src 'self'; script-src 'self';" \
+    || fail "$page answered without the site's Content-Security-Policy: _headers did not reach the site"
+done
+ok '/ and /app carry the Content-Security-Policy from _headers'
 
 # The certificate: more than 14 days left.
 host=${site#https://}

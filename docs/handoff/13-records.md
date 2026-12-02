@@ -6630,3 +6630,41 @@ builds from a git checkout, so it never saw them.
 - **Checked:** the page list is the same 31 as the old `find` with
   `research/` left out; all 42 gates pass in a checkout that holds
   `research/`, where 6 failed before.
+
+### One folder is published, 2026-12-02
+
+Netlify published the repository root, so every file at the top was public
+unless a forced 404 hid it, and a check in `check-published.js` failed the
+build on any top-level name that was neither listed as served nor blocked.
+That kept source off the site, but it also meant one new file stopped all
+deploys: the owner's `LICENSE` (`c9d00a6`) did, until `c5b0f9e` blocked it.
+
+- **Now** `build.sh` ends with `scripts/make-dist.js`, which empties
+  `dist/` and copies into it the tree's files (as `scripts/lib/tracked.js`
+  lists them) that `scripts/lib/served.js` names: the pages, `js/`, `css/`,
+  `images/`, `vendor/`, the icons, `robots.txt`, `sitemap.xml`, and
+  `_headers` and `_redirects`, which Netlify reads from the publish folder.
+  `netlify.toml` publishes `dist`; `.gitignore` keeps it out of git, so
+  CI's clean-tree check is unchanged. The served list moved there from
+  `check-published.js`, whose third check is gone: a new top-level file is
+  simply not published. A new page or folder at the top must be added to
+  the list.
+- **The hashed names stay committed.** `scripts/b2b-release.js` builds a
+  widget release from the hashed files in a commit, and store pages pin
+  releases by integrity hash, so the build still renames bundles in place.
+- **Tests:** `dist-test`, a new gate after the build (43 gates): `dist/`
+  is exactly the served files, byte for byte, with `_headers` (the CSP) and
+  `_redirects`, no source in it, and every local link in its pages and
+  stylesheets names a file in it. Deleting a stylesheet or `_headers` from
+  `dist/` fails it. `input-paths-test` now serves `dist/` with its
+  `_headers`, so a browser runs what ships. `b2b-store-test` pins that a
+  stray top-level file no longer fails `check-published.js`. `match-test`,
+  `b2b-rank-test` and `b2b-widget-test` walked the folder for pages and for
+  copies of the maths and the bar, and found `dist/`'s copies; they list
+  the tree as git does now (`scripts/lib/tracked.js`), and a new untracked
+  copy of `cosine()` still fails `match-test`.
+- **`live-check.sh`** also checks that `/` and `/app` carry the CSP from
+  `_headers` and that `/build.sh`, `/LICENSE` and `/netlify.toml` answer
+  404. It passed against the site before this deploy.
+- **The forced 404s in `_redirects` stay**, a second wall; `check-published.js`
+  still scans every deployable file outside them, a wider set than `dist/`.

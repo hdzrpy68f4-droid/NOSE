@@ -646,15 +646,9 @@ function watchedMaths() {
   check('...its own lines, run on throwaway pages: js/match-math first passes; js/b2b-rank alone, before it, or on its line fails the build; neither passes',
     rule === null ? null : [run(`${MATH}\n${RANK}\n`), run(`${RANK}\n`), run(`${RANK}\n${MATH}\n`), run(`${MATH}${RANK}\n`), run('<p>no scripts</p>\n')],
     [[0, 'load order ok'], FAIL, FAIL, FAIL, [0, 'load order ok']]);
-  const pages = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (['node_modules', '.git', 'vendor', 'test'].includes(e.name)) continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.html')) pages.push(p);
-    }
-  })(ROOT);
+  /* The tree as git has it: never dist/, the build's copy for Netlify. */
+  const pages = require(path.join(ROOT, 'scripts/lib/tracked.js')).trackedFiles(ROOT)
+    .filter(f => f.endsWith('.html') && !f.split('/').slice(0, -1).some(d => ['vendor', 'test'].includes(d))).map(f => path.join(ROOT, f));
   const loaders = pages.filter(p => /\/js\/b2b-rank(\.[0-9a-f]{8})?\.js/.test(fs.readFileSync(p, 'utf8')));
   check(`...and every page in the tree that loads js/b2b-rank loads js/match-math first, from the same build (${loaders.length} today: the widget comes with Prompt 6)`,
     loaders.map(p => { const s = fs.readFileSync(p, 'utf8'); const m = s.indexOf(`/js/${path.basename(MATH_FILE)}"`); return m >= 0 && m < s.indexOf(`/js/${files[0]}"`); }),

@@ -61,7 +61,7 @@ There's no manual deploy. On every push to `main`, `.github/workflows/gates.yml`
 
 ## Architecture
 
-**Static site at the repo root** (Netlify publishes `.`). It has no framework or bundler. Pages are hand-written HTML, and `js/` and `css/` hold bundles whose names carry a content hash (`js/nose.<8 hex>.js`). **Edit the hashed file, then run `build.sh`.** The build renames it to a new hash, rewrites references in every `.html`, and also:
+**Static site at the repo root**, published from `dist/` (since 2026-12-02): `build.sh` ends by copying only the served files, listed in `scripts/lib/served.js`, plus `_headers` and `_redirects`, into the gitignored `dist/`, which `netlify.toml` publishes. A new top-level page or folder must be added to that list. It has no framework or bundler. Pages are hand-written HTML, and `js/` and `css/` hold bundles whose names carry a content hash (`js/nose.<8 hex>.js`). **Edit the hashed file, then run `build.sh`.** The build renames it to a new hash, rewrites references in every `.html`, and also:
 - checks the committed `vendor/html5-qrcode.min.js` against its pinned SHA-256
 - refuses inline scripts and a loosened CSP (`_headers`)
 - checks script load order: `match-math` before `aroma-bar`, then `nose` / `b2b-rank` / `b2b-widget`

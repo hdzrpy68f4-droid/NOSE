@@ -4,6 +4,7 @@
 #   2. re-fingerprints js/ and css/ bundles and rewrites all references
 #   3. fails the build if the CSP has been loosened or inline code crept back
 #   4. fails the build if an image the engine references is missing
+#   5. writes dist/, the folder Netlify publishes: the served files and nothing else
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -225,6 +226,10 @@ done
   || echo "warn: missing /apple-touch-icon.png (iOS home-screen icon)"
 
 [ "$fail" -eq 0 ] || exit 1
+
+# The folder Netlify publishes (netlify.toml): the served files only, so a
+# new top-level file such as LICENSE is never public (scripts/make-dist.js).
+node scripts/make-dist.js || exit 1
 
 if grep -rql 'nose\.example' --include='*.html' --include='*.xml' --include='*.txt' . 2>/dev/null; then
   echo

@@ -36,6 +36,7 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const matchLib = require(path.join(ROOT, 'scripts/lib/match.js'));
 const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
+const { trackedFiles } = require(path.join(ROOT, 'scripts/lib/tracked.js'));
 const golden = require(path.join(ROOT, 'test/fixtures/match-golden.json'));
 
 let failures = 0;
@@ -82,15 +83,11 @@ check('...before anything that uses it',
   app.indexOf('= window.NoseMatch;') < Math.min(...['normalize(', 'cosine(', 'matchBand(', 'shownScore(', 'averageProfiles(', 'TERPENES[']
     .map(t => app.indexOf(t)).filter(i => i >= 0)), true);
 
-const html = [];
-(function walk(dir) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', '.git', 'vendor', 'test'].includes(e.name)) continue;
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p);
-    else if (e.name.endsWith('.html')) html.push(p);
-  }
-})(ROOT);
+/* The tree as git has it (scripts/lib/tracked.js): never dist/, the build's
+   copy for Netlify, nor anything else .gitignore keeps out. */
+const tree = trackedFiles(ROOT);
+const under = (f, dirs) => f.split('/').slice(0, -1).some(d => dirs.includes(d));
+const html = tree.filter(f => f.endsWith('.html') && !under(f, ['vendor', 'test'])).map(f => path.join(ROOT, f));
 const loaders = html.filter(p => /\/js\/nose(\.[0-9a-f]{8})?\.js/.test(fs.readFileSync(p, 'utf8')));
 check('the pages that load the app bundle', loaders.map(p => path.relative(ROOT, p).split(path.sep).join('/')).sort(), ['app.html', 'index.html']);
 check('...each load js/match-math first, from the same build',
@@ -103,15 +100,7 @@ check('...each load js/match-math first, from the same build',
 /* Nothing else that runs may carry the maths. wip/ kept an unfinished,
    unloaded copy of an older bundle until 2026-11-14; none may come back. */
 const COPY = /\bfunction\s+(cosine|normalize|matchBand|averageProfiles)\s*\(\s*(a\s*,\s*b|values|score|list)\s*\)/;
-const copies = [];
-(function walk(dir) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', '.git', 'vendor'].includes(e.name)) continue;
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p);
-    else if (/\.(c|m)?js$/.test(e.name) && p !== file && COPY.test(fs.readFileSync(p, 'utf8'))) copies.push(path.relative(ROOT, p).split(path.sep).join('/'));
-  }
-})(ROOT);
+const copies = tree.filter(f => /\.(c|m)?js$/.test(f) && !under(f, ['vendor']) && path.join(ROOT, f) !== file && COPY.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
 check('no other file in the repo holds a copy of the maths (the stale draft in wip/ was deleted on 2026-11-14)',
   copies, []);
 check('...and nothing loads that draft',

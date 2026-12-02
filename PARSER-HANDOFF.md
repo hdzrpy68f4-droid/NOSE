@@ -219,7 +219,7 @@ file) runs, first, `node-version-test` - the Node running the gates is
 `.nvmrc`'s, 24 since 2026-10-15 (§13, "Node 24 everywhere") - then these, the Kaycha anchors,
 `novelty-test`, `fetch-guard-test`, `coa-dates-test`, `summed-rows-test`, `shifted-rows-test`, `refusal-words-test`, `store-test`, `probe-test`, `archive-wiring-test`,
 `archive-scripts-test`, `rerun-test`, `review-queue-test`, `match-test`, `match-props-test`,
-`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test` and `b2b-compliance-kit-test`.
+`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test` and `b2b-compliance-kit-test`.
 It prints the line each gate produced and ends with `ALL GATES GREEN`. It passes
 a gate only on its exact expected line, so when a session legitimately changes
 a count, update the script in the same commit.
@@ -302,6 +302,7 @@ someone to look.
 | `b2b-strings-test.js` | `js/b2b-strings.<hash>.js`, every word the dispensary widget shows (§14, "The widget"): two variants, default and florida, with the same keys and placeholders; no effect or recreational word - the prompt's list and their forms - in any string or anywhere in the file; Florida's says aroma and orders; the words shown from other files true to `matchBand()` and `renderBar()`; every key read by the widget and none written out in it; offline |
 | `b2b-pilot-test.js` | the pilot's plan, sample size and report (§14, "Pilot plan and report"): `scripts/b2b-sample-size.js` against published worked examples, never its own output - two means against the NCSS PASS chapter's (Chow, Shao and Wang's 63 a group, and 107 and 151), two proportions against R's `power.prop.test` documentation; the deciding difference of two means against NIST's raw-data example, Wilson's interval against NIST's, Newcombe's against his Table II, the split check against a published example, the delta method against the mean it must equal; synthetic exports - a known difference in inhalable orders per shopper found, the plan's alpha deciding, a null read as null, the mirror read as the mirror, a short run and a run still going showing only how far short, a personal column refused before any row, an unreadable row refusing the file without its value; the plan's block and its pre-registration by git in throwaway repositories; the votes by band; the vote store only listed, no file written, the command line end to end; offline |
 | `check-trust-test.js` | `scripts/check-trust.mjs` (§13, "The trust guard") on throwaway sites: every form of the old promise fails, true sentences pass; offline |
+| `dist-test.js` | `dist/`, the folder Netlify publishes since 2026-12-02 (§13, "The build guard, and what it found"): `netlify.toml` publishes it and `.gitignore` keeps it out of git; it holds exactly the tree's files `scripts/lib/served.js` names, byte for byte, `_headers` with the CSP and `_redirects` among them, and no source (`build.sh`, `CLAUDE.md`, `LICENSE`, `netlify/`, `scripts/`, `test/`); every page's local `src`/`href` and every stylesheet's `url()` names a file in it, directly, as a folder's `index.html` or through a `_redirects` rule; after the build |
 | `colour-tokens-test.js` | the six families' colours (§13, "One home for the family colours"), since 2026-10-15: one `css/tokens.<hash>.css` holding the twelve properties - `--citrus`, `--citrus-text` and so on to `--herbal-text` - in family order and nothing else; no other stylesheet or page defining one or writing a fill or ink as an opaque colour (`wip/` aside); every page outside `test/` linking the tokens once, before any other stylesheet; `js/aroma-bar`'s `FAMILIES` (loaded as Node loads it), `js/hero`'s `FILLS`, `favicon.svg`'s six bars and each aroma page's `theme-color` equal to the tokens; every ink 4.5:1 or more on white, `#F3F3EE`, its fill at 10% over white and at 11% over `#F3F3EE` (WCAG 2.2 AA); offline; a gate, run after the build |
 | `b2b-release-test.js` | pinned widget releases (§14, "Pinned releases"): `scripts/b2b-release.js`'s build - the same bytes from one commit and version, every time, anywhere; the five files verbatim and in order but for the widget's two stylesheet lines; the stylesheet verbatim; the bundle running as a page runs it - its refusals, its publishing to a stand-in Blobs (never overwriting, going on after a stop, an ETag or a failure, the row last), `netlify/functions/b2b-release.js` (the switch, GET and HEAD, one path shape, the bytes with exactly their five headers, a 404 nothing caches, 503 and one line), `scripts/b2b-release-check.js` against each kind of mismatch, nothing built left in the repo, no effect wording, the integration guide's names; offline, in throwaway git repos; a gate, run after the build |
 | `b2b-widget-test.mjs` | `<nose-matches>` in headless Chromium, Firefox and, on Linux, WebKit (since 2026-11-14) (§14, "The widget"): the built files on a store's page from another origin, under the prompt's CSP, against a stand-in feed and vote; only the feed and the vote leave the page, and no request carries a purchase; consent, denied, control; each mode equal to `js/b2b-rank`'s answers; every profile on the desk, saying what `renderBar()` says (the bar until 2026-11-18); NOSE's two fonts fetched by hash with no cookie or referrer, and the cream and dark (`theme="dark"`) grounds (since 2026-11-18, 14-records, "The widget in NOSE's look"); keyboard reach; the demo page; one copy of the bar; `build.sh`'s load-order rule, `scripts/load-order.sh`; since 2026-10-09 the vote by `fetch` with no cookie or referrer, and a pinned release - one tag with its hash under the integration guide's own CSP lines, the same rail and vote, its stylesheet checked by its hash, an altered file or a missing `crossorigin` refused. Needs Playwright; a gate, run after the build |
@@ -1511,8 +1512,10 @@ tracked file may contain a URL with a password in it; a `.env` holding a
 database URL fails the build. Since 2026-10-07 a dispensary secret key
 (`nsk_`, §14) fails it too, tracked or published.
 
-"Published" is computed as the publish directory minus `.git`, `node_modules`
-and paths blocked by a **forced** 404 in `_redirects`. Forced matters: without
+"Published" is computed as every file a deploy can carry (what git tracks, or
+new and not ignored, since 2026-12-02) minus paths blocked by a **forced** 404
+in `_redirects` - wider than `dist/`, the folder Netlify publishes since
+2026-12-02, which is copied from those files. Forced matters: without
 the `!`, Netlify serves a file that exists and applies the rule only to paths
 that do not. Every "Source, not website" rule had been missing it, so
 `/package.json`, `/build.sh`, the function sources and all 59 COA PDFs under
@@ -1520,11 +1523,19 @@ that do not. Every "Source, not website" rule had been missing it, so
 `/test/`, `/scripts/`, `/supabase/`, `/wip/` and this file added. Delete a `!`
 and the guard scans that path again.
 
-Since 2026-11-14 a third check: every top-level file and folder git tracks
-must be on the guard's own list of what the site serves, a name Netlify reads
-and does not serve (`_headers`, `_redirects`, `netlify.toml`), a name starting
-with a dot, or blocked by a forced 404. Anything else fails the build and is
-named (§13, "The site stops serving stray root files").
+From 2026-11-14 to 2026-12-02 a third check failed the build on any top-level
+file or folder git tracks that was neither on the guard's list of what the
+site serves nor blocked by a forced 404 (§13, "The site stops serving stray
+root files"); the owner's `LICENSE` stopped every deploy that way on
+2026-11-30. Since 2026-12-02 Netlify publishes **`dist/`**, which
+`scripts/make-dist.js` writes at the end of `build.sh` with only what
+`scripts/lib/served.js` names, `_headers` and `_redirects` included; anything
+else at the top is simply not published. `test/dist-test.js` (the gate after
+the build) holds `dist/` to that list byte for byte and fails on any local
+link in it that names no file in it; `scripts/live-check.sh` checks the
+site's CSP header and that `/build.sh`, `/LICENSE` and `/netlify.toml` answer
+404. The forced 404s stay: harmless, and a second wall (records, "One folder
+is published, 2026-12-02").
 
 ### The trust guard
 
@@ -2209,6 +2220,7 @@ under the cap.
 - [Audit fixes: fetch deadline, a slow pattern, widget desks and five app details, 2026-11-30](docs/handoff/13-records.md#audit-fixes-fetch-deadline-a-slow-pattern-widget-desks-and-five-app-details-2026-11-30)
 - [Tests run the app's code instead of copies cut from its text, 2026-12-01](docs/handoff/13-records.md#tests-run-the-apps-code-instead-of-copies-cut-from-its-text-2026-12-01)
 - [The build and its checks read the tree as git does, 2026-12-02](docs/handoff/13-records.md#the-build-and-its-checks-read-the-tree-as-git-does-2026-12-02)
+- [One folder is published, 2026-12-02](docs/handoff/13-records.md#one-folder-is-published-2026-12-02)
 
 ## 14. Dispensary integration
 
