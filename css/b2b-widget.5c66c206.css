@@ -30,6 +30,11 @@
   --nm-on-green: #FFFFFF;
   --nm-green-hover: #214A33;
   --nm-focus: rgba(47, 97, 68, .55);
+  /* The status colours are set here, on the widget's own root, so a page's custom property of the same name cannot recolour them; .nm-ondark below overrides them on a dark ground. */
+  --nm-band-strong: #2F6144;
+  --nm-band-good: #587F6B;
+  --nm-band-moderate: #8A8377;
+  --nm-band-low: #6E655C;
   padding: 16px;
   border-radius: 14px;
   background: var(--nm-ground);

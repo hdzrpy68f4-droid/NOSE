@@ -619,6 +619,31 @@ schema comment if wanted.
   a spread of 2.1 needs 2,137 shoppers a group, and the band check needs as
   many Low votes as Strong ones. Ask a store for its mean and spread before
   agreeing dates.
+- **Three code workarounds in the widget, for the owner to decide**
+  (14-records, "The widget takes a page's look, a compact size and a discreet
+  launcher", 2026-12-03): `':fo' + 'cus-visible'` (`b2b-strings-test` reads
+  quoted text for a banned word), `(n + 0.5) | 0` (`b2b-widget-test` bans the
+  rounding call) and `Array.of` / `concat` in place of returned array literals
+  (`b2b-release-test` matches `return [...]`). Proposal: teach those three
+  tests the narrow exemption and write the code plainly. Not decided.
+- **Release 7 is to be published after the merge.** It needs a Codespace with
+  the Netlify secrets and the branch on `main`. Then the row in
+  `docs/B2B-RELEASES.md` (written by the script alone) and
+  `node scripts/b2b-release-check.js --site https://nose-app.com`. Until
+  then every pinned store keeps release 6, which has none of the new
+  attributes.
+- **WebKit's first run of the new gate is CI's.** `b2b-widget-modes-test` was
+  run on Windows in Chromium and Firefox only; the first WebKit run happens on
+  the pull request. Real phones have not been tried.
+- **A browser without constructable stylesheets** gets a discreet launcher
+  that works but is unstyled, and no native text-colour adjustment. Not
+  tested in such a browser.
+- **A compact row shows nothing where a figure is missing** (no "THC not
+  listed" line there, unlike the full card). Whether a store wants the words
+  is for the owner.
+- **The Florida wording is NOSE's reading, and counsel has not read the new
+  strings** (the seven keys, "Similar aromas" among them). The integration
+  guide still tells a store to have its own counsel read the Florida variant.
 
 ## §14: later
 

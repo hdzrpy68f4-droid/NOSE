@@ -2398,6 +2398,21 @@ test/b2b-endpoints-test.js           91 checks, as before: five of them check on
 test/b2b-compliance-kit-test.mjs     one count: four other mentions of dispensaries on the privacy page, not three
 ```
 
+From "The widget takes a page's look, a compact size and a discreet launcher, 2026-12-03":
+
+```
+js/b2b-widget.<hash>.js, css/b2b-widget.<hash>.css   five optional attributes: look nose|native, tailor inherit|tokens
+                                     (--nose-accent, --nose-surface, --nose-radius, --nose-gap, each from an allow-list),
+                                     size full|compact (native defaults to compact, nose to full), display inline|discreet,
+                                     launcher chip|strip|link|corner; vote ignores size and display; theme="dark" is look="nose" only
+js/b2b-strings.<hash>.js             seven keys in both variants; Florida's launcher label is "Similar aromas"
+scripts/b2b-compliance-kit.js        screens 11-15, added after the first ten
+test/b2b-widget-modes-test.mjs       Playwright, after the build, a gate: "b2b-widget-modes clean"
+scripts/gates.sh                     the gate 'b2b widget modes', after b2b widget
+```
+
+With none of the five the widget is unchanged (96 combinations, 0 pixels). Discreet sends nothing until opened; native fetches no fonts. Release 7 is not yet published; releases 1 to 6 are untouched. The three code workarounds the older tests forced are in the record, for the owner.
+
 ### The records, by date
 
 - [The coverage report, 2026-10-05](docs/handoff/14-records.md#the-coverage-report-2026-10-05)
@@ -2421,3 +2436,4 @@ test/b2b-compliance-kit-test.mjs     one count: four other mentions of dispensar
 - [The widget in NOSE's look: two grounds, NOSE's type and the desk, 2026-11-18](docs/handoff/14-records.md#the-widget-in-noses-look-two-grounds-noses-type-and-the-desk-2026-11-18)
 - [The dispensaries page's pictures retaken, and the desk's names apart, 2026-11-18](docs/handoff/14-records.md#the-dispensaries-pages-pictures-retaken-and-the-desks-names-apart-2026-11-18)
 - [The privacy page describes the end-of-pilot export, 2026-11-18](docs/handoff/14-records.md#the-privacy-page-describes-the-end-of-pilot-export-2026-11-18)
+- [The widget takes a page's look, a compact size and a discreet launcher, 2026-12-03](docs/handoff/14-records.md#the-widget-takes-a-pages-look-a-compact-size-and-a-discreet-launcher-2026-12-03)

@@ -185,6 +185,9 @@ gate 'input paths'    'input-paths clean'        '^input-paths clean$' \
 # under the store's CSP, against a stand-in feed. Headless Chromium too.
 gate 'b2b widget'     'b2b-widget clean'         '^b2b-widget clean$' \
   node test/b2b-widget-test.mjs
+# The native look, the compact size and the discreet launcher: contrast, tokens, keyboard, no request before opening, a pinned release, the matrix.
+gate 'b2b widget modes' 'b2b-widget-modes clean' '^b2b-widget-modes clean$' \
+  node test/b2b-widget-modes-test.mjs
 # The compliance kit (scripts/b2b-compliance-kit.js): releases built from git
 # in throwaway worlds, drawn in headless Chromium, a stand-in for the site.
 # Writes nothing in this repository.
