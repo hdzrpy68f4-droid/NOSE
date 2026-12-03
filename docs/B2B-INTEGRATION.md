@@ -83,12 +83,22 @@ that one path: the widget can load its code and stylesheet, reach the feed
 and the vote, and fetch NOSE's two fonts, and nothing else of NOSE's. A directive your policy does not
 have falls back to `default-src`: add it with your `default-src` sources as
 well as NOSE's - `style-src 'self' https://nose-app.com/b2b/releases/`, say -
-or your own stylesheets stop loading. The widget loads no image or frame. Its
+or your own stylesheets stop loading. The widget loads no image or frame. With `look="nose"` its
 two fonts (Fraunces and Hanken Grotesk) it fetches itself, each checked by its
 hash and sent with no cookie and no referrer, so they come under `connect-src`,
 not `font-src`; leave that path out and the widget shows Georgia and your
 visitor's system sans-serif instead. Their names are the widget's own, so your
 page's text never takes them. The profile in each card is drawn on a canvas.
+
+- **The fonts path in `connect-src` is needed only for `look="nose"`.** With
+  `look="native"` the widget fetches no font, so you may leave it out.
+- **`display="discreet"` sends nothing before it is opened**: no feed, no
+  stylesheet link and no font. Until then it is a button, styled by a
+  constructable stylesheet (`new CSSStyleSheet()`) held inside the widget's
+  script, so it needs no `<link>`, no inline `<style>` and no `style-src` source
+  of its own. The widget sets its few colours and sizes through the CSSOM
+  (`element.style.setProperty`), which a `style-src` without `'unsafe-inline'`
+  allows. Once opened it asks for the same stylesheet and feed as an inline widget.
 
 ## 3. Place the element
 
@@ -109,9 +119,16 @@ page's text never takes them. The profile in each card is drawn on a canvas.
 | `group` | `test` or `control`, for an A/B test — step 6. |
 | `product` | `vote`: the `product_id` the vote is about. |
 | `strings` | `default`, or `florida` for the Florida wording (aroma, orders, dispensary). Have your compliance counsel read it before you use it. |
-| `theme` | `light` (the default): a cream panel with dark text. `dark`: NOSE's forest green with cream text, for a page that is dark itself. |
+| `theme` | `light` (the default): a cream panel with dark text. `dark`: NOSE's forest green with cream text, for a page that is dark itself. Applies to `look="nose"` only: in `look="native"` your page's own colours rule. |
+| `look` | `nose` (the default): NOSE's own panel and two typefaces, exactly as before. `native`: your page's own font, text colour and size on a transparent ground, flat cards with a hairline, and no typeface fetched. Only the six aroma-family colours and the four match-band colours are NOSE's (on a dark page, the lighter band set is used). Applies to every mode. |
+| `tailor` | `look="native"` only. `inherit` (the default): your page's custom properties are ignored. `tokens`: the widget reads four properties from your page, `--nose-accent`, `--nose-surface`, `--nose-radius` and `--nose-gap`, and nothing else. Allowed values: `--nose-accent` and `--nose-surface` a hex colour (`#rgb`, `#rrggbb`) or `rgb(r, g, b)`; `--nose-radius` `0px` to `24px`; `--nose-gap` `4px` to `24px`. A value outside the list is ignored. |
+| `size` | `compact`: three rows (name, brand, THC, the match line and the profile on a small equalizer) with a button to show up to three more, six in all, and the method note behind a button. `full`: the full cards, with THC and CBD. Default: `full` with `look="nose"`, `compact` with `look="native"`. Does not apply to `mode="vote"`. |
+| `display` | `inline` (the default): the widget sits in the page as before. `discreet`: only a launcher shows, and the widget sends **no request of any kind** until the shopper opens it. Does not apply to `mode="vote"`. |
+| `launcher` | `display="discreet"` only: `chip` (the default, a pill under your title), `strip` (a slim full-width button, the panel directly below), `link` (a text link, the panel below) or `corner` (a fixed button at the corner of the window, opening a side panel at 768px and wider and a bottom panel on a phone). |
 | `feed` | For NOSE's demo only: a file on NOSE's own origin read in place of the feed. A file on any other origin and the widget shows nothing. Leave it out. |
 
+- **Looks and sizes.** With none of `look`, `tailor`, `size`, `display` and `launcher` the widget is exactly the one the earlier releases drew. `group="control"` and `consent="denied"` show no launcher either, and send nothing. With `display="discreet"` and `consent="unknown"`, the launcher shows first and the consent button appears in the opened panel; once open, the widget behaves as an inline one (purchases are ignored unless `consent="granted"`).
+- **Colours in `look="native"`.** If your page's text, or a colour you offered with `tailor="tokens"`, would fall below WCAG AA contrast (4.5 for text, 3 for a button's fill or border), the widget moves it to the nearest colour that reaches it, keeping the hue, and writes one console line, once per page: `nose-matches: a colour was adjusted for contrast`.
 - **Purchases**: one entry per purchase. `batchId` is the batch's ID exactly
   as your catalog lists it; `day` is the day of the purchase **in UTC**, as
   `YYYY-MM-DD`. Convert a local time first: a purchase at 9 pm in Florida is
