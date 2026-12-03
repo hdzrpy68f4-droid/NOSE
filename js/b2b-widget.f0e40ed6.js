@@ -88,7 +88,7 @@
      and the stylesheet are. Read once, while the script runs. */
   const SCRIPT = document.currentScript && document.currentScript.src;
   const ORIGIN = SCRIPT ? new URL(SCRIPT).origin : null;
-  const STYLESHEET = '/css/b2b-widget.5c66c206.css';
+  const STYLESHEET = '/css/b2b-widget.a0ea74d9.css';
   /* null on NOSE's own site; a pinned release names its stylesheet's sha384 here. */
   const STYLESHEET_INTEGRITY = null;
   const FEED_PATH = '/.netlify/functions/b2b-feed';
@@ -98,6 +98,8 @@
   const CATEGORIES = ['flower', 'pre-roll', 'vape', 'concentrate'];
   const RAIL_MAX = 12;
   const FEED_TIMEOUT_MS = 8000;
+  /* shortcut: a compact row shows CBD only from this figure (a percent) up, or when it is above THC - 1 is the reviewer's choice, the owner can change it. */
+  const CBD_SHOWN_AT = 1;
   const COMPACT_N = 3;                       /* results shown by default when size="compact", and per press of the more button */
   const COMPACT_MAX = 6;                     /* ...and the most a compact list ever shows */
   const LAUNCHERS = ['chip', 'strip', 'link', 'corner'];
@@ -494,7 +496,15 @@
       li.append(match);
       if (compact) aside.append(miniProfile(b.terps)); else li.append(profile(b.terps));
     }
-    if (compact && isFigure(b.thc_percent)) aside.append(node('p', 'nm-facts nm-thc', fill(S.thc, { value: b.thc_percent })));
+    if (compact) {
+      const showCbd = isFigure(b.cbd_percent) && (b.cbd_percent >= CBD_SHOWN_AT || (isFigure(b.thc_percent) && b.cbd_percent > b.thc_percent));
+      if (isFigure(b.thc_percent) || showCbd) {
+        const facts = node('p', 'nm-facts nm-thc');
+        if (isFigure(b.thc_percent)) facts.append(node('span', null, fill(S.thc, { value: b.thc_percent })));
+        if (showCbd) facts.append(node('span', null, fill(S.cbd, { value: b.cbd_percent })));
+        aside.append(facts);
+      }
+    }
     if (compact && aside.children.length) li.append(aside);
     /* THC and CBD as the store's catalog gives them: plain facts, never
        rounded, and said to be missing when it gives none. (The compact

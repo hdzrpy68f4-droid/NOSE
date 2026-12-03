@@ -3120,8 +3120,20 @@ published: see "Not done here".
   other three: a slim full-width strip, a text link, and a fixed button at
   the corner of the window that opens a side panel at 768px and wider and a
   bottom panel on a phone.
-- **Compact rows keep THC and drop CBD**, in compact rows only; the full
-  card keeps both. A row whose figure is missing shows nothing in its place.
+- **Compact rows show THC always, and CBD only when it matters** (changed
+  the same day, the owner's choice, option 2 of those offered; first built
+  as "THC kept, CBD dropped"). CBD shows only when the feed's `cbd_percent`
+  is a number that is 1 or more, or above `thc_percent`. The limit is the
+  constant `CBD_SHOWN_AT` in `js/b2b-widget.<hash>.js`, set to 1; the owner
+  can change the 1. Full cards are unchanged and show both. A row whose
+  figure is missing shows nothing in its place.
+  The reason, from a census of five dispensary brands' public flower menus,
+  one store each, on 2026-12-03, in the private working notes: 224 flower
+  listings in total, 0 with CBD above THC; every printed CBD figure under
+  0.13% against THC of roughly 15 to 36%; one brand's cards print no CBD at
+  all and another hides it on some cards. One store per brand and flower
+  only, so it is a small sample. On today's menus the compact CBD figure is
+  never shown.
 - **Equalizer only.** A compact row draws the small equalizer on a canvas.
   There is no thin bar anywhere in the new modes, except the desk's own
   fallback where a canvas cannot be drawn (the same fallback the full card
@@ -3154,7 +3166,8 @@ published: see "Not done here".
   colour reaching a native widget, the four launchers by keyboard, nothing
   sent before a discreet widget is opened, a pinned release, the opened
   panel's rows equal to the inline widget's, a matrix of mode, look, size
-  and width, and a dark page.
+  and width, and a dark page. A check group for the CBD rule above is being
+  added to the same file.
 
 **What it must keep true**
 
@@ -3179,7 +3192,10 @@ published: see "Not done here".
 
 **The numbers.** Compact, collapsed heights: `look="nose"` 288.9px at 390
 wide and 270.9px at 1280; native 252.2px; against about 500px for the full
-widget. The targets were 300px or less and 280px or less.
+widget. The targets were 300px or less and 280px or less. Measured with
+every row showing both THC and CBD, the widest case the new rule allows:
+`look="nose"` 288.5px at 390 wide and 270.9px at 1280; native 249.3px and
+252.2px; limits 300px and 280px.
 
 **The compliance kit grew additively.** Screens 11 to 15 are new; the
 existing ten screens and their assertions are untouched. The kit test's

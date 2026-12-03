@@ -641,6 +641,12 @@ schema comment if wanted.
 - **A compact row shows nothing where a figure is missing** (no "THC not
   listed" line there, unlike the full card). Whether a store wants the words
   is for the owner.
+- **The compact CBD limit is the owner's to change.** CBD shows in a compact
+  row only at 1% or more, or above THC (`CBD_SHOWN_AT` in
+  `js/b2b-widget.<hash>.js`, set to 1). A census of five brands' public
+  flower menus on 2026-12-03 (one store each, flower only, 224 listings)
+  found no CBD above THC and no printed CBD figure at or above 0.13%, so
+  today it never shows. A store with a CBD product line would see it.
 - **The Florida wording is NOSE's reading, and counsel has not read the new
   strings** (the seven keys, "Similar aromas" among them). The integration
   guide still tells a store to have its own counsel read the Florida variant.

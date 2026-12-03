@@ -35,6 +35,7 @@
  *   [8] every mode x look x size x width renders, without error, without
  *       sideways scroll, every profile a canvas, compact within its budget
  *   [9] a dark page: text passes, the equalizer is drawn, the status colours stay
+ * Keep the output under 64KB: scripts/gates.sh reads it through a here-string, which stalls on Windows past a pipe's size.
  * Aroma and flavor only. Needs Playwright with Chromium and Firefox (WebKit is
  * left out on Windows and run by CI) and test/fixtures/extracted.
  */
@@ -164,6 +165,13 @@ const FEED = {
   batches: [...DEMO.batches,
     extra({ batch_id: 'T-PRE-NULL', product_id: 'T-150', list_position: 40, category: 'pre-roll', route: 'smoking', name: 'Unread Pre-Roll', in_stock: true, usable: null })]
 };
+/* The same feed with every batch's THC and CBD figures set, under a key of its own, for group 10. */
+const FEEDS_BY_KEY = { [KEY]: FEED };
+const figureKey = (thc, cbd) => {
+  const k = `npk_${hex(32)}`;
+  FEEDS_BY_KEY[k] = { ...FEED, batches: FEED.batches.map(b => ({ ...b, thc_percent: thc, cbd_percent: cbd })) };
+  return k;
+};
 const day = back => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
 const PURCHASES = [['DB-1106', 11], ['DB-1106', 40], ['DB-1106', 75], ['DB-1115', 117], ['DB-1103', 152], ['DB-1119', 173],
   ['DB-1130', 215], ['DB-1118', 236], ['DB-9999', 271], ['DB-1112', 432], ['DB-1120', 20]]
@@ -244,12 +252,12 @@ const noseServer = await listen(function nose(req, res) {
   const origin = req.headers.origin;
   if (u.pathname === FEED_PATH) {
     const params = [...u.searchParams];
-    const ok = req.method === 'GET' && params.length === 1 && params[0][0] === 'key' && params[0][1] === KEY;
+    const ok = req.method === 'GET' && params.length === 1 && params[0][0] === 'key' && !!FEEDS_BY_KEY[params[0][1]];
     if (!ok) { res.writeHead(403, { 'Cache-Control': 'no-store' }); res.end(); return; }
     if (origin !== STORE && origin !== NOSE) { res.writeHead(403, { 'Cache-Control': 'no-store' }); res.end(); return; }
     res.writeHead(200, { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Cache-Control': 'public, max-age=60',
                          'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
-    res.end(JSON.stringify(FEED));
+    res.end(JSON.stringify(FEEDS_BY_KEY[params[0][1]]));
     return;
   }
   if (u.pathname === VOTE_PATH) {
@@ -425,8 +433,8 @@ function installHelpers() {
   };
 }
 
-/* One browser page, a fresh context. Every request the browser makes is
-   written to c.log as it leaves; c.mark is where the servers' log stood. */
+/* One browser page, a fresh context. Every request the browser makes (the
+   context's request event, which sees each one, blocked or not) is written to c.log; c.mark is where the servers' log stood. */
 async function open(name, spec, { width = 1280, height = 900, reducedMotion = 'no-preference', noCanvas = false } = {}) {
   CASES[name] = spec;
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion });
@@ -445,19 +453,18 @@ async function open(name, spec, { width = 1280, height = 900, reducedMotion = 'n
     try { localStorage.setItem('nose-age-ok', '1'); } catch (e) {}
   }, noCanvas);
   const c = { name, context, page: await context.newPage(), errors: [], warnings: [], elsewhere: [], log: [], mark: received.length };
-  await context.route('**/*', route => {
-    const rq = route.request();
+  context.on('request', rq => {
     const u = new URL(rq.url());
+    if (!/^https?:$/.test(u.protocol)) return;
     const origin = u.origin === NOSE ? 'nose' : u.origin === STORE ? 'store' : 'elsewhere';
     c.log.push({ origin, method: rq.method(), url: u.pathname + u.search, href: rq.url() });
     if (origin === 'elsewhere') c.elsewhere.push(rq.url());
-    route.continue();
   });
   c.page.setDefaultTimeout(ENGINE === 'chromium' ? 8000 : 15000);
   c.page.on('pageerror', e => c.errors.push(e.message));
   c.page.on('console', m => { if (m.type() === 'error') c.errors.push(m.text()); if (m.type() === 'warning') c.warnings.push(m.text()); });
   await c.page.goto(`${STORE}/shop.html?case=${encodeURIComponent(name)}`);
-  await c.page.waitForLoadState('networkidle');
+  await idle(c.page);
   return c;
 }
 const since = c => received.slice(c.mark);
@@ -485,6 +492,8 @@ const wait = (page, i, sel) => page.waitForFunction(([n, s]) => {
   const w = document.querySelectorAll('nose-matches')[n];
   return !!(w && w.shadowRoot && w.shadowRoot.querySelector(s));
 }, [i, sel]);
+/* Firefox sometimes never reports the network idle: wait for it a few seconds, then go on - every check that follows waits for its own thing. */
+const idle = async page => { await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(250); };
 const settle = (page, ms = 120) => page.evaluate(ms => new Promise(f => setTimeout(f, ms)), ms);
 const T = (page, fn, ...args) => page.evaluate(([f, a]) => window.__t[f](...a), [fn, args]);
 const drawn = page => page.waitForFunction(() => {
@@ -500,7 +509,7 @@ async function finish(c, g, what, adjusted = 0) {
   const lines = c.warnings.filter(w => w === ADJUSTED).length;
   const other = c.warnings.filter(w => w !== ADJUSTED);
   const bad = since(c).filter(r => r.origin === 'nose' || r.origin === 'store').map(r => ({ origin: r.origin, method: r.method, url: r.url })).filter(r => kind(r) === 'other');
-  ck(g, `${what}: no CSP violation, no page or console error, no other console line, nothing from another origin, and ${adjusted} contrast line${adjusted === 1 ? '' : 's'}`,
+  ck(g, `${what}: no policy violation or error${adjusted ? `, ${adjusted} contrast line${adjusted === 1 ? '' : 's'}` : ''}`,
     !violations.length && !c.errors.length && !other.length && !c.elsewhere.length && !bad.length && lines === adjusted,
     JSON.stringify({ violations, errors: c.errors, other, elsewhere: c.elsewhere, bad, lines }));
   await c.context.close();
@@ -871,12 +880,12 @@ async function group5() {
     await openLauncher(page, 0);
     await wait(page, 0, '.nm-card');
     if (!look.look) await page.waitForFunction(() => [...document.fonts].filter(f => /NOSE/.test(f.family) && f.status === 'loaded').length >= 2).catch(() => {});
-    await page.waitForLoadState('networkidle');
+    await idle(page);
     const reads = await page.evaluate(() => window.__purchaseReads);
     const inline = await open(`g5 inline ${label}`, { widgets: [RAIL(look)] });
     await wait(inline.page, 0, '.nm-card');
     if (!look.look) await inline.page.waitForFunction(() => [...document.fonts].filter(f => /NOSE/.test(f.family) && f.status === 'loaded').length >= 2).catch(() => {});
-    await inline.page.waitForLoadState('networkidle');
+    await idle(inline.page);
     ck(g, `discreet ${label}, once opened: exactly the requests the inline widget makes (${askedSorted(inline).join(', ')}), and the purchases are read only now`,
       same(askedSorted(c, mark), askedSorted(inline)) && askedSorted(inline).includes('feed') && reads > 0, JSON.stringify([askedSorted(c, mark), askedSorted(inline), reads]));
     await inline.context.close();
@@ -942,7 +951,7 @@ async function group6() {
     const mark = c.log.length;
     await openLauncher(page, 0);
     await wait(page, 0, '.nm-card');
-    await page.waitForLoadState('networkidle');
+    await idle(page);
     const after = since(c).filter(r => r.origin === 'nose');
     ck(g, 'release, discreet, once opened: the release stylesheet and the feed, once each, none carrying a cookie or any referrer though the page\'s policy is unsafe-url',
       same(askedSorted(c, mark), ['feed', 'stylesheet']) && after.every(r => !r.headers.cookie && !r.headers.referer), JSON.stringify([askedSorted(c, mark), after.map(r => [r.url, r.headers.referer, r.headers.cookie])]));
@@ -1100,13 +1109,69 @@ async function group9() {
   await finish(c, g, 'dark page', 0);
 }
 
+/* ====================================================================== 10 */
+async function group10() {
+  const g = 10;
+  const thcT = v => fill(S.default.thc, { value: v }), cbdT = v => fill(S.default.cbd, { value: v });
+  /* [label, THC, CBD, the figures a compact row shows] */
+  const cases = [
+    ['CBD 0.09 under THC 24.5', 24.5, 0.09, [thcT(24.5)]],
+    ['CBD 0.99 under THC 24.5', 24.5, 0.99, [thcT(24.5)]],
+    ['CBD exactly 1 under THC 24.5', 24.5, 1, [thcT(24.5), cbdT(1)]],
+    ['CBD 6 under THC 24.5', 24.5, 6, [thcT(24.5), cbdT(6)]],
+    ['CBD 0.5 above THC 0.2', 0.2, 0.5, [thcT(0.2), cbdT(0.5)]],
+    ['no CBD figure, THC 24.5', 24.5, null, [thcT(24.5)]],
+    ['no THC figure, CBD 0.5', null, 0.5, []]];
+  for (const [label, thc, cbd, want] of cases) {
+    const key = figureKey(thc, cbd);
+    const c = await open(`g10 ${label}`, { widgets: [RAIL({ ...NATIVE, key }), RAIL({ size: 'compact', key })] });
+    const { page } = c;
+    await wait(page, 0, '.nm-card'); await wait(page, 1, '.nm-card');
+    const rows = [await T(page, 'rows', 0), await T(page, 'rows', 1)];
+    const figures = await page.evaluate(() => [0, 1].map(i => [...window.__t.root(i).querySelectorAll('li.nm-card')].map(li => [...li.querySelectorAll('.nm-facts span')].map(x => x.textContent))));
+    const text = await page.evaluate(() => [0, 1].map(i => window.__t.root(i).textContent));
+    ck(g, `compact rows, native and look="nose", ${label}: every one of ${figures[0].length + figures[1].length} rows shows ${want.length ? want.join(' and ') : 'no figures'}, and nothing says a figure is not listed`,
+      figures.flat().length >= 12 && figures.flat().every(r => same(r, want)) && text.every(t => !/not listed/.test(t)) && (want.length || rows.flat().every(r => !r.facts.length)),
+      JSON.stringify([figures[0].slice(0, 2), figures[1].slice(0, 2)]));
+    await finish(c, g, `compact figures, ${label}`, 0);
+  }
+  {
+    const key = figureKey(24.5, 0.09);
+    const c = await open('g10 full', { widgets: [RAIL({ ...NATIVE, size: 'full', key }), RAIL({ size: 'full', key })] });
+    const { page } = c;
+    await wait(page, 0, '.nm-card'); await wait(page, 1, '.nm-card');
+    const figures = await page.evaluate(() => [0, 1].map(i => [...window.__t.root(i).querySelectorAll('li.nm-card')].map(li => [...li.querySelectorAll('.nm-facts span')].map(x => x.textContent))));
+    ck(g, 'full cards, native and look="nose", THC 24.5 and CBD 0.09: every card keeps both its THC line and its CBD line',
+      figures.flat().length >= 20 && figures.flat().every(r => same(r, [thcT(24.5), cbdT(0.09)])), JSON.stringify(figures.map(x => x.slice(0, 2))));
+    await finish(c, g, 'full figures', 0);
+  }
+  for (const width of [390, 1280]) {
+    const key = figureKey(24.5, 6);
+    const c = await open(`g10 height ${width}`, { widgets: [RAIL({ ...NATIVE, key }), RAIL({ size: 'compact', key })] }, { width, height: 800 });
+    const { page } = c;
+    await wait(page, 0, '.nm-card'); await wait(page, 1, '.nm-card');
+    await drawn(page);
+    await page.evaluate(() => document.fonts.ready);
+    await settle(page, 150);
+    const m = await page.evaluate(() => [0, 1].map(i => {
+      const r = window.__t.root(i), h = document.querySelectorAll('nose-matches')[i];
+      const rows = [...r.querySelectorAll('li.nm-card')].filter(li => li.getClientRects().length);
+      return { height: h.getBoundingClientRect().height, rows: rows.length, both: rows.every(li => li.querySelectorAll('.nm-facts span').length === 2), scroll: document.documentElement.scrollWidth <= window.innerWidth };
+    }));
+    const budget = width === 390 ? 300 : 280;
+    ck(g, `every compact row showing both figures at ${width}px: collapsed height ${m.map(x => Math.round(x.height)).join(' and ')}px (native, look="nose") is within ${budget}px, three rows each, the page does not scroll sideways`,
+      m.every(x => x.height <= budget && x.rows === 3 && x.both && x.scroll), JSON.stringify(m));
+    await finish(c, g, `both figures, ${width}px`, 0);
+  }
+}
+
 /* ======================================================================= run */
 
 for (const engine of ENGINES) {
   ENGINE = engine;
   browser = await playwright[engine].launch();
   try {
-    await group1(); await group2(); await group3(); await group4(); await group5(); await group6(); await group7(); await group8(); await group9();
+    await group1(); await group2(); await group3(); await group4(); await group5(); await group6(); await group7(); await group8(); await group9(); await group10();
   } catch (e) {
     check('the browser cases ran to the end', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {

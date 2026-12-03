@@ -294,7 +294,7 @@
 .nm-native:not(.nm-compact) .nm-facts { margin: 0; }
 
 /* compact rows: words on the left, a small equalizer on the right (the full card's desk, 28px high) */
-.nm-compact .nm-card { display: grid; grid-template-columns: minmax(0, 1fr) 96px; column-gap: 8px; align-items: center; }
+.nm-compact .nm-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, auto); column-gap: 8px; align-items: center; }
 .nm-compact .nm-card > .nm-head, .nm-compact .nm-card > .nm-match, .nm-compact .nm-card > .nm-nopanel { grid-column: 1; }
 .nm-compact .nm-card > .nm-aside { grid-column: 2; grid-row: 1 / span 2; }
 .nm-mini .nm-eq { display: block; width: 96px; height: 28px; }
@@ -307,4 +307,6 @@
   .nm-mini .nm-eq { width: 100%; }
 }
 /* compact: the THC figure sits under the equalizer, at the right of the row; CBD is for the full card */
-.nm-compact .nm-facts.nm-thc { margin: 0; padding: 0; font-size: .75em; }
+.nm-compact .nm-facts.nm-thc { margin: 0; padding: 0; font-size: .6875em; letter-spacing: 0; white-space: nowrap; }
+.nm-compact .nm-facts.nm-thc span { display: inline; }
+.nm-compact .nm-facts.nm-thc span + span { margin-inline-start: .4em; }
