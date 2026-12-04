@@ -52,6 +52,8 @@ gate() {
     printf 'ok    %-15s %s\n' "$label" "$line"
   else
     printf 'FAIL  %-15s expected: %s\n' "$label" "$shown"
+    # The failing checks first: the last four lines alone often name none (CI, 2026-12-03).
+    grep -A1 -m5 '^FAIL' <<<"$out" | cut -c1-600 | sed 's/^/                  | /'
     grep -v '^[[:space:]]*$' <<<"$out" | tail -4 | sed 's/^/                  | /'
     failed=$((failed + 1))
   fi
