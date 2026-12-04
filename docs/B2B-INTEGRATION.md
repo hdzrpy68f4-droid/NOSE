@@ -33,6 +33,16 @@ browser clears them.
 Netlify, which runs NOSE, keeps request logs with the address and time of
 every request it serves, these included. NOSE copies nothing from them.
 
+## Before you start
+
+- The onboarding order and acceptance checklist: [`B2B-ONBOARDING.md`](B2B-ONBOARDING.md). Troubleshooting and removal: [`B2B-SUPPORT.md`](B2B-SUPPORT.md).
+- **Load the script from nose-app.com as written.** Do not combine, minify, inline, delay or copy it to your own server with an optimiser plugin: it finds NOSE from its own address and shows nothing otherwise.
+- **Never serve a page that holds `purchases` from a shared cache** or CDN. It is one shopper's list.
+- **Batch IDs are matched exactly**, letter case included.
+- List every origin with NOSE: `www` and the bare name are different origins. A sandboxed iframe without `allow-same-origin` is refused.
+- Do not add headers to requests for nose-app.com from a page-wide `fetch` wrapper.
+- With a nonce-based `script-src` using `'strict-dynamic'`, put your nonce on the tag.
+
 ## 1. Load one pinned release
 
 ```html

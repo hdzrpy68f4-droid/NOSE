@@ -283,7 +283,8 @@
 
 /* --- review fixes ------------------------------------------------------- */
 /* compact: the basis line is one line (its full sentence is read aloud from .nm-sr) */
-.nm-compact .nm-basis summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* relative, so the clipped line also clips its absolute .nm-sr copy */
+.nm-compact .nm-basis summary { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nm-compact .nm-basis[open] summary { white-space: normal; }
 /* native full: cards of a row are one height, and the profile sits at the card's foot, so a name that wraps
    does not push one card's bar lower than its neighbours' (look="nose" is left exactly as it was) */

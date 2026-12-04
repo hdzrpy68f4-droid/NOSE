@@ -5,6 +5,8 @@
  *
  *   node scripts/b2b-release.js --dry-run    build it and say what it would publish
  *   node scripts/b2b-release.js              publish it
+ *   node scripts/b2b-release.js --restore <version> [--dry-run]
+ *                                            put a recorded release back
  *
  * A store's page pins one exact release with an integrity hash, so no NOSE
  * deploy changes that page: a deploy never touches a release, and a browser
@@ -27,6 +29,11 @@
  *                      STYLESHEET_INTEGRITY its sha384, so the browser checks
  *                      the stylesheet as it checks the script.
  *   nose-matches.css   css/b2b-widget, verbatim.
+ *
+ * Where the commit's widget holds the line "b2b-release: shadow module", the
+ * five files sit inside one block that declares `module` as undefined, so a
+ * store page's global of that name does not reach them. A commit without the
+ * line builds without the block: releases 1 to 7 rebuild as they were.
  *
  * The same commit and version always give the same bytes: nothing else goes
  * in - no time, no machine, no environment.
@@ -54,6 +61,12 @@
  * docs/B2B-RELEASES.md. Commit and push that file; then run
  * scripts/b2b-release-check.js. Prints no secret.
  *
+ * RESTORING a release the store no longer holds (--restore <version>): it is
+ * built again from the commit docs/B2B-RELEASES.md records, and refused
+ * unless both sha384 values are the recorded ones. Only a missing key is
+ * written (onlyIfNew); a key with other bytes stops the run before any write;
+ * the record is not touched. --dry-run builds and compares, opening no store.
+ *
  * Aroma and flavour only.
  */
 
@@ -65,7 +78,7 @@ const releases = require('../netlify/functions/lib/b2b-releases.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const DOC = 'docs/B2B-RELEASES.md';
-const USAGE = 'usage: node scripts/b2b-release.js [--dry-run]';
+const USAGE = 'usage: node scripts/b2b-release.js [--dry-run] | --restore <version> [--dry-run]';
 
 /* The five files, in the order each reads the one before, and the stylesheet. */
 const PARTS = Object.freeze(['match-math', 'b2b-rank', 'aroma-bar', 'b2b-strings', 'b2b-widget']);
@@ -74,6 +87,8 @@ const STYLESHEET = 'b2b-widget';
 /* The widget's two stylesheet lines, as build.sh leaves them. */
 const STYLESHEET_LINE = /^ {2}const STYLESHEET = '\/css\/b2b-widget\.([0-9a-f]{8})\.css';$/gm;
 const INTEGRITY_LINE = /^ {2}const STYLESHEET_INTEGRITY = null;$/gm;
+/* The widget's line that asks for the block around the five files. */
+const SHADOW_LINE = '\n  /* b2b-release: shadow module */\n';
 
 const DOC_HEADER = '| version | commit | nose-matches.js | nose-matches.css |';
 const DOC_RULE = '|---|---|---|---|';
@@ -160,6 +175,7 @@ function build({ version, source }) {
   texts[w] = replaceOnce(texts[w], STYLESHEET_LINE, `  const STYLESHEET = '${releases.releasePath(v, releases.CSS)}';`, 'its STYLESHEET line');
   texts[w] = replaceOnce(texts[w], INTEGRITY_LINE, `  const STYLESHEET_INTEGRITY = '${cssSri}';`, 'its STYLESHEET_INTEGRITY line');
 
+  const shadow = texts[w].includes(SHADOW_LINE);
   const header = [
     `/* NOSE <nose-matches>, pinned release ${v}, built by scripts/b2b-release.js`,
     ` * from ${source.commit ? `commit ${source.commit}` : 'the working tree - a test build, never published'}.`,
@@ -172,7 +188,8 @@ function build({ version, source }) {
     ' * Aroma and flavour only. */',
     ''
   ].join('\n');
-  const js = Buffer.from(header + parts.map((p, i) => `/* ---- ${p.path} ---- */\n${texts[i]}`).join(''), 'utf8');
+  const body = parts.map((p, i) => `/* ---- ${p.path} ---- */\n${texts[i]}`).join('');
+  const js = Buffer.from(header + (shadow ? `{\nconst module = undefined;\n${body}}\n` : body), 'utf8');
   return {
     version: v, commit: source.commit, js, css: css.bytes,
     sri: { js: releases.sri(js), css: cssSri },
@@ -274,14 +291,58 @@ async function publish(release, { env, out }) {
   out('  read back: both files match, byte for byte');
 }
 
+/* ------------------------------------------------------------- restore */
+
+async function restore(version, { env, root, out, dryRun }) {
+  const row = readRecord(root).find(r => r.version === version);
+  if (!row) throw new Refusal(`${DOC} records no release ${version}`);
+  if (!gitOk(['cat-file', '-e', `${row.commit}^{commit}`], root)) {
+    throw new Refusal(`commit ${row.commit} is not in this clone - git fetch origin, then try again`);
+  }
+  const release = build({ version, source: commitSource(row.commit, root) });
+  if (release.sri.js !== row.js || release.sri.css !== row.css) {
+    throw new Refusal(`commit ${row.commit.slice(0, 7)} does not build release ${version} as ${DOC} records it - nothing was written`);
+  }
+  out(`b2b-release: release ${version}, rebuilt from commit ${row.commit}: both sha384 as recorded`);
+  if (dryRun) { out('b2b-release: dry run - the store was not opened, nothing written'); return 0; }
+  if (!env.NETLIFY_SITE_ID || !env.NETLIFY_AUTH_TOKEN) {
+    throw new Refusal('restoring needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN, the Codespaces secrets the archive scripts use - nothing was written');
+  }
+  const store = releases.open({ siteID: env.NETLIFY_SITE_ID, token: env.NETLIFY_AUTH_TOKEN });
+  const files = [[releases.CSS, release.css], [releases.JS, release.js]];
+  const other = file => new Refusal(`release ${version}'s ${file} is in the store with other bytes - nothing was overwritten`);
+  /* both looked at before either is written */
+  const missing = [];
+  for (const [file, bytes] of files) {
+    const there = await releases.read(store, version, file);
+    if (!there) missing.push([file, bytes]);
+    else if (!there.equals(bytes)) throw other(file);
+    else out(`  ${file} is there, byte for byte - left as it is`);
+  }
+  for (const [file, bytes] of missing) {
+    const done = await releases.put(store, version, file, bytes);
+    const got = await releases.read(store, version, file);
+    if (!got || !got.equals(bytes)) {
+      if (done === 'exists') throw other(file);
+      throw new Error(`release ${version}'s ${file} did not read back as written`);
+    }
+    out(`  ${done === 'written' ? 'wrote' : 'found already written'} ${file}, read back`);
+  }
+  out(missing.length ? `b2b-release: release ${version} restored` : `b2b-release: release ${version} needed nothing`);
+  return 0;
+}
+
 /* ----------------------------------------------------------------- main */
 
 const size = b => b.length.toLocaleString('en-US');
 
 async function main(argv = process.argv.slice(2), { env = process.env, root = ROOT, out = console.log, err = console.error } = {}) {
   const dryRun = argv.includes('--dry-run');
-  if (argv.some(a => a !== '--dry-run')) { err(USAGE); return 2; }
+  const rest = argv.filter(a => a !== '--dry-run');
+  const restoring = rest.length === 2 && rest[0] === '--restore' && releases.VERSION.test(rest[1]) ? rest[1] : null;
+  if (rest.length && !restoring) { err(USAGE); return 2; }
   try {
+    if (restoring) return await restore(restoring, { env, root, out, dryRun });
     const commit = checkTree(root);
     const rows = readRecord(root);
     const version = String(rows.length + 1);
@@ -323,7 +384,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, root = RO
     return 0;
   } catch (e) {
     if (e instanceof Refusal || e instanceof TypeError) { err(`b2b-release: REFUSED - ${e.message}`); return 1; }
-    err(`b2b-release: FAILED - ${e && e.message ? e.message : e}`);
+    err(`b2b-release: FAILED - ${explain(e)}`);
     return 1;
   }
 }

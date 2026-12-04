@@ -3238,3 +3238,42 @@ the Netlify secrets and a merge to `main` first. Releases 1 to 6 are
 untouched: `scripts/b2b-release.js`, its `PARTS` and the two `STYLESHEET`
 lines did not change. Counsel has not read the new strings; the Florida
 wording is NOSE's reading of the rule.
+
+### A restore rehearsal, simulated storefronts and small fixes, 2026-12-04
+
+```
+test/b2b-integration-test.mjs   new gate
+test/b2b-restore-test.js        new gate
+test/b2b-release-test.js        the block around the five files; --restore
+scripts/gates.sh                the two gates
+scripts/b2b-release.js          --restore; the block
+js/b2b-widget.<hash>.js, css/b2b-widget.<hash>.css
+docs/B2B-RELEASES.md            prose above the table
+```
+
+**Simulated storefronts.** `b2b-integration-test` runs the catalog function,
+the reader on fixture reports, the feed function (PGlite) and a release built
+from the tree, on a store page on its own origin in a real browser: page
+styles and scripts, phone widths, incomplete data, failures, single-page-app
+use, accessibility checks, page weight, a 3,000-batch catalog and a second
+upload. They are simulations: they do not show that the widget works on any
+real platform.
+
+**Restore rehearsal.** `b2b-restore-test` exports schema `b2b` from one PGlite
+database made from the migrations, restores it into a second, and compares
+rows, the identity sequence, `nose_b2b`'s grants, the keys and the feed's reply
+byte for byte. Made-up data only. It does not test Supabase's backups,
+`pg_dump` or Netlify Blobs.
+
+**Changes.** Listed in PARSER-HANDOFF §14, "What exists": a feed that did not
+come asked again by the first render more than 30 seconds later; Escape after a moved panel;
+the console line with no script address; the compact basis line at 200% text;
+the block that keeps a page's `module` from a release; and
+`b2b-release.js --restore`. The block is asked for by a line in the widget, so
+that `build()` makes the same bytes as before from a commit without it.
+
+**Verified.** Offline: all seven recorded releases rebuilt from their commits
+with both sha384 as recorded. `--restore` was run only in the test's throwaway
+git world against its stand-in store, never against a real one. Gates run on
+Windows with Chromium and Firefox; WebKit is left to CI. No release was
+published.
