@@ -1158,7 +1158,8 @@ async function group10() {
       const rows = [...r.querySelectorAll('li.nm-card')].filter(li => li.getClientRects().length);
       return { height: h.getBoundingClientRect().height, rows: rows.length, both: rows.every(li => li.querySelectorAll('.nm-facts span').length === 2), scroll: document.documentElement.scrollWidth <= window.innerWidth };
     }));
-    const budget = width === 390 ? 300 : 280;
+    /* 310, not group 8's 300: Firefox on Linux measured 300.5 (CI, 2026-12-03); one more wrapped line still fails. Owner's choice. */
+    const budget = width === 390 ? 310 : 280;
     ck(g, `every compact row showing both figures at ${width}px: collapsed height ${m.map(x => Math.round(x.height)).join(' and ')}px (native, look="nose") is within ${budget}px, three rows each, the page does not scroll sideways`,
       m.every(x => x.height <= budget && x.rows === 3 && x.both && x.scroll), JSON.stringify(m));
     await finish(c, g, `both figures, ${width}px`, 0);

@@ -3195,7 +3195,9 @@ wide and 270.9px at 1280; native 252.2px; against about 500px for the full
 widget. The targets were 300px or less and 280px or less. Measured with
 every row showing both THC and CBD, the widest case the new rule allows:
 `look="nose"` 288.5px at 390 wide and 270.9px at 1280; native 249.3px and
-252.2px; limits 300px and 280px.
+252.2px; limits 300px and 280px. Those were measured on Windows. In CI,
+Firefox on Linux drew native at 300.5px with both figures, so the owner raised
+the 390px limit for that case alone to 310px (2026-12-03).
 
 **The compliance kit grew additively.** Screens 11 to 15 are new; the
 existing ten screens and their assertions are untouched. The kit test's
