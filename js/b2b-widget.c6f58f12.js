@@ -88,9 +88,13 @@
      and the stylesheet are. Read once, while the script runs. */
   const SCRIPT = document.currentScript && document.currentScript.src;
   const ORIGIN = SCRIPT ? new URL(SCRIPT).origin : null;
-  const STYLESHEET = '/css/b2b-widget.a0ea74d9.css';
+  const STYLESHEET = '/css/b2b-widget.be4a3ba5.css';
   /* null on NOSE's own site; a pinned release names its stylesheet's sha384 here. */
   const STYLESHEET_INTEGRITY = null;
+  /* b2b-release: shadow module */
+  /* That line has scripts/b2b-release.js wrap the five files in a block where
+     `module` is undefined, so a store page's own global of that name does not
+     send the shared files down their Node branch. */
   const FEED_PATH = '/.netlify/functions/b2b-feed';
   const VOTE_PATH = '/.netlify/functions/b2b-vote';
   const PUBLIC_KEY = /^npk_[0-9a-f]{64}$/;
@@ -98,6 +102,7 @@
   const CATEGORIES = ['flower', 'pre-roll', 'vape', 'concentrate'];
   const RAIL_MAX = 12;
   const FEED_TIMEOUT_MS = 8000;
+  const FEED_RETRY_MS = 30000;               /* how long a feed that did not come is remembered */
   /* shortcut: a compact row shows CBD only from this figure (a percent) up, or when it is above THC - 1 is the reviewer's choice, the owner can change it. */
   const CBD_SHOWN_AT = 1;
   const COMPACT_N = 3;                       /* results shown by default when size="compact", and per press of the more button */
@@ -412,8 +417,12 @@
   /* ---------------------------------------------------------------- feed */
 
   /* One request per feed for the whole page, however many widgets it holds;
-     no cookie, no referrer, and given up after 8 seconds. */
+     no cookie, no referrer, and given up after 8 seconds. A feed that did not
+     come is remembered for FEED_RETRY_MS, so a page that redraws often does
+     not ask again each time; the first render after that asks once more.
+     Nothing retries by itself. */
   const FEEDS = new Map();
+  const FAILED = new Map();   /* url -> when its feed did not come */
   function feedUrl(el) {
     if (!ORIGIN) return null;
     const own = el.getAttribute('feed');
@@ -425,6 +434,7 @@
     return `${ORIGIN}${FEED_PATH}?key=${el.getAttribute('key')}`;
   }
   function loadFeed(url) {
+    if (FAILED.has(url) && Date.now() - FAILED.get(url) >= FEED_RETRY_MS) { FAILED.delete(url); FEEDS.delete(url); }
     if (!FEEDS.has(url)) {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), FEED_TIMEOUT_MS);
@@ -432,6 +442,7 @@
         .then(r => (r.ok ? r.json() : null))
         .then(f => (f && typeof f === 'object' && Array.isArray(f.batches) && f.store && typeof f.store === 'object' ? f : null))
         .catch(() => null)
+        .then(f => { if (!f) FAILED.set(url, Date.now()); return f; })
         .finally(() => clearTimeout(timer)));
     }
     return FEEDS.get(url);
@@ -814,7 +825,12 @@
         if (this._kind() === 'corner' || e.composedPath().includes(this)) this._close(true);
       };
     }
-    connectedCallback() { LIVE.add(this); this._schedule(); }
+    connectedCallback() {
+      LIVE.add(this);
+      /* a panel the page moved while open: disconnecting took the listener */
+      if (this._opened) document.addEventListener('keydown', this._onKey);
+      this._schedule();
+    }
     disconnectedCallback() { LIVE.delete(this); dropDesks(this._view); document.removeEventListener('keydown', this._onKey); }
     attributeChangedCallback() { this._schedule(); }
 
@@ -1000,9 +1016,11 @@
       const discreet = this._discreet();
       this._shell(discreet, S);
       if (discreet && this._btn) this._btn.hidden = false;
-      if (this.getAttribute('group') === 'control' || !ORIGIN) { this._none(); return; }
+      if (this.getAttribute('group') === 'control') { this._none(); return; }
       const consent = this.getAttribute('consent');
       if (consent === 'denied') { this._none(); return; }
+      /* no address of its own (the script's text placed in the page): say so */
+      if (!ORIGIN) { this._none(); quiet(); return; }
       if (consent !== 'granted') {
         if (discreet && !this._opened) { this._launcherOnly(); return; }
         this._show(this._consentView(S)); return;

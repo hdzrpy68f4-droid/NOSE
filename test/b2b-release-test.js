@@ -270,7 +270,9 @@ async function main() {
   const markers = [...text.matchAll(/^\/\* ---- (js\/[^ ]+) ---- \*\/$/gm)];
   check('nose-matches.js holds the five files, in that order: match-math, b2b-rank, aroma-bar, b2b-strings, b2b-widget',
     [markers.map(m => m[1]), r1.parts], [FILES.slice(0, 5), FILES.slice(0, 5)]);
-  const pieces = markers.map((m, i) => text.slice(m.index + m[0].length + 1, i + 1 < markers.length ? markers[i + 1].index : text.length));
+  const pieces = markers.map((m, i) => text.slice(m.index + m[0].length + 1, i + 1 < markers.length ? markers[i + 1].index : text.length - '}\n'.length));
+  check('...the five inside one block where `module` is undefined, the widget asking for it by its line',
+    [text.slice(0, markers[0].index).endsWith('*/\n{\nconst module = undefined;\n'), text.endsWith('})();\n}\n')], [true, true]);
   check('...the first four verbatim, byte for byte',
     pieces.slice(0, 4).map((p, i) => Buffer.from(p, 'utf8').equals(fileAt(FILES[i]))), [true, true, true, true]);
   const widgetAt = fileAt(FILES[4]).toString('utf8');
@@ -279,7 +281,7 @@ async function main() {
     lineDiff(widgetAt, pieces[4]), [
       [`  const STYLESHEET = '/${FILES[5]}';`, "  const STYLESHEET = '/b2b/releases/1/nose-matches.css';"],
       ['  const STYLESHEET_INTEGRITY = null;', `  const STYLESHEET_INTEGRITY = '${r1.sri.css}';`]]);
-  const head = text.slice(0, markers[0].index);
+  const head = text.slice(0, markers[0].index - '{\nconst module = undefined;\n'.length);
   check('...after a header naming the release, the commit and the five files, and nothing else before them',
     [head.startsWith('/* NOSE <nose-matches>, pinned release 1, built by scripts/b2b-release.js\n'), head.includes(`commit ${C1}`),
      FILES.slice(0, 6).every(f => head.includes(f)), head.endsWith('Aroma and flavour only. */\n'), /\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}/.test(head)],
@@ -305,6 +307,28 @@ async function main() {
       [null, ['object', 'object', 'object', 'object'], 'function']);
     const ranked = vm.runInContext('typeof self.NoseRank.rank', ctx);
     check('...the engine reading its maths from the bundle\'s own NoseMatch', ranked, 'function');
+
+    /* a page that already holds a global `module` with exports */
+    defined.clear();
+    const theirs = { exports: { theirs: true } };
+    const page = { HTMLElement, customElements: win.customElements, console, queueMicrotask, URL, module: theirs, document: win.document };
+    page.self = page; page.window = page;
+    let broke = null;
+    try { vm.runInContext(text, vm.createContext(page), { filename: 'nose-matches.js' }); } catch (e) { broke = e.message; }
+    check('...and the same on a page with a global `module`: the element defined, the page\'s global as it was',
+      [broke, typeof defined.get('nose-matches'), typeof page.NoseRank, page.module === theirs, JSON.stringify(theirs.exports)],
+      [null, 'function', 'object', true, '{"theirs":true}']);
+  }
+  {
+    /* a commit whose widget lacks the line builds as releases 1 to 7 did */
+    const W = world();
+    const cur = fs.readdirSync(path.join(W.work, 'js')).find(f => /^b2b-widget\.[0-9a-f]{8}\.js$/.test(f));
+    const s = fs.readFileSync(path.join(W.work, 'js', cur), 'utf8').replace('  /* b2b-release: shadow module */\n', '');
+    fs.rmSync(path.join(W.work, 'js', cur));
+    fs.writeFileSync(path.join(W.work, `js/b2b-widget.${crypto.createHash('sha256').update(s).digest('hex').slice(0, 8)}.js`), s);
+    const plain = rel.build({ version: 1, source: rel.commitSource(commitAll(W.work, 'no line'), W.work) }).js.toString('utf8');
+    check('a widget without that line: no block, the header followed at once by the first file',
+      [plain.includes('const module = undefined;'), /Aroma and flavour only\. \*\/\n\/\* ---- js\/match-math/.test(plain), plain.endsWith('})();\n')], [false, true, true]);
   }
 
   /* ===================================================== the refusals */
@@ -335,7 +359,7 @@ async function main() {
     sh(W.work, 'remote', 'set-url', 'origin', W.origin);
     check('...each changing nothing: no store opened, the record as it was', [quietStore(), record(W.work) === before], [true, true]);
     const usage = await releaseRun(['--force'], { root: W.work, env: SECRETS });
-    check('an unknown argument is a usage error', [usage.code, usage.err], [2, ['usage: node scripts/b2b-release.js [--dry-run]']]);
+    check('an unknown argument is a usage error', [usage.code, usage.err], [2, ['usage: node scripts/b2b-release.js [--dry-run] | --restore <version> [--dry-run]']]);
   }
   {
     const W = world();
@@ -650,6 +674,58 @@ async function main() {
     resetBlobs();
     const none = await checkRun([], { root: empty.work, env: SECRETS });
     check('no releases yet, and an empty store: said, exit 0', [none.code, none.out[none.out.length - 1]], [0, 'b2b-release-check: no releases yet, and the store holds none']);
+  }
+
+  /* ===================================================== restoring */
+  {
+    resetBlobs();
+    const W = world();
+    const commit = sh(W.work, 'rev-parse', 'HEAD');
+    await releaseRun([], { root: W.work, env: SECRETS });
+    const want = rel.build({ version: 1, source: rel.commitSource(commit, W.work) });
+    const recorded = record(W.work);
+    const quiet = () => blobs.calls.length === 0 && blobs.opened.length === 0;
+    const restore = (argv = ['--restore', '1'], env = SECRETS) => { blobs.calls.length = 0; blobs.opened.length = 0; return releaseRun(argv, { root: W.work, env }); };
+    const sets = () => blobs.calls.filter(c => c[0] === 'set').map(c => [c[2], c[3]]);
+    const whole = () => [held().get('1/nose-matches.js').bytes.equals(want.js), held().get('1/nose-matches.css').bytes.equals(want.css)];
+    /* the record not yet committed: restoring does not ask for a clean tree */
+
+    held().clear();
+    const dry = await restore(['--restore', '1', '--dry-run'], {});
+    check('--restore --dry-run: rebuilt and compared, no store opened, no secret needed', [dry.code, quiet(), held().size], [0, true, 0]);
+    const both = await restore();
+    check('--restore with both files missing: both written, each only if new, the recorded bytes',
+      [both.code, sets(), whole(), both.all.includes(SECRETS.NETLIFY_AUTH_TOKEN)],
+      [0, [['1/nose-matches.css', 'onlyIfNew'], ['1/nose-matches.js', 'onlyIfNew']], [true, true], false]);
+    const css = held().get('1/nose-matches.css').etag;
+    held().delete('1/nose-matches.js');
+    const oneGone = await restore();
+    check('...one missing: only it is written, the other left as it was',
+      [oneGone.code, sets(), held().get('1/nose-matches.css').etag === css, whole()], [0, [['1/nose-matches.js', 'onlyIfNew']], true, [true, true]]);
+    const nothing = await restore();
+    check('...none missing: nothing written', [nothing.code, sets()], [0, []]);
+    held().delete('1/nose-matches.css');
+    held().get('1/nose-matches.js').bytes = Buffer.from('other');
+    const differs = await restore();
+    check('...a file there with other bytes: refused before any write, even of the missing one',
+      [differs.code, /REFUSED - release 1's nose-matches\.js is in the store with other bytes/.test(differs.all), sets(), held().get('1/nose-matches.js').bytes.toString(), held().has('1/nose-matches.css')],
+      [1, true, [], 'other', false]);
+    held().clear();
+    blobs.noEtag = true;
+    const unconfirmed = await restore();
+    blobs.noEtag = false;
+    check('...a write without an ETag is a failure', [unconfirmed.code, /FAILED/.test(unconfirmed.all)], [1, true]);
+    const noSecrets = await restore(['--restore', '1'], {});
+    const unknown = await restore(['--restore', '2']);
+    const unknownQuiet = quiet();
+    const shapes = [await restore(['--restore']), await restore(['--restore', '0']), await restore(['--restore', '1', '--force'])];
+    check('...refused with no secrets or for a release the record does not name; a malformed call is a usage error',
+      [noSecrets.code, unknown.code, /records no release 2/.test(unknown.all), unknownQuiet, shapes.map(r => r.code), quiet()], [1, 1, true, true, [2, 2, 2], true]);
+    check('...and the record is as publishing left it', record(W.work), recorded);
+    fs.writeFileSync(path.join(W.work, rel.DOC), recorded.replace(want.sri.js, `sha384-${'A'.repeat(64)}`));
+    const altered = await restore();
+    check('...a commit that does not build the recorded hashes is refused, the store never opened',
+      [altered.code, /does not build release 1 as/.test(altered.all), quiet()], [1, true, true]);
   }
 
   /* ===================================================== the repo itself */

@@ -219,7 +219,7 @@ file) runs, first, `node-version-test` - the Node running the gates is
 `.nvmrc`'s, 24 since 2026-10-15 (§13, "Node 24 everywhere") - then these, the Kaycha anchors,
 `novelty-test`, `fetch-guard-test`, `coa-dates-test`, `summed-rows-test`, `shifted-rows-test`, `refusal-words-test`, `store-test`, `probe-test`, `archive-wiring-test`,
 `archive-scripts-test`, `rerun-test`, `review-queue-test`, `match-test`, `match-props-test`,
-`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test` and `b2b-compliance-kit-test`.
+`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `b2b-restore-test` (since 2026-12-04), `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test`, `b2b-widget-modes-test`, `b2b-integration-test` (since 2026-12-04) and `b2b-compliance-kit-test`.
 It prints the line each gate produced and ends with `ALL GATES GREEN`. It passes
 a gate only on its exact expected line, so when a session legitimately changes
 a count, update the script in the same commit.
@@ -232,7 +232,7 @@ commit; a red run moves nothing, so the site stays at the last green commit
 (§13, "Every gate on every push"). A cloud session that can run only some of
 the gates is checked there by all of them.
 
-**The input-paths, b2b-widget and b2b kit gates need Playwright and its Chromium**, which are not
+**The input-paths, b2b-widget, b2b integration and b2b kit gates need Playwright and its Chromium**, which are not
 project dependencies. Install them once per Codespace, and again after any
 `npm ci`, which removes Playwright: `npm install --no-save playwright@1.64.1`
 (the version the workflow pins; change both together), then
@@ -2411,7 +2411,26 @@ test/b2b-widget-modes-test.mjs       Playwright, after the build, a gate: "b2b-w
 scripts/gates.sh                     the gate 'b2b widget modes', after b2b widget
 ```
 
-With none of the five the widget is unchanged (96 combinations, 0 pixels). Discreet sends nothing until opened; native fetches no fonts. Release 7 is not yet published; releases 1 to 6 are untouched. The three code workarounds the older tests forced are in the record, for the owner.
+With none of the five the widget is unchanged (96 combinations, 0 pixels). Discreet sends nothing until opened; native fetches no fonts. Release 7 has since been published from `7eaf057` (`docs/B2B-RELEASES.md`). The three code workarounds the older tests forced are in the record, for the owner.
+
+From "A restore rehearsal, simulated storefronts and small fixes, 2026-12-04":
+
+```
+test/b2b-integration-test.mjs         Playwright, after the build, a gate: "b2b-integration clean"
+test/b2b-restore-test.js              PGlite to PGlite, offline, a gate: "b2b-restore clean"
+scripts/b2b-release.js                --restore <version> [--dry-run]; the block around a release's five files
+js/b2b-widget.<hash>.js, css/b2b-widget.<hash>.css   the four widget changes below
+docs/B2B-RELEASES.md                  two lines of prose on --restore, above the table
+```
+
+- A feed that does not come is remembered for 30 seconds (`FEED_RETRY_MS`); the first render after that asks once more. Nothing retries by itself.
+- A discreet panel that is open stays closable by Escape after the page moves the element.
+- With no address of its own (the script's text placed in the page) the widget shows nothing and logs its one console line; `group="control"` and `consent="denied"` log nothing.
+- The compact basis line clips its read-aloud copy too (200% text, 390px).
+- A release whose widget holds the line `b2b-release: shadow module` has its five files inside a block where `module` is undefined, so a store page's global of that name does not reach them. Releases 1 to 7 rebuild byte for byte as before.
+- **Restoring a release** the store no longer holds: `node scripts/b2b-release.js --restore <version>` (`--dry-run` first: it opens no store). It rebuilds from the recorded commit, refuses unless both sha384 match the record, writes only a missing key (`onlyIfNew`), overwrites nothing and writes no row. Then `node scripts/b2b-release-check.js`.
+
+These reach a store only in a release published after them.
 
 ### The records, by date
 
@@ -2437,3 +2456,4 @@ With none of the five the widget is unchanged (96 combinations, 0 pixels). Discr
 - [The dispensaries page's pictures retaken, and the desk's names apart, 2026-11-18](docs/handoff/14-records.md#the-dispensaries-pages-pictures-retaken-and-the-desks-names-apart-2026-11-18)
 - [The privacy page describes the end-of-pilot export, 2026-11-18](docs/handoff/14-records.md#the-privacy-page-describes-the-end-of-pilot-export-2026-11-18)
 - [The widget takes a page's look, a compact size and a discreet launcher, 2026-12-03](docs/handoff/14-records.md#the-widget-takes-a-pages-look-a-compact-size-and-a-discreet-launcher-2026-12-03)
+- [A restore rehearsal, simulated storefronts and small fixes, 2026-12-04](docs/handoff/14-records.md#a-restore-rehearsal-simulated-storefronts-and-small-fixes-2026-12-04)

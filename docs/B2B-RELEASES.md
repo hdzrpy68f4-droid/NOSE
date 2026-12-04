@@ -19,6 +19,11 @@ again from its commit, downloads both files from the store (and, with
 `--site https://nose-app.com`, from the site), and checks every byte against
 this table. PARSER-HANDOFF.md §14, "Pinned releases".
 
+`node scripts/b2b-release.js --restore <version>` (with `--dry-run` to write
+nothing) puts a recorded release back in the store: rebuilt from its commit,
+both hashes checked against its row, only a missing file written, nothing
+overwritten and no row changed.
+
 | version | commit | nose-matches.js | nose-matches.css |
 |---|---|---|---|
 | 1 | 77f96a89aa35c3e8cf393c368555b44ebcd05f43 | sha384-suJ0VaeiOSOCl4dkl3RGcgkgkgx2Q/x2l7JZZlO6ecVdOS6DS70MTdcMolJWRW2l | sha384-+XwTP39J7VPdIIBaJs/ypa2cFnJ3Y048Vp1faabsNCwHMkduDlB/PnOa6cD9HZhn |
