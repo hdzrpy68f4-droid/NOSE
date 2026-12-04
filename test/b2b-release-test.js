@@ -663,7 +663,7 @@ async function main() {
 
   const guide = fs.readFileSync(path.join(ROOT, 'docs/B2B-INTEGRATION.md'), 'utf8');
   const widget = fs.readFileSync(path.join(ROOT, FILES[4]), 'utf8');
-  const attrs = JSON.parse(widget.match(/return (\[[^\]]+\]);/)[1].replace(/'/g, '"'));
+  const attrs = JSON.parse(widget.match(/observedAttributes\(\) \{\s*return (\[[^\]]+\]);/)[1].replace(/'/g, '"'));
   const events = [...new Set([...widget.matchAll(/'(nose:[a-z-]+)'/g)].map(m => m[1]))].sort();
   const keys = [...widget.matchAll(/_KEY = '([a-z-]+)'/g)].map(m => m[1]);
   check(`the guide names every attribute the widget reads (${attrs.length}), every event it fires (${events.length}) and both lists it keeps`,

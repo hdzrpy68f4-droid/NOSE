@@ -1126,8 +1126,14 @@ for (const p of ['app.html', 'index.html']) {
 
 /* ========================================================= the widget file */
 
+/* Two exact pieces of the widget are let by, and nothing like them: the one
+   rounding (a colour channel in the contrast guard, never a score), and the
+   keyboard-ring selector, which the word list would read as a word. */
+const CHANNEL_ROUNDING = 'Math.min(255, Math.round(n))';
+const RING_SELECTOR = "const KB = ':focus-visible';";
+const widgetEffect = effectWords(prose(SRC.widget.replace(RING_SELECTOR, '')));
 check('the widget holds no maths, no rounding, no band and no label of its own',
-  !/\bfunction\s+(cosine|normalize|matchBand|shownScore|averageProfiles)\s*\(|Math\.(round|floor|ceil)|\*\s*100\b|'(Strong|Good|Moderate|Low)'/.test(SRC.widget)
+  !/\bfunction\s+(cosine|normalize|matchBand|shownScore|averageProfiles)\s*\(|Math\.(round|floor|ceil)|\*\s*100\b|'(Strong|Good|Moderate|Low)'/.test(SRC.widget.replace(CHANNEL_ROUNDING, ''))
     && !S.SHOWN_FROM_OTHER_FILES.matchLabels.some(l => SRC.widget.includes(l)));
 check('...asks for nothing but the feed, the vote and its two fonts: three fetch() - the feed\'s, the vote\'s and the fonts\' - no sendBeacon(), no other way out',
   (SRC.widget.match(/\bfetch\(/g) || []).length === 3 && !/\bsendBeacon\b/.test(SRC.widget)
@@ -1148,8 +1154,8 @@ check('...its stylesheet asked for with no referrer, and by its hash only when a
 check('...and reads the purchases only after consent is granted',
   SRC.widget.indexOf("getAttribute('purchases')") > SRC.widget.indexOf("if (consent !== 'granted')") && SRC.widget.indexOf("if (consent !== 'granted')") > 0);
 check('no effect wording in the widget\'s comments and text, nor anywhere in the strings or the bar; the stylesheet shows no words',
-  !effectWords(prose(SRC.widget)).length && ![SRC.strings, SRC.bar].some(s => effectWords(s).length) && !/content:\s*"[^"]*[A-Za-z]/.test(SRC.css),
-  JSON.stringify([effectWords(prose(SRC.widget)), effectWords(SRC.strings), effectWords(SRC.bar)]));
+  !widgetEffect.length && ![SRC.strings, SRC.bar].some(s => effectWords(s).length) && !/content:\s*"[^"]*[A-Za-z]/.test(SRC.css),
+  JSON.stringify([widgetEffect, effectWords(SRC.strings), effectWords(SRC.bar)]));
 check('the stylesheet colours the four bands by matchBand()\'s own names, and no others',
   same([...SRC.css.matchAll(/data-band="(\w+)"/g)].map(m => m[1]), [1, 0.8, 0.6, 0, 1, 0.8, 0.6, 0].map(s => M.matchBand(s)[1])));
 

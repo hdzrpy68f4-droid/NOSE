@@ -3224,6 +3224,15 @@ here for the owner:
 Proposed, not decided: teach those three tests the narrow exemption instead
 and write the code plainly. That is the owner's call.
 
+**Removed 2026-12-04** (owner's word). The code is written plainly.
+`b2b-widget-test` lets by two exact pieces and nothing like them: the channel
+rounding in `clamp255`, and the line declaring the `:focus-visible` selector
+(it was this test, not `b2b-strings-test` as item 1 says).
+`b2b-release-test` needed no exemption: it now reads the array returned by
+`observedAttributes`, not the first returned array. Release 7 was published
+from `7eaf057` the same day and checked against the site; it still holds the
+old forms, and the plain code ships with the next release.
+
 **Not done here**: release 7 is **not** published. It needs a Codespace with
 the Netlify secrets and a merge to `main` first. Releases 1 to 6 are
 untouched: `scripts/b2b-release.js`, its `PARTS` and the two `STYLESHEET`

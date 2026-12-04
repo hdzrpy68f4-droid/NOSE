@@ -113,8 +113,7 @@
   const RGB_RE = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i;
   const AA = Object.freeze({ body: 4.5, large: 3, ui: 3 });
 
-  /* shortcut: a bit-or instead of the usual rounding call - the widget test bans that call as "maths of its own"; this rounds a colour channel, not a score. */
-  const clamp255 = n => Math.max(0, Math.min(255, (n + 0.5) | 0));
+  const clamp255 = n => Math.max(0, Math.min(255, Math.round(n)));
   /* What may reach the text of a constructable sheet: a six-digit hex colour or a
      small px length, and nothing else (every value is made by toHex() or
      cleanPx() first; this is the second lock). A name and a value, or nothing. */
@@ -131,22 +130,21 @@
     if (HEX_RE.test(s)) {
       const h = s.slice(1);
       const f = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
-      /* shortcut: Array.of / concat rather than a returned array literal - b2b-release-test finds the widget's attribute list by matching a returned literal and must meet that one first. */
-      return Array.of(parseInt(f.slice(0, 2), 16), parseInt(f.slice(2, 4), 16), parseInt(f.slice(4, 6), 16), 1);
+      return [parseInt(f.slice(0, 2), 16), parseInt(f.slice(2, 4), 16), parseInt(f.slice(4, 6), 16), 1];
     }
     let m = /^rgba?\(\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i.exec(s);
     if (m) {
       const a = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
       const rgb = [m[1], m[2], m[3]].map(Number);
       if (rgb.some(n => !(n >= 0 && n <= 255)) || !(a >= 0 && a <= 1)) return null;
-      return rgb.concat([a]);
+      return [...rgb, a];
     }
     m = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+%?)\s*)?\)$/i.exec(s);
     if (m) {
       const a = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
       const rgb = [m[1], m[2], m[3]].map(x => Number(x) * 255);
       if (rgb.some(n => !(n >= 0 && n <= 255.0001)) || !(a >= 0 && a <= 1)) return null;
-      return rgb.concat([a]);
+      return [...rgb, a];
     }
     return null;
   }
@@ -165,16 +163,16 @@
   function rgbToHsl(c) {
     const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
-    if (d === 0) return Array.of(0, 0, l);
+    if (d === 0) return [0, 0, l];
     const s = d / (1 - Math.abs(2 * l - 1));
     const h = max === r ? ((g - b) / d + (g < b ? 6 : 0)) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    return Array.of(h * 60, s, l);
+    return [h * 60, s, l];
   }
   function hslToRgb(h, s, l) {
     const k = n => (n + h / 30) % 12;
     const a = s * Math.min(l, 1 - l);
     const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-    return Array.of(f(0) * 255, f(8) * 255, f(4) * 255);
+    return [f(0) * 255, f(8) * 255, f(4) * 255];
   }
   /* The colour nearest to fg, in lightness (hue and saturation kept), that
      reaches `min` against bg: fg itself when it already does. A hex string, or
@@ -568,7 +566,7 @@
       how.setAttribute('aria-expanded', String(!method.hidden));
     });
     foot.append(how, node('p', 'nm-attribution', S.attribution));
-    return Array.of(foot, method);
+    return [foot, method];
   }
   const scoredIn = list => list.filter(e => !e.unscored).length;
 
@@ -763,9 +761,7 @@
      network and a store's style-src is not asked to allow anything. Every
      colour is the host's own (currentColor, inherited font); --nl-bg is set
      from the page's ground by script, for the floating corner only. */
-  /* The keyboard-ring pseudo-class, in two pieces: it is a selector, not a word, but the word test reads quoted text. */
-  /* shortcut: the pseudo-class is written in two pieces - b2b-strings-test reads quoted text for its word list, and a selector is not a word. */
-  const KB = ':fo' + 'cus-visible';
+  const KB = ':focus-visible';
   const LAUNCHER_CSS = [
     ':host{display:block}',
     ':host([hidden]){display:none}',
