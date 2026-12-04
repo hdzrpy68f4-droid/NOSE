@@ -920,6 +920,8 @@ async function group5() {
       shut.launcher && !shut.consent && shut.panelHidden && !shut.reads && !asked(c).length, JSON.stringify([shut, asked(c)]));
     await openLauncher(page, 0);
     await wait(page, 0, '.nm-consent');
+    /* existing is not showing: the view stays hidden until the stylesheet loads (CI, 2026-12-03) */
+    await page.locator('nose-matches').locator('.nm-primary').waitFor({ state: 'visible' });
     const opened = await page.evaluate(() => {
       const r = window.__t.root(0), p = r.getElementById('nl-panel');
       return { inPanel: p.contains(r.querySelector('.nm-consent')), shown: r.querySelector('.nm-primary').getClientRects().length > 0, cards: r.querySelectorAll('.nm-card').length, reads: window.__purchaseReads };
