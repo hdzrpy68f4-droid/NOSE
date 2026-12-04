@@ -52,6 +52,8 @@ gate() {
     printf 'ok    %-15s %s\n' "$label" "$line"
   else
     printf 'FAIL  %-15s expected: %s\n' "$label" "$shown"
+    # The failing checks first: the last four lines alone often name none (CI, 2026-12-03).
+    grep -A1 -m5 '^FAIL' <<<"$out" | cut -c1-600 | sed 's/^/                  | /'
     grep -v '^[[:space:]]*$' <<<"$out" | tail -4 | sed 's/^/                  | /'
     failed=$((failed + 1))
   fi
@@ -185,6 +187,9 @@ gate 'input paths'    'input-paths clean'        '^input-paths clean$' \
 # under the store's CSP, against a stand-in feed. Headless Chromium too.
 gate 'b2b widget'     'b2b-widget clean'         '^b2b-widget clean$' \
   node test/b2b-widget-test.mjs
+# The native look, the compact size and the discreet launcher: contrast, tokens, keyboard, no request before opening, a pinned release, the matrix.
+gate 'b2b widget modes' 'b2b-widget-modes clean' '^b2b-widget-modes clean$' \
+  node test/b2b-widget-modes-test.mjs
 # The compliance kit (scripts/b2b-compliance-kit.js): releases built from git
 # in throwaway worlds, drawn in headless Chromium, a stand-in for the site.
 # Writes nothing in this repository.

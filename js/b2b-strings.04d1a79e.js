@@ -94,6 +94,15 @@
     method: 'Matched on the terpene shares in each batch\'s lab report: aroma and flavor only. Whether a close match smells and tastes alike is still being tested.',
     attribution: 'Flavor match by NOSE',
 
+    /* The discreet launcher and the compact list. */
+    launcherLabel: 'Similar flavors',
+    showMore: 'Show more',
+    showFewer: 'Show fewer',
+    howButton: 'How this works',
+    close: 'Close',
+    basisShortOne: 'From 1 {category} product you\'ve bought',
+    basisShortMany: 'From {n} {category} products you\'ve bought',
+
     /* On order history, after a purchase. */
     voteQuestion: 'Was the flavor close?',
     voteMatched: 'Matched to the rest of what you\'ve bought here as {label} · {shown}',
@@ -146,6 +155,14 @@
 
     method: 'Matched on the terpene shares in each batch\'s lab report: aroma only. Whether a close match smells alike is still being tested.',
     attribution: 'Aroma match by NOSE',
+
+    launcherLabel: 'Similar aromas',
+    showMore: 'Show more',
+    showFewer: 'Show fewer',
+    howButton: 'How this works',
+    close: 'Close',
+    basisShortOne: 'From 1 {category} product in your orders',
+    basisShortMany: 'From {n} {category} products in your orders',
 
     voteQuestion: 'Was the aroma close?',
     voteMatched: 'Matched to the rest of your orders here as {label} · {shown}',

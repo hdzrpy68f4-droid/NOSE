@@ -28,7 +28,9 @@
 .demo-form .demo-h2{margin-bottom:0;font-size:1.375rem}
 .demo-field{display:grid;gap:6px;min-width:0;margin:0;font-size:.875rem;color:var(--soft)}
 .demo-field select,.demo-field textarea{width:100%;color:var(--ink);background:var(--field);border:1px solid var(--soft);border-radius:var(--r)}   /* a form field's border is soft (DESIGN.md, 2026-11-19) */
+.demo-field[hidden]{display:none}
 .demo-field select{min-height:44px;padding:0 10px}
+.demo-concept{margin:0 0 12px;font-size:.875rem;font-weight:650;color:var(--ink)}
 .demo-field textarea{min-height:180px;padding:10px;font-size:.875rem;font-variant-numeric:tabular-nums}
 .demo-field select:hover,.demo-field textarea:hover{border-color:var(--ink)}
 .demo-routes{display:flex;flex-wrap:wrap;gap:4px 20px;align-content:start;padding:0;border:0}

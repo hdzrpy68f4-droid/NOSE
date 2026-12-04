@@ -153,6 +153,13 @@ const WHEN = Object.freeze({
   notUsedOthersMany: 'what the rail is based on: other order items not used, counted',
   method: 'under the rail\'s and the sold-out panel\'s cards',
   attribution: 'under the method line, on the rail and the sold-out panel',
+  launcherLabel: 'when the store sets display="discreet": the label of the one button on the product page, before the shopper opens the widget (nothing else is shown or fetched until then), and the name of the panel it opens',
+  showMore: 'when the store sets size="compact" (or look="native" with no size): the button under the list of three rows that shows up to three more, six in all',
+  showFewer: 'that same button once the list is open: it takes the list back to three rows',
+  howButton: 'in that compact list: the button that opens the method line, which is folded until it is pressed',
+  close: 'when the store sets display="discreet" with launcher="corner": the button that closes the side or bottom panel',
+  basisShortOne: 'in the compact list: the one-line version of the basis line, when it is one product (the full line is read aloud in its place)',
+  basisShortMany: 'in the compact list: the one-line version of the basis line, when it is several products (the full line is read aloud in its place)',
   voteQuestion: 'the vote, after an order: its question',
   voteMatched: 'the vote, once answered: the match it was about',
   voteUp: 'the vote: its first button',
@@ -401,7 +408,9 @@ function chooseInPage({ feed, purchases, categories, routes, cards }) {
     const listed = feed.batches.find(b => b && b.product_id === index.get(p.batchId).product_id);
     if (R.voteScore(feed, mine(listed.category), listed.product_id, { removed: [] })) { vote = { product: listed.product_id, name: listed.name }; break; }
   }
-  return { railCat, noPanelCat, emptyCat, emptyDrops, noneRoutes, soldOut: sold ? sold.batch.name : null, vote };
+  /* A category the rail is based on exactly one product of (the compact list's one-product basis line) */
+  const oneCat = categories.find(c => { const r = rail(c, routes); return r.used === 1 && r.ranked.length > 0; }) || null;
+  return { railCat, noPanelCat, emptyCat, emptyDrops, noneRoutes, oneCat, soldOut: sold ? sold.batch.name : null, vote };
 }
 
 /* Every string in the widget's shadow root - text, labels read aloud,
@@ -414,6 +423,11 @@ function stringsInPage({ HIDDEN_SHOWN, HIDDEN_READ }) {
   const where = el => {
     const card = el.closest('.nm-card');
     const pre = card ? `card ${cards.indexOf(card) + 1}: ` : '';
+    if (el.classList.contains('nl-panel')) return 'the launcher: the name of the panel it opens';
+    if (el.closest('.nl-btn[data-kind="close"]')) return 'the launcher\'s panel: its close button';
+    if (el.closest('.nl-btn')) return 'the launcher: its button';
+    if (el.closest('.nm-more')) return 'the compact list: the button that shows more rows or fewer';
+    if (el.closest('.nm-how')) return 'the compact list: the button that opens the note under it';
     if (el.closest('.nm-consent')) return el.closest('button') ? 'the opt-in button' : 'the opt-in, under its button';
     if (el.closest('.profile-segment')) return `${pre}the aroma bar, one family's segment`;
     if (el.closest('.profile-bar')) return `${pre}the aroma bar`;
@@ -888,6 +902,10 @@ async function main(argv = process.argv.slice(2), { root = ROOT, out = console.l
     const given = { key, strings: 'florida' };
     const granted = { ...given, consent: 'granted', purchases: JSON.stringify(purchases) };
     const routesJson = JSON.stringify(ROUTES);
+    /* Screens 11 to 15 show what a store's page can ask for beyond the first ten: the compact list and the
+       discreet launcher. A release that predates them has neither, so they are not drawn for it. */
+    const newer = 'launcherLabel' in S.florida;
+    const whyNew = base => (newer ? base : 'this release predates the compact list and the launcher');
     const states = [
       { n: 1, id: 'consent', title: 'Before the shopper says yes', need: true,
         attrs: { ...given, mode: 'rail', category: choice.railCat || CATEGORIES[0], routes: routesJson, consent: 'unknown' },
@@ -925,7 +943,27 @@ async function main(argv = process.argv.slice(2), { root = ROOT, out = console.l
       { n: 10, id: 'rail-none-available', title: 'A rail with nothing available to compare with', need: choice.noneRoutes,
         attrs: { ...granted, mode: 'rail', category: choice.railCat, routes: JSON.stringify(choice.noneRoutes || []) },
         set: `\`mode="rail"\`, \`category="${choice.railCat}"\`, \`routes='${JSON.stringify(choice.noneRoutes || [])}'\` - a shopper whose routes leave that category out - consent granted, the purchases`,
-        why: 'every route the shopper may have reaches that category' }
+        why: 'every route the shopper may have reaches that category' },
+      { n: 11, id: 'compact', title: 'The compact list', need: newer && choice.railCat,
+        attrs: { ...granted, mode: 'rail', category: choice.railCat, routes: routesJson, look: 'native' },
+        set: 'as screen 02, with `look="native"`, which with no `size` is the compact list: three rows, each with a small profile and the THC figure',
+        why: whyNew('no order in any category can be compared') },
+      { n: 12, id: 'compact-more', title: 'The compact list, with more rows', need: newer && choice.railCat, action: 'more',
+        attrs: { ...granted, mode: 'rail', category: choice.railCat, routes: routesJson, look: 'native' },
+        set: 'as screen 11, then the button under the list pressed: up to six rows, and the button changes its words',
+        why: whyNew('no order in any category can be compared') },
+      { n: 13, id: 'compact-one', title: 'The compact list, based on one product', need: newer && choice.oneCat,
+        attrs: { ...granted, mode: 'rail', category: choice.oneCat, routes: routesJson, look: 'native' },
+        set: `as screen 11, \`category="${choice.oneCat}"\` - a category the orders hold exactly one product of`,
+        why: whyNew('no category holds exactly one product among the orders') },
+      { n: 14, id: 'launcher', title: 'The discreet launcher, closed', need: newer && choice.railCat, closed: true,
+        attrs: { ...granted, mode: 'rail', category: choice.railCat, routes: routesJson, display: 'discreet', launcher: 'chip' },
+        set: 'as screen 02, with `display="discreet"` and `launcher="chip"`: one button, and nothing asked of NOSE for the feed, the stylesheet or a font until it is pressed',
+        why: whyNew('no order in any category can be compared') },
+      { n: 15, id: 'launcher-open', title: 'The discreet launcher, opened', need: newer && choice.railCat, opens: true, corner: true,
+        attrs: { ...granted, mode: 'rail', category: choice.railCat, routes: routesJson, display: 'discreet', launcher: 'corner' },
+        set: 'as screen 14, with `launcher="corner"`, the button pressed: a panel at the edge of the window with a close button',
+        why: whyNew('no order in any category can be compared') }
     ];
 
     /* Every request the widget made, by kind, checked after each screen:
@@ -984,6 +1022,7 @@ async function main(argv = process.argv.slice(2), { root = ROOT, out = console.l
       const at = `/kit/${pad(s.n)}-${s.id}`;
       pages.set(at, s.attrs);
       const texts = {};
+      const mark = seen.length;
       for (const [width, w] of Object.entries(WIDTHS)) {
         const context = await newContext(w);
         await context.addInitScript(() => {
@@ -1000,9 +1039,23 @@ async function main(argv = process.argv.slice(2), { root = ROOT, out = console.l
           const v = r && r.querySelector('.nm');
           return v && !v.hidden && v.childElementCount > 0;
         }, null, { timeout: TIMEOUT_MS });
-        await ready().catch(() => refuse(`screen ${pad(s.n)} (${width}): the widget showed nothing${errors.length ? ` - ${errors[0]}` : ''}`));
-        const styled = await page.evaluate(() => { const l = document.querySelector('nose-matches').shadowRoot.querySelector('link'); return !!(l && l.sheet); });
-        if (!styled) refuse(`screen ${pad(s.n)} (${width}): the release's stylesheet did not apply - its hash or its CORS reply`);
+        if (s.closed || s.opens) {
+          /* a discreet launcher: a button first, and no stylesheet link - nothing asked of NOSE - until it is pressed */
+          await page.waitForFunction(() => { const b = document.querySelector('nose-matches').shadowRoot.querySelector('.nl-btn'); return !!b && !b.hidden && b.getClientRects().length > 0; }, null, { timeout: TIMEOUT_MS })
+            .catch(() => refuse(`screen ${pad(s.n)} (${width}): the launcher showed nothing${errors.length ? ` - ${errors[0]}` : ''}`));
+          const linked = await page.evaluate(() => !!document.querySelector('nose-matches').shadowRoot.querySelector('link'));
+          if (linked) refuse(`screen ${pad(s.n)} (${width}): the launcher linked a stylesheet before it was pressed`);
+        }
+        if (s.opens) await page.locator('nose-matches button.nl-btn[aria-expanded]').click();
+        if (!s.closed) {
+          await ready().catch(() => refuse(`screen ${pad(s.n)} (${width}): the widget showed nothing${errors.length ? ` - ${errors[0]}` : ''}`));
+          const styled = await page.evaluate(() => { const l = document.querySelector('nose-matches').shadowRoot.querySelector('link'); return !!(l && l.sheet); });
+          if (!styled) refuse(`screen ${pad(s.n)} (${width}): the release's stylesheet did not apply - its hash or its CORS reply`);
+        }
+        if (s.action === 'more') {
+          await page.locator('nose-matches button.nm-more').click();
+          await page.waitForFunction(() => document.querySelector('nose-matches').shadowRoot.querySelector('.nm-more').getAttribute('aria-expanded') === 'true');
+        }
         if (s.action === 'open' || s.action === 'remove') {
           await page.locator('nose-matches summary').first().click();
           await page.waitForFunction(() => document.querySelector('nose-matches').shadowRoot.querySelector('details').open);
@@ -1025,8 +1078,10 @@ async function main(argv = process.argv.slice(2), { root = ROOT, out = console.l
         const shot = async name => {
           const b = await page.evaluate(() => { const r = document.querySelector('nose-matches').getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; });
           const x = Math.max(0, b.x - MARGIN), y = Math.max(0, b.y - MARGIN);
-          await page.screenshot({ path: path.join(staging, name), fullPage: true, animations: 'disabled', caret: 'hide',
-            clip: { x, y, width: b.w + (b.x - x) + MARGIN, height: b.h + (b.y - y) + MARGIN } });
+          const wide = b.w + (b.x - x) + MARGIN;
+          /* a panel fixed to the window's edge: the whole window, as wide as the other screens, kept to the right edge */
+          const clip = s.corner ? { x: Math.max(0, w.viewport.width - wide), y: 0, width: wide, height: w.viewport.height } : { x, y, width: wide, height: b.h + (b.y - y) + MARGIN };
+          await page.screenshot({ path: path.join(staging, name), fullPage: true, animations: 'disabled', caret: 'hide', clip });
           s.files.push(name);
           (s.byWidth[width] = s.byWidth[width] || []).push(name);
           const v = await page.evaluate(cardsInViewInPage);
@@ -1047,6 +1102,10 @@ async function main(argv = process.argv.slice(2), { root = ROOT, out = console.l
         if (violations.length) refuse(`screen ${pad(s.n)} (${width}): the store page's CSP was breached (${violations.join(', ')})`);
         if (errors.length) refuse(`screen ${pad(s.n)} (${width}): a page error - ${errors[0]}`);
         await context.close();
+      }
+      if (s.closed) {
+        const extra = seen.slice(mark).filter(q => { const u = new URL(q.url, 'http://x'); const f = releases.parsePath(u.pathname); return q.side !== 'store' && !(f && f.file === releases.JS); });
+        if (extra.length) refuse(`screen ${pad(s.n)}: the closed launcher asked NOSE for ${new URL(extra[0].url, 'http://x').pathname}`);
       }
       if (JSON.stringify(texts.phone) !== JSON.stringify(texts.desktop)) refuse(`screen ${pad(s.n)}: the phone and desktop screens hold different strings`);
       s.strings = texts.phone.map(x => ({ ...x, ...trace(x.text) }));

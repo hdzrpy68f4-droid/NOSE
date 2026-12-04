@@ -267,9 +267,12 @@ const A_BEFORE = snapshot(A.dir);
 const a = await run(A.dir, ['--offline']);
 const AK = path.join(A.dir, 'b2b-out/test-store/compliance-kit');
 check('the test store: the kit is written to b2b-out/test-store/compliance-kit/, exit 0',
-  a.code === 0 && a.out[a.out.length - 1] === 'compliance kit written: b2b-out/test-store/compliance-kit/ - 10 screens, ' +
+  a.code === 0 && a.out[a.out.length - 1] === 'compliance kit written: b2b-out/test-store/compliance-kit/ - 15 screens, ' +
     `${fs.existsSync(AK) ? fs.readdirSync(AK).filter(f => f.endsWith('.png')).length : 0} PNGs, README.md, strings.md, data.md`, a.all);
 const IDS = ['consent', 'rail', 'sold-out', 'no-panel', 'vote', 'rail-basis', 'rail-removed', 'vote-answered', 'rail-nothing-yet', 'rail-none-available'];
+/* Screens 11 to 15 (the compact list and the discreet launcher) follow the first ten, which are unchanged. */
+const IDS_NEW = ['compact', 'compact-more', 'compact-one', 'launcher', 'launcher-open'];
+const IDS_ALL = [...IDS, ...IDS_NEW];
 const SCROLLS = ['rail', 'sold-out', 'no-panel'];
 if (fs.existsSync(AK)) {
   const files = fs.readdirSync(AK).sort();
@@ -280,7 +283,9 @@ if (fs.existsSync(AK)) {
   const parsed = pngs.map(f => { const m = /^(\d\d)-([a-z-]+)-(phone|desktop)(?:-(\d+))?\.png$/.exec(f); return { f, n: Number(m[1]), id: m[2], w: m[3], k: m[4] ? Number(m[4]) : 1 }; });
   check('...a phone and a desktop PNG for each of the ten screens, numbered in order',
     IDS.every((id, i) => ['phone', 'desktop'].every(w => parsed.some(p => p.n === i + 1 && p.id === id && p.w === w && p.k === 1)))
-      && parsed.every(p => IDS[p.n - 1] === p.id), JSON.stringify(parsed.map(p => p.f)));
+      && parsed.every(p => IDS_ALL[p.n - 1] === p.id), JSON.stringify(parsed.map(p => p.f)));
+  check('...and for each of the five screens after them (the compact list, the discreet launcher), one PNG a width and no scrolled-on PNG',
+    IDS_NEW.every((id, i) => ['phone', 'desktop'].every(w => parsed.filter(p => p.n === i + 11 && p.id === id && p.w === w).length === 1)), JSON.stringify(parsed.filter(p => p.n > 10).map(p => p.f)));
   check('...pages scrolled on only for the rail, the sold-out panel and the batch with no panel, numbered from 2 with no gap',
     parsed.filter(p => p.k > 1).every(p => SCROLLS.includes(p.id))
       && SCROLLS.every(id => ['phone', 'desktop'].every(w => { const ks = parsed.filter(p => p.id === id && p.w === w).map(p => p.k).sort((x, y) => x - y); return ks.every((k, i) => k === i + 1); }))
@@ -312,7 +317,7 @@ if (fs.existsSync(AK)) {
     reqRows.length === 6 && reqOf('GET /b2b/releases/1/nose-matches.js') && reqOf('GET /b2b/releases/1/nose-matches.css')
       && reqOf('GET /css/fonts/fraunces.7234ed86.woff2') && reqOf('GET /css/fonts/hanken-grotesk.e9201edd.woff2')
       && reqOf('GET /.netlify/functions/b2b-feed?key=npk_0000...') && reqOf('POST /.netlify/functions/b2b-vote')
-      && reqOf('POST /.netlify/functions/b2b-vote')[1] === '2' && Number(reqOf('GET /.netlify/functions/b2b-feed')[1]) === 18
+      && reqOf('POST /.netlify/functions/b2b-vote')[1] === '2' && Number(reqOf('GET /.netlify/functions/b2b-feed')[1]) === 26
       && /^text\/plain, no cookie, no referrer: key npk_0000\.\.\., candidate "D-[0-9]+", score [0-9]+, band "(Strong|Good|Moderate|Low)", palateSize [0-9]+, vote "up"/.test(reqOf('POST')[2]),
     JSON.stringify(reqRows));
 
@@ -323,7 +328,13 @@ if (fs.existsSync(AK)) {
     JSON.stringify(s1.map(c => c[0])) === JSON.stringify([...floridaKeys, 'categories', 'months'].map(k => `\`${k}\``))
       && floridaKeys.every((k, i) => s1[i][1] === cellOf(S.florida[k]).trim()), JSON.stringify(s1.slice(0, 2)));
   const screenRows = screenRowsOf(md);
-  check('...a section for each of the ten screens, in order', JSON.stringify([...new Set(screenRows.map(r => r.screen))]) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]));
+  check('...a section for each of the fifteen screens, in order', JSON.stringify([...new Set(screenRows.map(r => r.screen))]) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]));
+  check('...the compact list and the launcher: the seven strings they bring are each seen on the screen that shows them, and the closed launcher shows only its label',
+    [['launcherLabel', [14, 15]], ['showMore', [11]], ['showFewer', [12]], ['howButton', [11, 12, 13]], ['close', [15]], ['basisShortMany', [11, 12]], ['basisShortOne', [13]]]
+      .every(([k, ns]) => ns.every(n => screenRows.some(r => r.screen === n && r.from === `florida.${k}` && !r.how.startsWith('in the list that line opens')))),
+    JSON.stringify(screenRows.filter(r => r.screen > 10 && /launcherLabel|show|how|close|basisShort/.test(r.from)).map(r => [r.screen, r.from])));
+  check('...screen 14, the closed launcher, holds its label and nothing else',
+    new Set(screenRows.filter(r => r.screen === 14 && !r.how.startsWith('in the list that line opens')).map(r => r.from)).size === 1 && screenRows.some(r => r.screen === 14 && r.from === 'florida.launcherLabel'));
   check('...every string on every screen traced: the Florida variant, matchBand(), the aroma bar or the catalog, never the default variant',
     screenRows.length > 500 && screenRows.every(r => /^(florida\.[A-Za-z]+|matchBand\(\)|the aroma bar|the catalog)$/.test(r.from)),
     JSON.stringify(screenRows.filter(r => !/^(florida\.[A-Za-z]+|matchBand\(\)|the aroma bar|the catalog)$/.test(r.from)).slice(0, 3)));
@@ -417,7 +428,7 @@ fs.writeFileSync(path.join(BK, '99-old-phone.png'), 'not a real png');
 site.got.length = 0;
 const b = await run(A.dir, ['--store', 'test-shop', '--key', KEY, '--origin', ORIGIN, '--site', SITE]);
 check('a store: its kit written to b2b-out/test-shop/compliance-kit/, exit 0',
-  b.code === 0 && /^compliance kit written: b2b-out\/test-shop\/compliance-kit\/ - 10 screens, [0-9]+ PNGs, README\.md, strings\.md, data\.md$/.test(b.out[b.out.length - 1] || ''), b.all);
+  b.code === 0 && /^compliance kit written: b2b-out\/test-shop\/compliance-kit\/ - 15 screens, [0-9]+ PNGs, README\.md, strings\.md, data\.md$/.test(b.out[b.out.length - 1] || ''), b.all);
 const feedReqs = site.got.filter(r => r.url.startsWith('/.netlify/functions/b2b-feed'));
 check('...its feed read once: GET, the public key alone in the address, the store\'s own origin, no cookie, no referrer, no body',
   feedReqs.length === 1 && feedReqs[0].method === 'GET' && feedReqs[0].url === `/.netlify/functions/b2b-feed?key=${KEY}`
