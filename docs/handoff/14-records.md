@@ -3382,3 +3382,11 @@ is installed on the Windows PC. Not seen: a real dump, snapshot, local cluster
 or restore, TLS to Supabase, or the tool paths on a Codespace.
 
 **Privacy, 2026-12-05.** The owner approved the sentence about the hourly read and the status note; it is on `/privacy/` with a fifteenth-change line. The vote-export wording is not on the page: do not run `scripts/export-votes.js` until it is approved.
+
+**Seen live, 2026-12-05.** The scheduled run read a batch added to the test
+store, with no run by hand: no panel at 16:38 UTC, served at 17:26. The restore
+drill passed against PostgreSQL 17 (client and server tools installed in the
+Codespace from apt.postgresql.org), every row count the same. The privacy page
+gained the vote-copy sentence, and the first export ran (5 matcher votes, 0
+dispensary votes). The test store was then deleted. `catalog-status.yml` asks
+`b2b-status` daily through `scripts/catalog-alert.sh`.

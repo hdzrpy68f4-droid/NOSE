@@ -541,29 +541,22 @@ schema comment if wanted.
   B2B keeps or sends - a field, a store, the default window, the vote cap
   (`B2B_VOTE_DAILY_CAP` is unset, and the page says 100) - changes that
   section in the same commit.
-- **The scheduled reader has not run live** (2026-12-04). After its first
-  deploy: Netlify's Functions page lists `b2b-read-scheduled` with a next run;
-  "Run now"; `b2b-status` answers 200; credits used after a week.
-- **The privacy page does not mention the status record** (`b2b-status` in
-  Blobs: a run time and a yes/no, no store, no count). The page and the B2B code
-  move together: settle its wording before this is merged, which also starts the
-  hourly run.
+- **The scheduled reader's credit use is unmeasured.** It read a new batch by
+  itself on 2026-12-05; check the credits used after a week.
 - **A reading write checks the batch's link as its statement starts**
   (2026-12-04): an upload that changes the link while that one statement runs is
   not seen by it. The batch is then due again. Closing it would take a row lock
   on the batch.
 - **Stale after 2 days alarms for a store that skips weekends**, and a store
   between its first upload and its daily job always reads stale.
-- **Nothing watches `b2b-status` yet**: the workflow that asks it ships
-  separately.
+- **The catalog alert's email has not been seen** from `catalog-status.yml`:
+  run it by hand with the box ticked. GitHub switches its schedule off after
+  60 days without repository activity.
 - **No store field marks a test store.** `lib/b2b-status.js` names it in code; a
   column on `b2b.stores` (a new migration, set by `b2b-store.js`) would replace
   the list.
-- **The vote export is a copy the privacy page does not describe**, and
-  `delete-store` does not reach it: settle the page's wording before the first
-  real export of a licensed store's votes.
-- **`restore-drill.sh` has never run against PostgreSQL**: run `--dry-run`, then
-  the drill, in the Codespace.
+- **`delete-store` does not reach the vote copy** in the Codespace: after it,
+  run `export-votes.js` again (the privacy page says the copy goes too).
 - **Backups: said on the privacy page since 2026-11-15, and both projects
   are on Pro** (13-records, "Backups on the privacy page" and "Backups were
   already there"). Each project is backed up daily and a backup is kept seven

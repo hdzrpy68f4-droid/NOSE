@@ -17,7 +17,7 @@ the browser console and the Network tab.
 | Nothing, and the page has a global called `module` | A script on the page defines `module.exports` | Tell NOSE (releases up to 7) |
 | Stays blank after one failed load | Releases up to 7 remember a failed feed | Reload the page |
 | Empty rail: no purchases match | Batch IDs differ from the catalog (letter case counts), purchases are older than the window, or of another category | Compare one purchase's ID with the catalog row |
-| "No terpene panel available for this batch" | No report link, the link failed, the report was refused, or the batch has not been read yet (a first catalog is read by hand; the hourly scheduled run covers additions but is not yet verified live) | NOSE: `b2b-coverage.js --store <slug>`, then `b2b-read-catalog.js --store <slug>` |
+| "No terpene panel available for this batch" | No report link, the link failed, the report was refused, or the batch has not been read yet (a first catalog is read by hand; the hourly scheduled run covers additions) | NOSE: `b2b-coverage.js --store <slug>`, then `b2b-read-catalog.js --store <slug>` |
 | Sold-out products still offered | No upload since, or the page is older than the change | Check the last upload's reply; reload |
 | Text very small | The page sets a small root font size and the body does not reset it | Set a font size on the element's container |
 | Corner button hidden | A page overlay with a very high z-index | Use another `launcher`, or move the overlay |
