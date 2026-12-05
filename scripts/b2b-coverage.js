@@ -59,6 +59,7 @@ const LIB = path.join(ROOT, 'netlify/functions/lib');
 const { validateUrl } = require(path.join(LIB, 'fetch-report.js'));
 const reportReader = require(path.join(LIB, 'read-report.js'));
 const format = require(path.join(LIB, 'b2b-catalog-format.js'));
+const { READ_OUTCOMES, readFetched } = require(path.join(LIB, 'b2b-read.js'));
 /* The format, docs/B2B-CATALOG-FORMAT.md: the columns, the three lists, the
    personal rule and the reader, shared with the upload (2026-10-08). */
 const { COLUMNS, REQUIRED, CATEGORIES, PERSONAL_WORDS, looksPersonal, parseCsv, checkHeader, readCatalog, shown } = format;
@@ -82,7 +83,7 @@ const { MIN_TEXT, SCANNER, STAGES } = reportReader;
 const NOVELTY_LINE = 'NOSE hasn\'t seen this lab\'s layout before — check the top three against the report.';
 
 const OUTCOMES = Object.freeze({
-  accepted: 'accepted', refused: 'refused', noLink: 'no link', fetchFailed: 'fetch failed',
+  ...READ_OUTCOMES, noLink: 'no link',
   notFetched: 'not fetched', outOfStock: 'out of stock', rowRefused: format.ROW_REFUSED,
   notRead: 'not read yet'
 });
@@ -135,23 +136,8 @@ function parseArgs(argv) {
 
 /* -------------------------------------------------------------- reading */
 
-/* A link validateUrl has passed, read as the scanner reads it: readReport,
-   lib/read-report.js (which checks the link again - a pure check that asks
-   no server anything - and stops where coa.js's handler would). Its stage
-   becomes the report's outcome. Nothing is kept but the reading. */
-async function readFetched(url, { extract, parse, fetch }) {
-  const read = await reportReader.readReport(url, { extract, parse, fetch });
-  if (read.stage === STAGES.link || read.stage === STAGES.fetch) return { outcome: OUTCOMES.fetchFailed, reasons: [read.sentence] };
-  if (read.stage === STAGES.accepted) return { outcome: OUTCOMES.accepted, reasons: [], output: read.output };
-  if (read.stage === STAGES.refused) {
-    /* The parser's reasons, or the scanner's sentence for a refusal that came with none. */
-    const reasons = Array.isArray(read.reasons) && read.reasons.length ? read.reasons.map(String) : [read.sentence];
-    return { outcome: OUTCOMES.refused, reasons, output: read.output || null };
-  }
-  /* Refused by the scanner itself - an unreadable PDF, no text, a parse that
-     threw, or a layout it does not read yet: its own sentence, and no reading. */
-  return { outcome: OUTCOMES.refused, reasons: [read.sentence] };
-}
+/* readFetched, a link read as the scanner reads it, is lib/b2b-read.js's
+   since 2026-12-04, so the scheduled function reads by the same code. */
 
 /* Spaces and letter case aside: "1006 1837 9110 9527" holds 1006183791109527. */
 const plain = s => String(s).replace(/\s+/g, '').toLowerCase();

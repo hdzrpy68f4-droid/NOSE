@@ -376,7 +376,12 @@ async function main() {
   await b2b.upsertRead(storeId, 'B-ACC', KAY_CAR, { client: asB2b, readUrl: LINK.acc });
   await b2b.upsertRead(storeId, 'B-REF', GREENROADS, { client: asB2b, readUrl: LINK.ref });
   await b2b.upsertUnfetched(storeId, 'B-UNF', LINK.unf, 'The lab server returned 503 for that link.', { client: asB2b });
+  /* Read while the batch had its old link, which the store then corrects: a
+     write lands only for the batch's current link (since 2026-12-04). */
+  const linkOfOld = url => pglite.query(`update b2b.batches set coa_url = $1 where batch_id = 'B-OLD'`, [url]);
+  await linkOfOld(LINK.oldOld);
   await b2b.upsertRead(storeId, 'B-OLD', KAY_PRR, { client: asB2b, readUrl: LINK.oldOld });
+  await linkOfOld(LINK.oldNew);
   await b2b.upsertRead(storeId, 'B-SOLD', KAY_PRR, { client: asB2b, readUrl: LINK.sold });
   await b2b.upsertRead(otherId, 'O-1', MCL, { client: asB2b, readUrl: LINK.other });
   /* B-GONE was last listed 400 days ago: outside the store's 12-month window. */

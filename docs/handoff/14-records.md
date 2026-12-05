@@ -3331,3 +3331,54 @@ figure shows only where the store lists one, and the sitemap's `lastmod`
 moves to 2026-12-04.
 
 **Left.** No release was published.
+
+## A scheduled reader, a catalog status, a vote export and a restore drill, 2026-12-04
+
+Approved by the owner, built on branch `b2b-operations`. **Nothing here has run
+live:** not committed or deployed when written, and no production access.
+
+**The scheduled reader.** `lib/b2b-read.js` is now the one home for what is due
+and for the read (`readFetched` moved there from the coverage script, which
+takes it back); `b2b-read-catalog.js` calls it, and the tests passed unchanged
+for that move.
+The function runs hourly. Netlify stops it at 30 s, so it starts no read after
+12 s, gives up on one at 26 s, and writes the attempt before each fetch.
+
+**A second writer.** Tried on PGlite first: `upsertUnfetched` guarded the link
+passed in, not the batch's, so a link the batch no longer had replaced a served
+reading, and `upsertRead` by its SQL could do the same. Both now write only
+while the link read is still the batch's `coa_url`; a reading given with no
+link never replaces a served one; a "no report" still never replaces a reading
+of the same link. The attempt is that same `upsertUnfetched`. A write that
+does not land answers `{ written: false, kept: true }`, so the hand reader says
+"kept the earlier reading" for it, even where the batch held none. A new
+reading of the batch's own link still replaces the old one, a refusal included
+(`--reread` after a parser change). Three tests set up a "link since corrected"
+state by writing a stale link, which is now refused; their setup now gives the
+batch that link for the write (`b2b-endpoints`, `b2b-restore`, which then set
+the new one; `b2b-catalog`). Their checks are unchanged.
+
+Never-read batches go first, one store in turn, the first store changing each
+hour; then links that gave no report, not tried again the same UTC day.
+
+**Cost.** Netlify: compute is 10 credits per GB-hour, functions get 1 GB by
+default, scheduled functions stop at 30 s (docs.netlify.com, "How credits
+work", "Functions usage and billing", "Scheduled functions", read 2026-12-04;
+no rounding or minimum duration is given). Worst case: 744 runs x 30 s = 6.2
+GB-hours = 62 credits a month of 3,000. The status endpoint adds 2 credits per
+10,000 requests and its own compute.
+
+**Status.** Stale: the last day any upload listed a batch is more than 2 UTC
+days ago. Uploads are daily by the onboarding steps; a store that uploads only
+when its catalog changes would show stale. A store that never uploaded is not
+stale. No GitHub workflow asks the endpoint yet.
+
+**Vote export.** One file, written beside and renamed over. Tested with the real
+`@netlify/blobs` client over a stand-in that pages 1,000 keys at a time. It
+refuses to replace a copy that holds votes with an empty one.
+
+**Restore drill.** Tested only with stand-in PostgreSQL programs: no PostgreSQL
+is installed on the Windows PC. Not seen: a real dump, snapshot, local cluster
+or restore, TLS to Supabase, or the tool paths on a Codespace.
+
+**Privacy, 2026-12-05.** The owner approved the sentence about the hourly read and the status note; it is on `/privacy/` with a fifteenth-change line. The vote-export wording is not on the page: do not run `scripts/export-votes.js` until it is approved.

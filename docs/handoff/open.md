@@ -541,11 +541,35 @@ schema comment if wanted.
   B2B keeps or sends - a field, a store, the default window, the vote cap
   (`B2B_VOTE_DAILY_CAP` is unset, and the page says 100) - changes that
   section in the same commit.
+- **The scheduled reader has not run live** (2026-12-04). After its first
+  deploy: Netlify's Functions page lists `b2b-read-scheduled` with a next run;
+  "Run now"; `b2b-status` answers 200; credits used after a week.
+- **The privacy page does not mention the status record** (`b2b-status` in
+  Blobs: a run time and a yes/no, no store, no count). The page and the B2B code
+  move together: settle its wording before this is merged, which also starts the
+  hourly run.
+- **A reading write checks the batch's link as its statement starts**
+  (2026-12-04): an upload that changes the link while that one statement runs is
+  not seen by it. The batch is then due again. Closing it would take a row lock
+  on the batch.
+- **Stale after 2 days alarms for a store that skips weekends**, and a store
+  between its first upload and its daily job always reads stale.
+- **Nothing watches `b2b-status` yet**: the workflow that asks it ships
+  separately.
+- **No store field marks a test store.** `lib/b2b-status.js` names it in code; a
+  column on `b2b.stores` (a new migration, set by `b2b-store.js`) would replace
+  the list.
+- **The vote export is a copy the privacy page does not describe**, and
+  `delete-store` does not reach it: settle the page's wording before the first
+  real export of a licensed store's votes.
+- **`restore-drill.sh` has never run against PostgreSQL**: run `--dry-run`, then
+  the drill, in the Codespace.
 - **Backups: said on the privacy page since 2026-11-15, and both projects
   are on Pro** (13-records, "Backups on the privacy page" and "Backups were
   already there"). Each project is backed up daily and a backup is kept seven
   days, so a deleted row can remain that long. What is still open: nobody has
-  restored one. A restore replaces the whole project, so a first trial
+  restored one (`scripts/restore-drill.sh`, 2026-12-04, rehearses a logical
+  dump of the two schemas, not Supabase's backups, and has not run). A restore replaces the whole project, so a first trial
   belongs before a licensee depends on NOSE, not after.
 - **Settled 2026-10-13: the count decides** (above, "Pilot plan and
   report"), inhalable orders per assigned shopper, as the plan wrote it.

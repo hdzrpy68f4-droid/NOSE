@@ -152,6 +152,15 @@ gate 'b2b endpoints'  'b2b-endpoints clean'      '^b2b-endpoints clean$' \
   node test/b2b-endpoints-test.js
 # A rehearsal of a logical restore of schema b2b, PGlite to PGlite, made-up data:
 # rows, grants, keys and the feed. Not a test of Supabase's backups.
+# The scheduled reader and the public catalog status: PGlite, an injected
+# clock, Blobs and the network stood in for.
+gate 'b2b schedule'   'b2b-schedule clean'       '^b2b-schedule clean$' \
+  node test/b2b-schedule-test.js
+gate 'vote export'    'export-votes clean'       '^export-votes clean$' \
+  node test/export-votes-test.js
+# The restore drill's guards and plumbing, the PostgreSQL programs stood in for.
+gate 'restore drill'  'restore-drill clean'      '^restore-drill clean$' \
+  node test/restore-drill-test.js
 gate 'b2b restore'    'b2b-restore clean'        '^b2b-restore clean$' \
   node test/b2b-restore-test.js
 gate 'b2b rank'       'b2b-rank clean'           '^b2b-rank clean$' \

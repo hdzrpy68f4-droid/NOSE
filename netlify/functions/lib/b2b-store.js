@@ -239,11 +239,25 @@ const UPSERT_BATCHES_SQL = `
   select (count(*) filter (where inserted))::int as inserted, (count(*) filter (where not inserted))::int as updated
     from up`;
 
-/* $4 is the link the reading came from (read_url), since 2026-10-08: a reading
-   counts as the batch's current one only while that is still its coa_url.
+/* Whether a batch's reading is the one NOSE stands by, as one SQL condition
+   on b2b.batches b left-joined to b2b.batch_reads r: a reading of the batch's
+   own coa_url that the link gave. Since 2026-10-08 (Prompt 4) LISTED_SQL and
+   the feed (FEED_SQL) read it from here, so the rule exists once. */
+const CURRENT_READ_SQL = 'coalesce(r.fetched and r.read_url = b.coa_url, false)';
+
+/* Since 2026-12-04 both reading writes land only while the link read ($ the
+   read_url) is still the batch's coa_url: the scheduled reader made a second
+   writer, and a stale or overlapping read must neither remove nor replace a
+   served reading. As a NOT EXISTS, so a batch that does not exist is still
+   refused by its foreign key.
+
+   $4 is the link the reading came from (read_url), since 2026-10-08: a reading
+   counts as the batch's current one only while that is still its coa_url. A
+   reading given with no link is never current, so it never takes the place of
+   one that is.
    tested_on since 2026-10-14, kept as harvest_on and report_on are. */
 const UPSERT_READ_SQL = `
-  insert into b2b.batch_reads (store_id, batch_id, read_on, lab, product_class, usable, reject_reasons, terps,
+  insert into b2b.batch_reads as r (store_id, batch_id, read_on, lab, product_class, usable, reject_reasons, terps,
                                total_terpenes, moisture, water_activity, harvest_on, tested_on, report_on, read_by,
                                warnings, read_url, fetched, report_batch, report_lab_id, new_layout)
   select $1::bigint, $2::text, (now() at time zone 'UTC')::date, r."lab", r."productClass", r."usable",
@@ -256,6 +270,9 @@ const UPSERT_READ_SQL = `
                                           "waterActivity" numeric, "harvestOn" date, "testedOn" date,
                                           "reportOn" date, "readBy" text, "warnings" jsonb, "batch" text,
                                           "labId" text, "novelty" boolean)
+   where $4::text is null
+      or not exists (select 1 from b2b.batches b
+                      where b.store_id = $1::bigint and b.batch_id = $2::text and b.coa_url is distinct from $4::text)
   on conflict (store_id, batch_id) do update
      set read_on = excluded.read_on, lab = excluded.lab, product_class = excluded.product_class,
          usable = excluded.usable, reject_reasons = excluded.reject_reasons, terps = excluded.terps,
@@ -265,16 +282,23 @@ const UPSERT_READ_SQL = `
          read_url = excluded.read_url, fetched = true,
          report_batch = excluded.report_batch, report_lab_id = excluded.report_lab_id,
          new_layout = excluded.new_layout
+   where excluded.read_url is not null
+      or not exists (select 1 from b2b.batches b
+                      where b.store_id = r.store_id and b.batch_id = r.batch_id and ${CURRENT_READ_SQL})
   returning read_on::text as read_on`;
 
 /* A link that gave no report: the fetcher's one sentence and nothing read.
    It replaces whatever the batch held - unless that is a reading the same
    link DID give (a --reread on a day the lab's portal is down): a fetch that
    failed read nothing, so it never takes a real reading's place. Then no row
-   comes back, and the reading stands. */
+   comes back, and the reading stands - as it does when a late "no report"
+   follows a reading of the same link. The scheduled reader writes this before
+   it fetches, too. */
 const UPSERT_UNFETCHED_SQL = `
   insert into b2b.batch_reads as r (store_id, batch_id, read_on, read_url, fetched, usable, reject_reasons)
-  values ($1::bigint, $2::text, (now() at time zone 'UTC')::date, $3::text, false, false, array[$4::text])
+  select $1::bigint, $2::text, (now() at time zone 'UTC')::date, $3::text, false, false, array[$4::text]
+   where not exists (select 1 from b2b.batches b
+                      where b.store_id = $1::bigint and b.batch_id = $2::text and b.coa_url is distinct from $3::text)
   on conflict (store_id, batch_id) do update
      set read_on = excluded.read_on, read_url = excluded.read_url, fetched = false, usable = false,
          reject_reasons = excluded.reject_reasons, lab = null, product_class = null, terps = null,
@@ -283,6 +307,15 @@ const UPSERT_UNFETCHED_SQL = `
          new_layout = false
    where not (r.fetched and r.read_url is not distinct from excluded.read_url)
   returning read_on::text as read_on`;
+
+/* For the scheduled run: every store, the last day an upload listed one of its
+   batches (null: it never uploaded), and today, the database's UTC day. */
+const SCHEDULE_STORES_SQL = `
+  select s.id::text as store_id, s.slug, max(b.last_listed_on)::text as last_listed_on,
+         (now() at time zone 'UTC')::date::text as today
+    from b2b.stores s left join b2b.batches b on b.store_id = s.id
+   group by s.id, s.slug
+   order by s.id`;
 
 /* An upload, as a whole snapshot, in one statement - so it lands whole or not
    at all. The listed batches are added or updated as upsertBatches does it;
@@ -342,12 +375,6 @@ const STORE_BY_SLUG_SQL = `
    listed no more than window_months ago, counted in UTC days. The feed
    (Prompt 4) reads the same condition. */
 const IN_WINDOW_SQL = `b.last_listed_on >= ((now() at time zone 'UTC')::date - make_interval(months => s.window_months))::date`;
-
-/* Whether a batch's reading is the one NOSE stands by, as one SQL condition
-   on b2b.batches b left-joined to b2b.batch_reads r: a reading of the batch's
-   own coa_url that the link gave. Since 2026-10-08 (Prompt 4) LISTED_SQL and
-   the feed (FEED_SQL) read it from here, so the rule exists once. */
-const CURRENT_READ_SQL = 'coalesce(r.fetched and r.read_url = b.coa_url, false)';
 
 /* Every batch the store listed within its window, with its reading if it has
    one. "current": a reading of the batch's own coa_url that the link gave -
@@ -485,12 +512,14 @@ async function upsertRead(storeId, batchId, output, opts = {}) {
   const readUrl = coaLink(opts.readUrl ?? null);
   if (!opts.client && !configured()) return NOT_CONFIGURED;
   const res = await run(UPSERT_READ_SQL, [id, clean(batchId), JSON.stringify(body), readUrl], opts);
-  return { written: true, readOn: res.rows[0].read_on };
+  return res.rows.length ? { written: true, readOn: res.rows[0].read_on } : { written: false, kept: true };
 }
 
 /* A link that gave no report, in the fetcher's own words. { written: true }
    when it is now the batch's reading; { written: false, kept: true } when the
-   batch already holds a reading that same link gave, which stands. */
+   batch already holds a reading that same link gave, which stands, or the link
+   is no longer the batch's. upsertRead answers the same way when it writes
+   nothing. */
 async function upsertUnfetched(storeId, batchId, readUrl, reason, opts = {}) {
   const id = storeIdOf(storeId);
   if (typeof batchId !== 'string' || !batchId) throw new TypeError('upsertUnfetched: batchId must be a string');
@@ -500,6 +529,16 @@ async function upsertUnfetched(storeId, batchId, readUrl, reason, opts = {}) {
   if (!opts.client && !configured()) return NOT_CONFIGURED;
   const res = await run(UPSERT_UNFETCHED_SQL, [id, clean(batchId), link, clean(reason).trim()], opts);
   return res.rows.length ? { written: true, readOn: res.rows[0].read_on } : { written: false, kept: true };
+}
+
+/* { today, stores: [{ storeId, slug, lastListedOn }] }. */
+async function storesForSchedule(opts = {}) {
+  if (!opts.client && !configured()) return NOT_CONFIGURED;
+  const rows = (await run(SCHEDULE_STORES_SQL, [], opts)).rows;
+  return {
+    today: rows.length ? rows[0].today : null,
+    stores: rows.map(r => ({ storeId: String(r.store_id), slug: r.slug, lastListedOn: r.last_listed_on }))
+  };
 }
 
 /* ------------------------------------------------------ the catalog upload */
@@ -711,7 +750,7 @@ async function voteTarget(key, origin, productId, opts = {}) {
 module.exports = {
   upsertBatches, upsertRead, storeForKey,
   batchesFromCatalog, applyCatalog, storeForSecretKey, upsertUnfetched, storeBySlug, listedInWindow,
-  feedFor, voteTarget,
+  feedFor, voteTarget, storesForSchedule,
   newKey, keyHash, keyKind, coaLink, configured,
   BATCH_FIELDS, OPTIONAL_BATCH_FIELDS, READ_FIELDS, KEY_PREFIX, PERSONAL_KEYS, NOT_CONFIGURED, DEFAULT_TIMEOUT_MS,
   TEXT_LIMITS, URL_LIMIT, FEED_FIELDS, FEED_STORE_FIELDS,
@@ -719,5 +758,5 @@ module.exports = {
   _buildBatchRows: buildBatchRows, _buildRead: buildRead,
   UPSERT_BATCHES_SQL, UPSERT_READ_SQL, STORE_FOR_KEY_SQL,
   UPSERT_UNFETCHED_SQL, APPLY_CATALOG_SQL, SECRET_KEY_SQL, STORE_BY_SLUG_SQL, IN_WINDOW_SQL, LISTED_SQL,
-  CURRENT_READ_SQL, FEED_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL
+  SCHEDULE_STORES_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL
 };
