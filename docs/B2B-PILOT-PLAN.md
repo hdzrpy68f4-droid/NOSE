@@ -17,6 +17,25 @@ The rules below are the report's rules (PARSER-HANDOFF.md §14, "Pilot plan
 and report"). When they change, this file changes in the same commit, and
 `test/b2b-pilot-test.js` checks them.
 
+## What the store decides on
+
+The A/B test below decides one thing: what may be said about inhalable orders.
+One store is usually too small to show a change in them. Whether the store
+carries on is decided on what 90 days can show, agreed in writing before the
+first day. The report script does not make this decision.
+
+| To carry on | Agreed figure | Seen in |
+|---|---|---|
+| The widget draws for signed-in shoppers on the store's pages | ____ | the store's and NOSE's checks |
+| In-stock inhalables with a terpene panel NOSE can read | at least ____ % | the coverage report |
+| Test shoppers who press the widget's button | at least ____ % | the store's own count, then the export (§4) |
+| Votes on the matches | ____ | the votes by band (§5) |
+| Copy and route incidents | none | the incident log |
+
+The store decides within 14 days of day 90: ____ (a role, not a name). That is
+before the export of §4 is taken, so the A/B result comes later and is
+published as this plan says, whatever the store decided.
+
 ## 1. Store and dates
 
 | | |
