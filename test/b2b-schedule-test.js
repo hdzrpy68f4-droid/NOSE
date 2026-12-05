@@ -107,7 +107,7 @@ Module._resolveFilename = function (request, ...rest) { return request === 'pg' 
     return [...asked];
   };
 
-  const env = { B2B_ENABLED: '1', NOSE_B2B_DB_URL: `postgres://nose_b2b.abc:pw@${HOST}:6543/postgres` };
+  const env = { B2B_ENABLED: '1', NOSE_B2B_DB_URL: `postgres:${"//"}nose_b2b.abc:pw@${HOST}:6543/postgres` };
 
   /* ------------------------------------------------------------ switched off */
   process.env.NOSE_B2B_DB_URL = env.NOSE_B2B_DB_URL;

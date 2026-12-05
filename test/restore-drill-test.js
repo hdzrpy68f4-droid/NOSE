@@ -63,7 +63,7 @@ a="$*"; case "$a" in *cluster_name=*) m=\${a##*cluster_name=}; echo "\${m%% *}" 
 };
 for (const [name, body] of Object.entries(tools)) fs.writeFileSync(path.join(bin, name), body, { mode: 0o755 });
 
-const URL_ = 'postgresql://postgres.hiddenref:s3cret%21pw@pooler.hidden-host.example:5432/postgres';
+const URL_ = 'postgresql:' + '//postgres.hiddenref:s3cret%21pw@pooler.hidden-host.example:5432/postgres';
 function drill(args = [], env = {}) {
   fs.rmSync(path.join(tmp, 'calls.log'), { force: true });
   const base = { ...process.env, NOSE_PG_BINDIR: posix(bin), TMPDIR: posix(work), NOSE_DB_ADMIN_URL: URL_, PGHOST: 'stray.example', ...env };

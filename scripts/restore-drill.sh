@@ -86,7 +86,7 @@ while IFS= read -r -d '' part; do PARTS+=("$part"); done < <(node -e '
   } catch { process.exit(1); }
 ')
 export -n NOSE_DB_ADMIN_URL
-[ "${#PARTS[@]}" = 5 ] || die 'NOSE_DB_ADMIN_URL is not a plain postgresql://user:password@host:port/database address (no "?" options, so no sslmode)'
+[ "${#PARTS[@]}" = 5 ] || die 'NOSE_DB_ADMIN_URL is not a plain postgresql://<user>:<password>@<host>:<port>/<database> address (no "?" options, so no sslmode)'
 unset NOSE_DB_ADMIN_URL
 SHOST=${PARTS[0]}; SPORT=${PARTS[1]}; SUSER=${PARTS[2]}; SPASS=${PARTS[3]}; SDB=${PARTS[4]}
 [ "$SPORT" != 6543 ] || die 'port 6543 is the transaction pooler: a dump needs the Session pooler string (port 5432)'
