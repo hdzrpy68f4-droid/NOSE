@@ -1,0 +1,35 @@
+# NOSE - once a day: has a dispensary's catalog stopped arriving, or the hourly
+# reading run stopped? scripts/catalog-alert.sh asks the live site; a red run is
+# the alert, sent by GitHub's own email (PARSER-HANDOFF.md s14). Reads only, no
+# secret. By hand from Actions -> catalog status -> Run workflow; tick the box
+# there to fail on purpose and see the email arrive.
+# GitHub switches a schedule off after 60 days without repository activity.
+name: catalog status
+
+on:
+  # Daily, 15:40 UTC.
+  schedule:
+    - cron: '40 15 * * *'
+  workflow_dispatch:
+    inputs:
+      test_email:
+        description: Fail on purpose, to test the email
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/catalog-alert.sh https://nose-app.com
+      - if: inputs.test_email
+        run: |
+          echo '::error::failed on purpose, to test the email'
+          exit 1

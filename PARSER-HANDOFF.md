@@ -219,7 +219,7 @@ file) runs, first, `node-version-test` - the Node running the gates is
 `.nvmrc`'s, 24 since 2026-10-15 (§13, "Node 24 everywhere") - then these, the Kaycha anchors,
 `novelty-test`, `fetch-guard-test`, `coa-dates-test`, `summed-rows-test`, `shifted-rows-test`, `refusal-words-test`, `store-test`, `probe-test`, `archive-wiring-test`,
 `archive-scripts-test`, `rerun-test`, `review-queue-test`, `match-test`, `match-props-test`,
-`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `b2b-restore-test` (since 2026-12-04), `b2b-schedule-test`, `export-votes-test` and `restore-drill-test` (since 2026-12-04), `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test`, `b2b-widget-modes-test`, `b2b-integration-test` (since 2026-12-04) and `b2b-compliance-kit-test`.
+`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `b2b-restore-test` (since 2026-12-04), `b2b-schedule-test`, `export-votes-test` and `restore-drill-test` (since 2026-12-04), `catalog-alert-test` (since 2026-12-05), `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test`, `b2b-widget-modes-test`, `b2b-integration-test` (since 2026-12-04) and `b2b-compliance-kit-test`.
 It prints the line each gate produced and ends with `ALL GATES GREEN`. It passes
 a gate only on its exact expected line, so when a session legitimately changes
 a count, update the script in the same commit.
@@ -310,6 +310,7 @@ someone to look.
 | `b2b-compliance-kit-test.mjs` | `scripts/b2b-compliance-kit.js` (§14, "The compliance kit") in throwaway git worlds, each with release 1 recorded from its own commit: the test store's kit end to end - ten screens at phone and desktop, scroll pages, README.md, strings.md (every Florida string, every screen's strings traced, "Shown in" exactly where seen or read aloud) and data.md (every paragraph of the privacy page's dispensary section and every other mention) - a store's kit against a stand-in site (one feed request, the key alone, the store's origin), the tag and CSP of the stand-in page, sixteen refusals that write nothing, no time of day, no effect wording, no database or Blobs code loaded, this repository untouched. Needs Playwright; a gate, run after the build |
 | `b2b-schedule-test.js` | the scheduled reader and the catalog status (§14) on PGlite as `nose_b2b`, Blobs and the clock stood in for: off, due, turns, the daily retry, the time limits, a read that never returns, a served reading never replaced, the 200 and 503, no store or host in a log; offline |
 | `export-votes-test.js` | `scripts/export-votes.js` (§14): the real `@netlify/blobs` client over a stand-in that pages, past 1000 keys; the latest export only, kept on a failure; GET only; counts only; offline |
+| `catalog-alert-test.js` | `scripts/catalog-alert.sh` (§14) against a stand-in site: green only on 200, three tries, GET only; offline |
 | `restore-drill-test.js` | `scripts/restore-drill.sh` (§14) with every PostgreSQL program stood in for: guards, arguments, where the password goes, cleanup; not a test of PostgreSQL; offline |
 
 The counts in section 2 are checked by `fixture-lint.js` against the corpus, so
@@ -334,7 +335,8 @@ a stale one fails the lint rather than misleading the next session.
 | `remove-document.js <fingerprint> --reason <word> [--yes]` | **admin, by hand**: takes one report out on request - its rows, every copy of it, its PDF - records the day and the word (`request`, `personal`, `notreport`, `legal`) and withholds its file and text fingerprints; database first, then the PDF; a dry run without `--yes`; needs `NOSE_DB_ADMIN_URL` |
 | `download-twice.js <link>...` | each link fetched as the scanner fetches it, twice, 65 seconds apart: whether the bytes and the extracted text changed, and the lines that did; writes nothing, needs no secrets |
 | `export-votes.js` | both vote stores in Blobs to `b2b-out/votes/votes.jsonl`, the latest only; reads only; prints counts (§14) |
-| `restore-drill.sh [--dry-run]` | dump `nose` and `b2b`, restore into a throwaway local cluster, compare row counts; needs `NOSE_DB_ADMIN_URL`; not yet run against PostgreSQL (§14) |
+| `restore-drill.sh [--dry-run]` | dump `nose` and `b2b`, restore into a throwaway local cluster, compare row counts; needs `NOSE_DB_ADMIN_URL`; passed 2026-12-05 against PostgreSQL 17 (§14) |
+| `catalog-alert.sh <site>` | asks `b2b-status`, exit 1 unless 200; the daily workflow `catalog-status.yml` runs it (§14) |
 
 ---
 
@@ -2437,7 +2439,7 @@ docs/B2B-RELEASES.md                  two lines of prose on --restore, above the
 
 These reach a store only in a release published after them.
 
-From "A scheduled reader, a catalog status, a vote export and a restore drill, 2026-12-04" (built, **not yet seen live**):
+From "A scheduled reader, a catalog status, a vote export and a restore drill, 2026-12-04" (live since 2026-12-05):
 
 ```
 netlify/functions/b2b-read-scheduled.js  hourly (23 past): reads what is due, notes whether a catalog is stale

@@ -161,6 +161,8 @@ gate 'vote export'    'export-votes clean'       '^export-votes clean$' \
 # The restore drill's guards and plumbing, the PostgreSQL programs stood in for.
 gate 'restore drill'  'restore-drill clean'      '^restore-drill clean$' \
   node test/restore-drill-test.js
+gate 'catalog alert'    'catalog-alert clean'      '^catalog-alert clean$' \
+  node test/catalog-alert-test.js
 gate 'b2b restore'    'b2b-restore clean'        '^b2b-restore clean$' \
   node test/b2b-restore-test.js
 gate 'b2b rank'       'b2b-rank clean'           '^b2b-rank clean$' \
