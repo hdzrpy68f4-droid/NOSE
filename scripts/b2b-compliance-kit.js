@@ -138,7 +138,6 @@ const WHEN = Object.freeze({
   thc: 'each card: the catalog\'s THC figure',
   cbd: 'each card: the catalog\'s CBD figure',
   thcMissing: 'a card whose catalog line gives no THC figure',
-  cbdMissing: 'a card whose catalog line gives no CBD figure',
   basisOne: 'the rail: the line that opens what it is based on, when that is one product',
   basisMany: 'the rail: the line that opens what it is based on, when that is several products',
   basisNone: 'the rail: that line, when no order in its category can be used',
@@ -167,6 +166,11 @@ const WHEN = Object.freeze({
   voteThanks: 'the vote, once answered',
   categories: 'the line that opens what the rail is based on: the category, as {category}',
   months: 'that line: the month of the earliest order used, as {month}'
+});
+/* Strings this tree no longer has and a published release still carries, so
+   that release can still be kitted. */
+const RETIRED = Object.freeze({
+  cbdMissing: 'a card whose catalog line gives no CBD figure (a release from before 2026-12-04)'
 });
 
 /* ------------------------------------------------------------- arguments */
@@ -662,7 +666,7 @@ function stringsDoc(k) {
   for (const [key, t] of Object.entries(k.S.florida)) {
     if (typeof t !== 'string') continue;
     const seen = k.keySeen.get(key);
-    L.push(`| ${code(key)} | ${cell(t)} | ${screens(seen)} | ${cell(WHEN[key])} |`);
+    L.push(`| ${code(key)} | ${cell(t)} | ${screens(seen)} | ${cell(WHEN[key] || RETIRED[key])} |`);
   }
   const basis = new Set([...(k.keySeen.get('basisOne') || []), ...(k.keySeen.get('basisMany') || [])]);
   L.push(`| ${code('categories')} | ${cell(Object.values(k.S.florida.categories).join(', '))} | ${screens(basis)} | ${cell(WHEN.categories)} |`);
@@ -894,7 +898,7 @@ async function main(argv = process.argv.slice(2), { root = ROOT, out = console.l
       choice = await page.evaluate(chooseInPage, { feed, purchases, categories: [...CATEGORIES], routes: [...ROUTES], cards: CARDS_SHOWN });
       await context.close();
     }
-    const missingWhen = [...new Set([...Object.keys(S.florida), ...Object.keys(S.default)])].filter(x => !(x in WHEN));
+    const missingWhen = [...new Set([...Object.keys(S.florida), ...Object.keys(S.default)])].filter(x => !(x in WHEN) && !(x in RETIRED));
     if (missingWhen.length) refuse(`js/b2b-strings has strings the kit cannot place: ${missingWhen.join(', ')} - add them to the kit's WHEN`);
     const trace = tracer(S, feed);
 

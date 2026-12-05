@@ -92,6 +92,8 @@
   margin: 0;
   padding: 2px 2px 12px;
   display: grid;
+  /* each card is as tall as its own content (the owner, 2026-12-04) */
+  align-items: start;
   grid-auto-flow: column;
   grid-auto-columns: minmax(200px, 236px);
   gap: 12px;
@@ -139,8 +141,7 @@
 :host([theme="dark"]) .nm:not(.nm-native) .nm-match[data-band="Low"]::before { background: #8C847A; }
 .nm-nopanel { margin: 2px 0 0; font-size: .8125em; color: var(--nm-muted); }
 .nm-facts {
-  margin: auto 0 0;
-  padding-top: 4px;
+  margin: 0;
   font: .75em/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: .02em;
   color: var(--nm-muted);
@@ -152,7 +153,8 @@
 .nm-channels {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  margin: 4px 0 0;
+  /* the 4px below takes back most of the card's gap, so the figures sit under the names */
+  margin: 4px 0 -4px;
   padding: 4px 0 0;
   list-style: none;
   border-top: 1px solid var(--nm-line);
@@ -286,13 +288,8 @@
 /* relative, so the clipped line also clips its absolute .nm-sr copy */
 .nm-compact .nm-basis summary { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nm-compact .nm-basis[open] summary { white-space: normal; }
-/* native full: cards of a row are one height, and the profile sits at the card's foot, so a name that wraps
-   does not push one card's bar lower than its neighbours' (look="nose" is left exactly as it was) */
-.nm-native .nm-cards { align-items: stretch; }
-.nm-native:not(.nm-compact) .nm-match { margin-top: auto; padding-top: 2px; }
 /* native + compact: a tight list keeps its own line height, so a page's roomy body line-height cannot push it past its budget */
 .nm.nm-native.nm-compact { line-height: 1.3; }
-.nm-native:not(.nm-compact) .nm-facts { margin: 0; }
 
 /* compact rows: words on the left, a small equalizer on the right (the full card's desk, 28px high) */
 .nm-compact .nm-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, auto); column-gap: 8px; align-items: center; }

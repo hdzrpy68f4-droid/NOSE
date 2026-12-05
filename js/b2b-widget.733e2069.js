@@ -88,7 +88,7 @@
      and the stylesheet are. Read once, while the script runs. */
   const SCRIPT = document.currentScript && document.currentScript.src;
   const ORIGIN = SCRIPT ? new URL(SCRIPT).origin : null;
-  const STYLESHEET = '/css/b2b-widget.be4a3ba5.css';
+  const STYLESHEET = '/css/b2b-widget.23e0c15f.css';
   /* null on NOSE's own site; a pinned release names its stylesheet's sha384 here. */
   const STYLESHEET_INTEGRITY = null;
   /* b2b-release: shadow module */
@@ -516,12 +516,12 @@
     }
     if (compact && aside.children.length) li.append(aside);
     /* THC and CBD as the store's catalog gives them: plain facts, never
-       rounded, and said to be missing when it gives none. (The compact
-       row keeps the THC figure, in its head, and drops CBD.) */
+       rounded. A missing THC figure is said; a missing CBD figure shows
+       nothing (the owner, 2026-12-04). (The compact row is above.) */
     if (!compact) {
       const facts = node('p', 'nm-facts');
-      facts.append(node('span', null, isFigure(b.thc_percent) ? fill(S.thc, { value: b.thc_percent }) : S.thcMissing),
-                   node('span', null, isFigure(b.cbd_percent) ? fill(S.cbd, { value: b.cbd_percent }) : S.cbdMissing));
+      facts.append(node('span', null, isFigure(b.thc_percent) ? fill(S.thc, { value: b.thc_percent }) : S.thcMissing));
+      if (isFigure(b.cbd_percent)) facts.append(node('span', null, fill(S.cbd, { value: b.cbd_percent })));
       li.append(facts);
     }
     return li;

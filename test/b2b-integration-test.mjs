@@ -542,8 +542,8 @@ async function incomplete() {
   await shown(c.page); await shown(c.page, '.nm-card', 1);
   const full = (await state(c.page, 0)).rows.find(r => r.name === 'Test Jar BARE');
   const small = (await state(c.page, 1)).rows;
-  check('(e) a batch with no brand, THC, CBD or product link: scored, no link, no brand line, both figures said to be missing',
-    full && full.match && full.link === null && full.brand === null && same(full.facts, [S.default.thcMissing, S.default.cbdMissing]), full);
+  check('(e) a batch with no brand, THC, CBD or product link: scored, no link, no brand line, THC said to be missing, nothing for CBD',
+    full && full.match && full.link === null && full.brand === null && same(full.facts, [S.default.thcMissing]), full);
   const bare = small.find(r => r.name === 'Test Jar BARE');
   check('(e) ...in a compact row there are no figures at all', !bare || bare.facts.length === 0, bare);
   await done(c);

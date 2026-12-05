@@ -229,7 +229,7 @@ const expectCard = (V, e) => ({
   sr: e.unscored ? null : fill(V.matchAria, { label: e.label, shown: e.shown, place: placeText(V, e) }),
   band: e.unscored ? null : e.band, nopanel: e.unscored ? V.noPanel : null,
   facts: [typeof e.batch.thc_percent === 'number' ? fill(V.thc, { value: e.batch.thc_percent }) : V.thcMissing,
-          typeof e.batch.cbd_percent === 'number' ? fill(V.cbd, { value: e.batch.cbd_percent }) : V.cbdMissing]
+          ...(typeof e.batch.cbd_percent === 'number' ? [fill(V.cbd, { value: e.batch.cbd_percent })] : [])]
 });
 const monthOf = (V, d) => `${V.months[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 function expectSummary(V, palate, category) {
@@ -757,8 +757,8 @@ try {
       differs(cards.map(({ bar, ...k }) => k), want.ranked.map(e => expectCard(S.default, e))));
     check('...each of those three says "No terpene panel available for this batch", with no number, no label and no bar',
       cards.slice(2).every(k => k.nopanel === S.default.noPanel && k.match === null && k.sr === null && k.bar === null));
-    check('...a link that is not https is no link, and a missing brand or figure is said, not invented',
-      cards[4].href === null && cards[3].brand === null && same(cards[3].facts, [S.default.thcMissing, S.default.cbdMissing])
+    check('...a link that is not https is no link, nothing is invented: a missing THC figure is said, a missing CBD figure shows nothing',
+      cards[4].href === null && cards[3].brand === null && same(cards[3].facts, [S.default.thcMissing])
         && same(cards[4].facts, ['THC 17.5%', 'CBD 0.4%']));
     check('...and a pre-roll palate of one, the refused one not used', want.palate.basis.used.length === 1
       && (await page.evaluate(() => document.querySelector('nose-matches').shadowRoot.querySelector('.nm-basis summary').textContent)) === expectSummary(S.default, want.palate, 'pre-roll'));
