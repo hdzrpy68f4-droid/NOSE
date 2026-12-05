@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 /* NOSE for dispensaries - read each batch a store lists, once. Codespace, by
- * hand. PARSER-HANDOFF s14, "Catalog upload and the batch reader".
+ * hand. PARSER-HANDOFF s14, "Catalog upload and the batch reader". Since
+ * 2026-12-04 a scheduled function reads additions too (lib/b2b-schedule.js,
+ * not yet seen live); what is due and how a reading is written are
+ * lib/b2b-read.js, shared with it.
  *
  *   node scripts/b2b-read-catalog.js --store <slug> [--limit N] [--dry-run] [--reread]
  *
@@ -55,6 +58,7 @@ const ROOT = path.resolve(__dirname, '..');
 const LIB = path.join(ROOT, 'netlify/functions/lib');
 const { validateUrl } = require(path.join(LIB, 'fetch-report.js'));
 const b2b = require(path.join(LIB, 'b2b-store.js'));
+const reading = require(path.join(LIB, 'b2b-read.js'));   // what is due, and the write: shared with the scheduled function
 const cov = require(path.join(__dirname, 'b2b-coverage.js'));
 
 const USAGE = 'usage: node scripts/b2b-read-catalog.js --store <slug> [--limit N] [--dry-run] [--reread]';
@@ -104,7 +108,7 @@ async function readStore(opts, { client, log = () => {}, wait = ms => new Promis
 
   const listed = await b2b.listedInWindow(store.storeId, { client });
   const linked = listed.filter(b => b.coaUrl);
-  const due = linked.filter(b => opts.reread || !(b.reading && b.reading.current));
+  const due = reading.dueBatches(listed, { reread: opts.reread });
   const toRead = opts.limit == null ? due : due.slice(0, opts.limit);
 
   const done = [];
@@ -123,19 +127,7 @@ async function readStore(opts, { client, log = () => {}, wait = ms => new Promis
     const one = { batchId: b.batchId, row: b.listPosition, inStock: b.inStock, outcome: got.outcome, reasons: got.reasons,
                   written: false, kept: false };
     if (!opts.dryRun) {
-      let w;
-      if (got.outcome === OUTCOMES.fetchFailed) {
-        w = await b2b.upsertUnfetched(store.storeId, b.batchId, b.coaUrl, got.reasons[0], { client });
-      } else if (got.output) {
-        /* The reasons the report gives: the parser's, or the scanner's
-           sentence for a refusal that came with none. */
-        const output = got.outcome === OUTCOMES.accepted ? got.output : { ...got.output, rejectReasons: got.reasons };
-        w = await b2b.upsertRead(store.storeId, b.batchId, output, { client, readUrl: b.coaUrl });
-      } else {
-        /* The scanner refused the PDF before the parser saw it: its own
-           sentence, and nothing the parser would have said. */
-        w = await b2b.upsertRead(store.storeId, b.batchId, { usable: false, rejectReasons: got.reasons }, { client, readUrl: b.coaUrl });
-      }
+      const w = await reading.writeReading(store.storeId, b, got, { client });
       one.written = w.written === true;
       one.kept = w.kept === true;
     }

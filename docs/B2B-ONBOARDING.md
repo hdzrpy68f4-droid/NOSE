@@ -53,7 +53,7 @@ Never ask for: shopper names, contact details, patient numbers, or an export of 
 | 8 | Same on production, for the pilot's test group only | Store | Section 4 passes again |
 | 9 | Daily catalog upload scheduled; NOSE reads new batches after each | Both | One full day-to-day cycle observed |
 
-**Step 5 is not automatic.** A new batch shows "No terpene panel available for this batch" until NOSE runs the reader. Agree how often that happens before the store goes live. An upload is also the only thing that changes stock: if uploads stop, the widget keeps showing the last stock it was told about.
+**Step 5, a first catalog, is read by hand.** A scheduled run, once an hour, reads what is added after that, a few reports a run; **it has been built and tested offline but not yet verified live** (2026-12-04), so until it is, run the reader by hand after uploads too. A new batch shows "No terpene panel available for this batch" until it is read. An upload is also the only thing that changes stock: if uploads stop, the widget keeps showing the last stock it was told about.
 
 ## 4. Integration acceptance checklist
 

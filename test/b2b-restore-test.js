@@ -186,7 +186,12 @@ async function main() {
   await read(roseId, 'A', accepted);
   await read(roseId, 'B', { usable: false, rejectReasons: ['made-up reason, one', 'made-up reason {two}'], lab: 'Made-up Lab' });
   await b2b.upsertUnfetched(roseId, 'C', 'https://lab.example/C.pdf?sample=C', 'made-up: the link gave no report', { client: asB2b(source) });
+  /* E: read while it had an older link, which the store then corrects: a write
+     lands only for the batch's current link (since 2026-12-04). */
+  const linkOfE = url => source.query(`update b2b.batches set coa_url = $1 where batch_id = 'E'`, [url]);
+  await linkOfE('https://lab.example/an-older-link.pdf');
   await read(roseId, 'E', accepted, 'https://lab.example/an-older-link.pdf');
+  await linkOfE('https://lab.example/E.pdf?sample=E');
   await read(cedarId, 'A', { ...accepted, totalTerpenes: 2.001 });
   /* the next upload drops F: kept, out of stock */
   await b2b.applyCatalog(roseId, roseBatches.slice(0, 5), roseBatches.slice(0, 5).map(b => b.batch_id), { client: asB2b(source) });

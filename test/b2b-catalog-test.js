@@ -768,6 +768,7 @@ async function main() {
   /* A dated reading replaced by a link that gave no report keeps no day:
      the Method batch, its link corrected to one that answers 404. */
   const methodBefore = days((await readsOf(storeId)).find(r => r.batch_id === '5637041429622699'));
+  await pglite.query(`update b2b.batches set coa_url = 'https://coa.example/gone.pdf' where store_id = $1::bigint and batch_id = '5637041429622699'`, [storeId]);
   const replaced = await b2b.upsertUnfetched(storeId, '5637041429622699', 'https://coa.example/gone.pdf', 'The lab server returned 404 for that link.', { client: asB2b });
   const methodAfter = (await readsOf(storeId)).find(r => r.batch_id === '5637041429622699');
   check('a dated reading replaced by one from a link that gave no report keeps none: no harvest, tested or report day',
