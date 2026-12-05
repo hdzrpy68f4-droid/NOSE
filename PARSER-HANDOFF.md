@@ -2432,6 +2432,18 @@ docs/B2B-RELEASES.md                  two lines of prose on --restore, above the
 
 These reach a store only in a release published after them.
 
+From "A missing CBD figure shows nothing, 2026-12-04":
+
+```
+css/b2b-widget.<hash>.css             full cards: figures right under the family names; each card its own height (native too)
+js/b2b-widget.<hash>.js               a full card adds the CBD line only when the catalog gives a figure (0 counts)
+js/b2b-strings.<hash>.js              cbdMissing removed from both variants
+images/dispensaries/                  rail-3.png and sold-out-3.png, in place of the -2 pictures
+scripts/b2b-compliance-kit.js         RETIRED: cbdMissing kept there, so a release that carries it can still be kitted
+```
+
+THC is unchanged, "THC not listed" included. Reaches a store only in a release published after it.
+
 ### The records, by date
 
 - [The coverage report, 2026-10-05](docs/handoff/14-records.md#the-coverage-report-2026-10-05)
@@ -2457,3 +2469,4 @@ These reach a store only in a release published after them.
 - [The privacy page describes the end-of-pilot export, 2026-11-18](docs/handoff/14-records.md#the-privacy-page-describes-the-end-of-pilot-export-2026-11-18)
 - [The widget takes a page's look, a compact size and a discreet launcher, 2026-12-03](docs/handoff/14-records.md#the-widget-takes-a-pages-look-a-compact-size-and-a-discreet-launcher-2026-12-03)
 - [A restore rehearsal, simulated storefronts and small fixes, 2026-12-04](docs/handoff/14-records.md#a-restore-rehearsal-simulated-storefronts-and-small-fixes-2026-12-04)
+- [A missing CBD figure shows nothing, 2026-12-04](docs/handoff/14-records.md#a-missing-cbd-figure-shows-nothing-2026-12-04)

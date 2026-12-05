@@ -74,7 +74,6 @@
     thc: 'THC {value}%',
     cbd: 'CBD {value}%',
     thcMissing: 'THC not listed',
-    cbdMissing: 'CBD not listed',
 
     /* What the rail is based on. */
     basisOne: 'Based on 1 {category} product you\'ve bought since {month}',
@@ -138,7 +137,6 @@
     thc: 'THC {value}%',
     cbd: 'CBD {value}%',
     thcMissing: 'THC not listed',
-    cbdMissing: 'CBD not listed',
 
     basisOne: 'Based on 1 {category} product from your orders since {month}',
     basisMany: 'Based on {n} {category} products from your orders since {month}',

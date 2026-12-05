@@ -3277,3 +3277,57 @@ with both sha384 as recorded. `--restore` was run only in the test's throwaway
 git world against its stand-in store, never against a real one. Gates run on
 Windows with Chromium and Firefox; WebKit is left to CI. No release was
 published.
+
+## A missing CBD figure shows nothing, 2026-12-04
+
+The owner: "if cbd isnt listed then lets not say it and make the box smaller to
+fit." A full card (`look="nose"`'s default, and native full) with no
+`cbd_percent` now shows no CBD line. A figure, 0 included, shows as before.
+THC is unchanged, "THC not listed" included. Compact rows are unchanged.
+
+**The old wording.** No record gives a compliance or counsel reason for "CBD
+not listed". The widget's first version said a missing figure rather than leave
+it out ("said to be missing when it gives none", the code's comment; "missing
+figures said", "The widget, 2026-10-08").
+
+**Size.** Dropping the line alone shortened a card only where no card in the
+rail listed CBD, and left a gap between the family names and THC. The owner,
+on seeing the pictures: "Reduce the height of the box. There's quite a gap
+between the bottom of the equalizer and thc". So, in `css/b2b-widget`:
+
+- `.nm-facts` has no `margin-top: auto` and no top padding, and the family
+  names take back 4px of the card's gap (`.nm-channels`, bottom margin -4px).
+- `.nm-cards` aligns its cards to the start: each is as tall as its own
+  content, in a mixed rail too.
+- Removed from native full: `align-items: stretch` on the cards,
+  `margin-top: auto; padding-top: 2px` on the match line (it held the profile
+  at the card's foot, so bars of a row lined up; they may now differ where a
+  name wraps), and the `margin: 0` on the figures, now the rule for both.
+
+Measured in Chromium at 390 and 1280px, one-line names, before -> after:
+
+| Card | `look="nose"` | native full |
+|---|---|---|
+| THC alone | 243.3 -> 219.2px | 252 -> 226px |
+| THC and CBD | 243.3 -> 235.3px | 252 -> 244px |
+| No terpene panel, THC alone | 136.8px after | 142.5px after |
+
+From the ink of the family names to the ink of "THC": 6.5-7.5px
+(`look="nose"`), 7.5-8.5px (native). 13px lies under the last line, border
+included. The rail itself is as tall as its tallest card, one scrolled out of
+sight included. Compact rows are unchanged.
+
+**The kit.** `cbdMissing` is gone from `js/b2b-strings`; the compliance kit
+keeps its line under `RETIRED`, because it reads the strings of the release
+being kitted.
+
+**The `/dispensaries/` pictures**, retaken the same day by the recipe of "The
+dispensaries page's pictures retaken, and the desk's names apart,
+2026-11-18", after the owner approved the look:
+`images/dispensaries/rail-3.png` (700 x 445) and `sold-out-3.png`
+(700 x 442); the two old ones are gone. The vote's picture came out byte for
+byte the same and stays `vote-ask-2.png`. The rail's alt text says a CBD
+figure shows only where the store lists one, and the sitemap's `lastmod`
+moves to 2026-12-04.
+
+**Left.** No release was published.
