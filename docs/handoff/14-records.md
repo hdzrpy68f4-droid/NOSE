@@ -2029,8 +2029,9 @@ scripts/gates.sh             the gate, after b2b strings
 - **No peeking.** Until the last day has passed (today, UTC, after
   `last_day`) and both groups hold `shoppers_per_group`, the report prints its
   checks, how far short each group is, and the votes by count - no rate, no
-  interval, no result. After the last day a short run shows every figure and
-  no result: published as short.
+  interval, no result. A run still short after the last day shows the same:
+  it is published as short. (This record and the plan said every figure was
+  shown then; the report never did. Corrected 2026-12-05.)
 - **What withholds a result**, with every figure still shown: the plan not
   pre-registered; the split failing a chi-squared goodness-of-fit test
   against half and half, p below 0.001 (a sample ratio mismatch, detected as
@@ -3390,3 +3391,42 @@ Codespace from apt.postgresql.org), every row count the same. The privacy page
 gained the vote-copy sentence, and the first export ran (5 matcher votes, 0
 dispensary votes). The test store was then deleted. `catalog-status.yml` asks
 `b2b-status` daily through `scripts/catalog-alert.sh`.
+
+## Events a store can count, and the pilot report as a page, 2026-12-05
+
+```
+js/b2b-widget.<hash>.js              nose:shown, nose:opened, nose:product-click: DOM events on the store's page only
+docs/B2B-INTEGRATION.md              section 5 the three events; section 6 what control still requests, and the exact value
+scripts/b2b-pilot-report.js          the returned object carries what the page shows; printed output unchanged
+scripts/b2b-pilot-dashboard.js       the object as one HTML file; --sample from made-up data
+test/b2b-widget-test.mjs             the events, and that nothing is told for control, denied, not granted or unopened
+test/b2b-pilot-dashboard-test.js     a gate: "b2b-pilot-dashboard clean"
+```
+
+Checked on the Windows PC: Chromium and Firefox (WebKit not run). The report's
+printed text was compared with the previous commit's on made-up inputs
+(complete, running, short, leaked control, not pre-registered): identical. The
+events are in no published release. The page has been seen only with made-up
+data.
+
+## What the pilot counts, written down, 2026-12-05
+
+Wording only, in the plan template, the export format and the privacy page,
+with the records that describe them; no code, column or stored data changed. No plan had been filled in.
+
+- **The claim under test** is that shoppers given the module place more
+  inhalable orders with the store. It no longer says "on the dispensary's own
+  site": the count covers every channel the store links to the account, and
+  cannot say where an order was placed.
+- **An order** is not one cancelled or refunded in full; revenue is after
+  refunds; a refunded inhalable does not count; refunds are read on the day
+  of the export; days are UTC.
+- **The past figures** (`--mean`, `--sd`) are replayed: each shopper counted
+  from their first signed-in visit in the past period to its end. This
+  replaces the whole-period count recorded for 2026-10-13.
+- **Enrolment** is planned at 2n + 1.96 x sqrt(2n) or more: at exactly 2n one
+  group almost always ends short. The sample-size script is unchanged.
+- **The privacy page** no longer says the report program writes nothing: the
+  dashboard of the record above writes the report as one page.
+- **A short pilot** publishes no rate, interval or result, as the report
+  already behaved.

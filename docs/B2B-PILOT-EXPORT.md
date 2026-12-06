@@ -39,14 +39,14 @@ changes, that paragraph changes with it.
 | column | what it holds |
 |---|---|
 | `group` | `test` or `control`: the group the page gave the shopper. |
-| `orders` | Orders the shopper placed from their assignment to the pilot's last day. A whole number. |
-| `inhalable_orders` | Of those, the orders containing at least one inhalable: flower, pre-roll, vape or concentrate. The pilot is decided by these: their total over the shoppers assigned, in each group. |
-| `revenue` | The total of those orders, in the currency and with the tax and discounts the plan names: a plain number with at most two decimals, `152.40` — no currency sign, no thousands separator. `0` when `orders` is 0. |
+| `orders` | Orders the shopper placed from their assignment to the end of the pilot's last day, UTC, on any channel the store links to their account, leaving out those cancelled or refunded in full, as the store's records stand on the day the export is taken. A whole number. |
+| `inhalable_orders` | Of those, the orders containing at least one inhalable that was not refunded: flower, pre-roll, vape or concentrate. The pilot is decided by these: their total over the shoppers assigned, in each group. |
+| `revenue` | The total of those orders after refunds, in the currency and with the tax and discounts the plan names: a plain number with at most two decimals, `152.40` — no currency sign, no thousands separator. `0` when `orders` is 0. |
 | `soldout_sessions` | Visits during the pilot in which the product the shopper had bought most often from the store had no batch in stock: the rule the widget's sold-out panel uses (`js/b2b-rank`'s `soldOut()` — purchases counted, not batches, within the store's window). Counted for both groups. |
-| `soldout_sessions_ordered` | Of those visits, the ones that ended in an order containing an inhalable. |
+| `soldout_sessions_ordered` | Of those visits, the ones that ended in an order containing an inhalable, an order as `orders` and `inhalable_orders` count it. |
 | `opted_in` | `yes` or `no`: the shopper pressed the widget's button. `no` for every control shopper, who never sees it. |
-| `bought_matched` | `yes` or `no`: during the pilot the shopper bought a product they reached from one of the widget's cards, counted the way the plan says. `no` for every control shopper. |
-| `bought_matched_again` | `yes` or `no`: they bought that product again — any batch of it — within 60 days of buying it. Take the export at least 60 days after the last day, so every matched purchase has its full 60 days. |
+| `bought_matched` | `yes` or `no`: during the pilot the shopper bought, in an order as `inhalable_orders` counts it, a product they reached from one of the widget's cards, that product not refunded, counted the way the plan says. `no` for every control shopper. |
+| `bought_matched_again` | `yes` or `no`: they bought that product again, and it was not refunded — any batch of it, on any linked channel, in an order not cancelled or refunded in full — within 60 days of buying it. Take the export at least 60 days after the last day, so every matched purchase has its full 60 days. |
 
 Values in `group` and in the three yes-or-no columns are matched ignoring
 letter case. Spaces around any value are ignored.
@@ -120,8 +120,7 @@ test,5,4,233.10,2,1,yes,yes,yes
    (`NETLIFY_SITE_ID` and `NETLIFY_AUTH_TOKEN`, Codespaces secrets), prints the
    report and writes nothing. A refused file says why: fix the export, never
    the rule.
-4. Once the report is published, `rm -r b2b-out/<slug>`: nothing else holds a
-   copy.
+4. Once the report is published, `rm -r b2b-out/<slug>`: nothing else holds a copy. That removes the dashboard's page too (`scripts/b2b-pilot-dashboard.js`), so don't `--out` it anywhere else.
 
 Aroma and flavor only: a match score compares the terpene profiles two lab
 reports measured, and the report says nothing about how any product is

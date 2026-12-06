@@ -744,7 +744,8 @@ async function main() {
   const keys = [...widget.matchAll(/_KEY = '([a-z-]+)'/g)].map(m => m[1]);
   check(`the guide names every attribute the widget reads (${attrs.length}), every event it fires (${events.length}) and both lists it keeps`,
     [attrs.filter(a => !guide.includes(`\`${a}\``)), events.filter(e => !guide.includes(`\`${e}\``)), keys.filter(k => !guide.includes(`\`${k}\``)), events, keys],
-    [[], [], [], ['nose:consent', 'nose:palate-removed', 'nose:palate-restored'], ['nose-matches-removed', 'nose-matches-voted']]);
+    [[], [], [], ['nose:consent', 'nose:opened', 'nose:palate-removed', 'nose:palate-restored', 'nose:product-click', 'nose:shown'],
+      ['nose-matches-removed', 'nose-matches-voted']]);
   check('...the tag with integrity, crossorigin="anonymous" and no referrer, from a release URL, and the record for its values',
     [/<script src="https:\/\/nose-app\.com\/b2b\/releases\/1\/nose-matches\.js"\s+integrity="sha384-[^"]+"\s+crossorigin="anonymous" referrerpolicy="no-referrer" defer><\/script>/.test(guide),
      guide.includes('docs/B2B-RELEASES.md')], [true, true]);

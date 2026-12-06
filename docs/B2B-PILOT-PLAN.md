@@ -2,8 +2,8 @@
 
 One store, one A/B test, written down before day one, and read once at the
 end the same way whatever it shows. The pilot tests two claims from the plan:
-that the module keeps inhalable orders on the dispensary's own site, and that
-the match bands mean something.
+that shoppers given the module place more inhalable orders with the store, and
+that the match bands mean something.
 
 **How to use this file.** Copy it to `docs/pilots/<slug>.md`, where `<slug>` is
 the store's slug. Fill in every `____`, then commit and push it **before the
@@ -80,6 +80,15 @@ containing an inhalable (flower, pre-roll, vape or concentrate), placed
 between a shopper's assignment and the last day, divided by all the shoppers
 assigned — those who ordered nothing count, as 0.
 
+- **An order**, here, in §4, §6 and in the past figures of §7: one placed on
+  any channel the store links to the shopper's account, and not cancelled or
+  refunded in full. `revenue` is what is left after refunds. An order
+  contains an inhalable if an inhalable in it was not refunded. Cancellations
+  and refunds are read as the store's records stand on the day the export is
+  taken (for the past figures of §7, the day they are worked out). The last
+  day counts to its end, UTC. The count says nothing about which channel an
+  order was placed on.
+
 - It is a mean over shoppers, so the sample size in §7 is one for a
   difference in two means, and needs the spread of the store's past counts.
 - **The result**, at the `alpha` in §9: the interval of the difference in
@@ -106,8 +115,9 @@ Each is shown per group with its counts beside its rate and a 95% interval.
 None changes the result in §3.
 
 - **Sold-out recovery**: of the visits in which the product a shopper had
-  bought most was out of stock, the share that ended in an order containing an
-  inhalable — both groups, by the rule the widget's sold-out panel uses
+  bought most was out of stock, the share in which the shopper placed, during
+  that visit, an order containing an inhalable — both groups, by the rule the
+  widget's sold-out panel uses
   (`js/b2b-rank`'s `soldOut()`), counted by the store for test and control
   alike. Visits come in shoppers, so the interval counts each shopper as one
   unit (the delta method for a ratio).
@@ -170,10 +180,11 @@ shopper was shown, up or down, and the day — nothing about who voted.
   node scripts/b2b-sample-size.js --mean ____ --sd ____ --lift ____ --alpha 0.05 --power 0.8
   ```
 
-  - The store works out two figures from its own records, for a past period
-    as long as the pilot (period: ____): one count per signed-in shopper of
-    that period — their orders containing an inhalable, 0 for those with
-    none — then
+  - The store works out two figures from its own records, for a past period as long as the pilot, ending at least 60 days before the figures are worked out (period: ____), replayed as the pilot will run: one
+    count per shopper who signed in during that period on the pages that will
+    carry the widget, leaving out the accounts §2 leaves out — their orders
+    containing an inhalable, as §3 defines an order, from that first signed-in
+    visit to the period's end, 0 for those with none — then
     - `--mean`: the average of those counts (a spreadsheet's `AVERAGE`):
       ____;
     - `--sd`: their standard deviation (`STDEV.S`): ____.
@@ -194,8 +205,10 @@ shopper was shown, up or down, and the day — nothing about who voted.
   §9. Its answer is `votes_per_band`. The vote cap and the share of shoppers
   who vote make this slow to reach: estimate ____ votes a week.
 - **How long**: the store assigns about ____ new signed-in shoppers a week, so
-  2 × `shoppers_per_group` takes about ____ weeks: the first and last days in
-  §1.
+  the total to plan for takes about ____ weeks: the first and last days in
+  §1. A random split is rarely exactly even, so that total is more than twice
+  `shoppers_per_group`: at least 2n + 1.96 × √(2n), where n is
+  `shoppers_per_group` (for n = 393, 841 rather than 786; the script's "in all" is 2n, not this total). Total to plan for: ____.
 - **The stopping rule**:
   - The pilot runs from the first day to the last day whatever the numbers
     show. It is not stopped early because the numbers look good, and not
@@ -203,10 +216,11 @@ shopper was shown, up or down, and the day — nothing about who voted.
   - It is read once, from one export taken at least 60 days after the last
     day.
   - Until the last day has passed and both groups hold `shoppers_per_group`
-    shoppers, the report shows only how far short the run is — no rate, no
-    interval, no result.
+    shoppers, the report shows only its checks, how far short each group is
+    and the votes by count — no rate, no interval, no result.
   - If the last day comes and either group is short, the pilot is published
-    as short, with every figure and no result.
+    as short: how far short each group is, and still no rate, interval or
+    result.
 
 ## 8. What stops a result
 
@@ -222,7 +236,7 @@ The report shows its figures and withholds the result, saying why, when:
 - `shoppers_per_group` is smaller than §7's computation gives.
 
 Before the last day has passed, or while either group is short, it shows
-only how far short the run is (§7).
+only its checks, how far short each group is and the votes by count (§7).
 
 ## 9. The pre-registered numbers
 
@@ -253,7 +267,10 @@ votes_per_band:     ____
 The result is published either way: whether the module helps, makes no
 difference, or the pilot ends short. What is published: this plan, the
 sample sizes, every metric above with its counts — the ones that did not move
-included — the band-by-band vote table, and the incident log. Where: ____.
+included — the band-by-band vote table, and the incident log. A pilot that
+ends short has no metric or band shares to publish (§7): this plan, the
+sample sizes, how far short each group is, the votes by count and the
+incident log. Where: ____.
 Nothing about any shopper is published, and nothing the store has not agreed
 to.
 

@@ -193,11 +193,50 @@ Each bubbles out of the element (`composed`, so a listener on `document` hears i
 keeps it in the browser (`nose-matches-removed`); keep it on your side too if
 you want it to follow the shopper to another device.
 
+### Counting the widget in your own analytics
+
+Three more events exist so you can count widget activity in **your** analytics.
+They are events on your page only: NOSE receives nothing new, and the widget
+sends and stores nothing for them. **They exist only from the next release**:
+releases 1 to 9 do not fire them (see [`B2B-RELEASES.md`](B2B-RELEASES.md)).
+
+| Event | `detail` | When |
+|---|---|---|
+| `nose:shown` | `{ mode, count, scored }`, and `empty` when `count` is 0 | A rail or sold-out panel with at least one card, or the vote question, was rendered (rendered, not necessarily scrolled into view). `count` is the number of cards shown, **scored or not** (a card whose batch has no terpene panel counts); `scored` is how many of them have a score. A vote question is `count: 1, scored: 1`. A rail that shows only its empty message fires with `count: 0` and `empty: "history"` (nothing in the shopper's purchases to rank from) or `empty: "stock"` (nothing in stock to rank). A sold-out panel with only a message fires nothing. |
+| `nose:opened` | `{ mode }` | The shopper opened a `display="discreet"` launcher, with `consent="granted"`. Each opening. |
+| `nose:product-click` | `{ mode, productId, batchId, position }` | A card's product link was clicked: pointer, keyboard or middle button (not "open in new tab" from the right-click menu). `position` counts from 1. The link is never held back or delayed. |
+
+- `productId` and `batchId` are your catalog's own. No score, band, palate or
+  purchase is in any event, and there is no vote event: which way a shopper
+  voted is not exposed to your page.
+- Nothing fires with `group="control"`, with consent denied or not yet granted,
+  or from a discreet widget that was never opened.
+- **They describe only the test group.** Control shoppers see no widget, so
+  these counts are not an outcome measure and cannot be compared across groups.
+- If you record them, you are collecting new data about your shoppers: say so
+  in your own privacy notice.
+- Set `purchases` before, or together with, `consent="granted"` (as step 4's
+  example does): a rail that is first drawn without them fires `count: 0`, and
+  its later cards fire no second `nose:shown`.
+- A vote question already answered in this browser still fires `nose:shown`.
+  In a compact list `count` includes the rows not yet unfolded. A launcher
+  opened before consent is not reported, even if consent is then given in it.
+- `nose:shown` fires once per element per `mode`: an element whose `category`
+  you change does not fire again, so use one element per category.
+- An opening (`nose:opened`) is counted even if the panel then shows nothing.
+- Keep your click listeners quick and do not hold the link: to send a count as
+  the page is left, use `navigator.sendBeacon`.
+- Add your listeners before the widget's script runs (on `document`, say), or a
+  `nose:shown` can pass before you are listening.
+
 ## 6. The A/B test
 
 Give each shopper a group and keep it: `group="test"` shows the widget,
-`group="control"` shows nothing, loads nothing and sends nothing, so the two
-groups differ only by the widget. Your page assigns the groups and keeps the
+`group="control"` shows nothing: the element loads nothing and sends nothing.
+Your page's script tag is still there, so the browser still requests the
+release from NOSE for a control shopper, as for anyone. Only the exact value
+`control` does this: any other value (`Control`, a stray space, a typo), or no
+`group` at all, behaves as `test`. Your page assigns the groups and keeps the
 list; NOSE never learns who is in which.
 
 ## 7. Your catalog

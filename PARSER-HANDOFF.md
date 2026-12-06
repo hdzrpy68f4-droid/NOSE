@@ -301,6 +301,7 @@ someone to look.
 | `b2b-rank-test.js` | `js/b2b-rank.<hash>.js`, the dispensary ranking engine (§14, "The ranking engine"): one file, loaded as a page loads it and in Node; no maths of its own, every number traced to NoseMatch; the 1830 golden pairs, 61 self-scores and 65 palates through `rank()` and `palateFrom()` to the last bit; 3x the intensity the same; unread batches last, with no number; routes, category, stock and the guardrail leaving batches out and never reordering; ties by `list_position`; each skip reason, a removed batch, one count per batch, the window as PostgreSQL counts it; `soldOut()` and `voteScore()`; no name or brand read; `build.sh`'s load-order rule, `scripts/load-order.sh`, on throwaway pages; offline |
 | `b2b-strings-test.js` | `js/b2b-strings.<hash>.js`, every word the dispensary widget shows (§14, "The widget"): two variants, default and florida, with the same keys and placeholders; no effect or recreational word - the prompt's list and their forms - in any string or anywhere in the file; Florida's says aroma and orders; the words shown from other files true to `matchBand()` and `renderBar()`; every key read by the widget and none written out in it; offline |
 | `b2b-pilot-test.js` | the pilot's plan, sample size and report (§14, "Pilot plan and report"): `scripts/b2b-sample-size.js` against published worked examples, never its own output - two means against the NCSS PASS chapter's (Chow, Shao and Wang's 63 a group, and 107 and 151), two proportions against R's `power.prop.test` documentation; the deciding difference of two means against NIST's raw-data example, Wilson's interval against NIST's, Newcombe's against his Table II, the split check against a published example, the delta method against the mean it must equal; synthetic exports - a known difference in inhalable orders per shopper found, the plan's alpha deciding, a null read as null, the mirror read as the mirror, a short run and a run still going showing only how far short, a personal column refused before any row, an unreadable row refusing the file without its value; the plan's block and its pre-registration by git in throwaway repositories; the votes by band; the vote store only listed, no file written, the command line end to end; offline |
+| `b2b-pilot-dashboard-test.js` | the pilot report as a page (§14, "Pilot plan and report"): running or short shows no rate, interval or result, and outcomes do not change a byte; a withheld result shows its reason; text escaped; the made-up banner on the sample only; no script, link or fetch; offline |
 | `check-trust-test.js` | `scripts/check-trust.mjs` (§13, "The trust guard") on throwaway sites: every form of the old promise fails, true sentences pass; offline |
 | `dist-test.js` | `dist/`, the folder Netlify publishes since 2026-12-02 (§13, "The build guard, and what it found"): `netlify.toml` publishes it and `.gitignore` keeps it out of git; it holds exactly the tree's files `scripts/lib/served.js` names, byte for byte, `_headers` with the CSP and `_redirects` among them, and no source (`build.sh`, `CLAUDE.md`, `LICENSE`, `netlify/`, `scripts/`, `test/`); every page's local `src`/`href` and every stylesheet's `url()` names a file in it, directly, as a folder's `index.html` or through a `_redirects` rule; after the build |
 | `colour-tokens-test.js` | the six families' colours (§13, "One home for the family colours"), since 2026-10-15: one `css/tokens.<hash>.css` holding the twelve properties - `--citrus`, `--citrus-text` and so on to `--herbal-text` - in family order and nothing else; no other stylesheet or page defining one or writing a fill or ink as an opaque colour (`wip/` aside); every page outside `test/` linking the tokens once, before any other stylesheet; `js/aroma-bar`'s `FAMILIES` (loaded as Node loads it), `js/hero`'s `FILLS`, `favicon.svg`'s six bars and each aroma page's `theme-color` equal to the tokens; every ink 4.5:1 or more on white, `#F3F3EE`, its fill at 10% over white and at 11% over `#F3F3EE` (WCAG 2.2 AA); offline; a gate, run after the build |
@@ -2377,6 +2378,9 @@ docs/B2B-PILOT-EXPORT.md     the CSV a store sends at the end: one row per assig
 scripts/b2b-sample-size.js   --mean <orders> --sd <spread> --lift <relative>: shoppers per group, two means (the primary metric);
                              --baseline <rate> --lift <relative>: votes per band, two proportions (the band check)
 scripts/b2b-pilot-report.js  <export.csv> --store <slug>: the plan, the export and the votes, read; the report, printed
+scripts/b2b-pilot-dashboard.js  <export.csv> --store <slug> [--out FILE] | --sample: the report's object as one HTML page,
+                             by default b2b-out/<slug>/pilot-report.html; computes nothing, same gating (2026-12-05)
+test/b2b-pilot-dashboard-test.js  offline, a gate: "b2b-pilot-dashboard clean"
 test/b2b-pilot-test.js       offline, a gate: "b2b-pilot clean"
 scripts/gates.sh             the gate, after b2b strings
 ```
@@ -2419,6 +2423,13 @@ scripts/gates.sh                     the gate 'b2b widget modes', after b2b widg
 ```
 
 With none of the five the widget is unchanged (96 combinations, 0 pixels). Discreet sends nothing until opened; native fetches no fonts. Release 7 has since been published from `7eaf057` (`docs/B2B-RELEASES.md`). The three code workarounds the older tests forced are in the record, for the owner.
+
+**Events a store can count (2026-12-05).** `nose:shown {mode, count, scored}` (once per element per mode; count is cards shown, scored or not; a rail with only its
+empty message is count 0 with `empty: 'history'|'stock'`, a vote question count 1, a sold-out panel with only a message fires nothing), `nose:opened {mode}`
+(a discreet launcher opened with consent granted, each time) and `nose:product-click {mode, productId, batchId, position}`
+(click, keyboard, middle button; never held back). DOM events on the store's page only: no request, no storage, no score,
+band, palate, purchase or vote in them; none for control, denied, not granted or unopened. In no published release yet.
+`group` is control only when exactly `control`.
 
 From "A restore rehearsal, simulated storefronts and small fixes, 2026-12-04":
 
@@ -2497,3 +2508,5 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [A restore rehearsal, simulated storefronts and small fixes, 2026-12-04](docs/handoff/14-records.md#a-restore-rehearsal-simulated-storefronts-and-small-fixes-2026-12-04)
 - [A missing CBD figure shows nothing, 2026-12-04](docs/handoff/14-records.md#a-missing-cbd-figure-shows-nothing-2026-12-04)
 - [A scheduled reader, a catalog status, a vote export and a restore drill, 2026-12-04](docs/handoff/14-records.md#a-scheduled-reader-a-catalog-status-a-vote-export-and-a-restore-drill-2026-12-04)
+- [Events a store can count, and the pilot report as a page, 2026-12-05](docs/handoff/14-records.md#events-a-store-can-count-and-the-pilot-report-as-a-page-2026-12-05)
+- [What the pilot counts, written down, 2026-12-05](docs/handoff/14-records.md#what-the-pilot-counts-written-down-2026-12-05)
