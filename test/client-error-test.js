@@ -74,6 +74,11 @@ async function main() {
   }
   check('40 letters and spaces is the longest accepted', await post(report(`init:${'a b '.repeat(10)}`)), [204, '']);
 
+  /* String() throws on this; a request body can send it (since 2026-12-07). */
+  const HOSTILE = { toString: 1, valueOf: 1 };
+  check('a source or user agent that is not text is stored as empty, never a crash',
+    [await post(report('error', { source: HOSTILE })), await post(report('error', { ua: HOSTILE }))], [[204, ''], [204, '']]);
+
   /* What an init report carries, and what is stored for it. */
   const fresh = makeBlobs();
   globalThis.__noseHarnessBlobs = fresh;

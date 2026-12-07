@@ -35,9 +35,12 @@ export const isId = (v) => typeof v === 'string' && ID_RE.test(v);
 export const isInt = (v, min, max) =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
-/** Clamp a string and strip control characters (log-injection guard). */
+/** Clamp a string and strip control characters (log-injection guard). A string
+ *  or a number; anything else is empty, since String() throws on an object
+ *  whose toString is not a function. */
 export const clean = (v, max) =>
-  String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').slice(0, max);
+  (typeof v === 'string' || typeof v === 'number' ? String(v) : '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ').slice(0, max);
 
 /** Short hash used only to GROUP records at analysis time. Derived entirely
  *  from fields already stored, so it reveals nothing new. NOT a user id:

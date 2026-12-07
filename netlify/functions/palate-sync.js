@@ -96,7 +96,8 @@ export default async (request) => {
       const terps = {};
       for (const [k, v] of Object.entries(p.terps)) {
         if (typeof k !== 'string' || k.length > 40) continue;
-        const n = Number(v);
+        // Number() throws on an object whose toString is not a function.
+        const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
         if (!Number.isFinite(n) || n < 0 || n > 100) continue;
         terps[k] = n;
       }
