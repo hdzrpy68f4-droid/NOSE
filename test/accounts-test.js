@@ -856,9 +856,9 @@ async function main() {
     SECRETS.push(HUGO);
     addUser(HUGO, PASSWORD);
     const hugo = await signIn(HUGO);
-    let saved = await call(palate, 'PUT', { profiles: [{ name: 'jar', terps: { limonene: HOSTILE, myrcene: '2', linalool: [], pinene: true, humulene: 1 } }] }, hugo);
+    let saved = await call(palate, 'PUT', { profiles: [{ name: 'jar', terps: { limonene: HOSTILE, myrcene: '2', linalool: [], pinene: true, humulene: 1, ocimene: null } }] }, hugo);
     const kept = (await call(palate, 'GET', undefined, hugo)).data.profiles[0].terps;
-    check('a terpene value that is not a number or a string of one is dropped', [saved.status, kept], [200, { myrcene: 2, humulene: 1 }]);
+    check('a terpene value that is not a number or a string of one is dropped; null stays 0', [saved.status, kept], [200, { myrcene: 2, humulene: 1, ocimene: 0 }]);
 
     /* fetch's message quotes a header value it refuses, and the headers carry keys. */
     const realFetch = globalThis.fetch;
