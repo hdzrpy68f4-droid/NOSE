@@ -3430,3 +3430,24 @@ with the records that describe them; no code, column or stored data changed. No 
   dashboard of the record above writes the report as one page.
 - **A short pilot** publishes no rate, interval or result, as the report
   already behaved.
+
+### One store never reaches another: a test of the boundaries, 2026-12-07
+
+`test/isolation-test.js`, a gate (`isolation clean`). No product code
+changed.
+
+- **What it drives:** the real handlers, on PGlite with every migration, with
+  stand-ins for `pg`, `@netlify/blobs` and Supabase. Two stores, `rose` and
+  `rose-city`, share batch and product ids; two accounts, one user id
+  beginning with the other.
+- **What it holds:** one store's upload, sweep, reading, vote and deletion
+  leave every row of the other as it was; a feed carries only its own store's
+  batches; wrong, rotated and revoked keys and other origins are refused; the
+  two database roles hold only their own schema; one account cannot read,
+  write or delete another's.
+- **Checked that it can fail,** in memory, no file edited: the store filter
+  taken out of the feed query failed 4 checks, and out of the out-of-stock
+  sweep, 7.
+- **What it cannot show:** the real database logins and Supabase's API roles
+  (`scripts/probe-db.js` does), and anything Netlify does in front of a
+  function.
