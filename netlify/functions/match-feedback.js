@@ -147,7 +147,7 @@ function validate(d) {
       candidate: d.candidate,
       palate: d.palate,
       palateSize: d.palateSize,
-      day,                               // the server's UTC day; never a time. The page's own ts is ignored.
+      day,                               // the server's UTC day; never a time. A ts from a page opened before 2026-12-07 is ignored.
       ctx: contextHash([d.band, d.score, d.candidate, d.palateSize, d.palate.join(',')]),
       notes,                             // smell words, in NOTES order; null when the page sent none
       _bandSlug: bandSlug,               // key building only, stripped below

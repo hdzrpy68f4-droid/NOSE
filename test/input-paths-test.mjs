@@ -900,8 +900,8 @@ try {
     check('smell words: the vote sends one POST to match-feedback', votes.length === 1 && !!body, `${votes.length} sent: ${votes.join(' | ')}`);
     check('smell words: its body carries exactly those two slugs, in the list\'s order - Skunk, then Hay',
       !!body && JSON.stringify(body.notes) === '["skunk","hay"]', body && JSON.stringify(body.notes));
-    check('smell words: ...and no other new field: R1\'s seven, then notes',
-      !!body && JSON.stringify(Object.keys(body)) === JSON.stringify(['score', 'band', 'palate', 'palateSize', 'candidate', 'ts', 'vote', 'notes']),
+    check('smell words: ...and no other new field: R1\'s six, then notes',
+      !!body && JSON.stringify(Object.keys(body)) === JSON.stringify(['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes']),
       body && JSON.stringify(Object.keys(body)));
     check('smell words: ...with the vote, and nothing anyone typed - no jar name from this run, the jars added here sent as custom',
       !!body && body.vote === 'down' && !/Input paths/i.test(votes[0]) && body.palate.includes('custom')
