@@ -450,7 +450,7 @@ function byGroup(rows) {
    the primary metric, deciding nothing. */
 function buyersOf(rows, z) {
   const x = rows.filter(r => r.inhalable_orders > 0).length;
-  return { x, n: rows.length, iv: wilson(x, rows.length, z) };
+  return { x, n: rows.length, p: rows.length ? x / rows.length : null, iv: wilson(x, rows.length, z) };
 }
 
 async function pilotReport({ plan, planRel, values, exported, exportName, slug, votes, today, git, log = console.log }) {
@@ -470,7 +470,14 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
 
   const out = { state: running ? 'running' : short ? 'short' : 'complete', checks: {}, result: null, guardrail: null, bands: null };
   const stops = [];
-  const check = (key, ok, text) => { out.checks[key] = ok; log(`  ${ok === true ? 'ok   ' : ok === 'wait' ? 'WAIT ' : ok === 'short' ? 'SHORT' : 'FAIL '}  ${text}`); };
+  /* What scripts/b2b-pilot-dashboard.js renders: it computes nothing of its
+     own, so what is not put here it cannot show. Nothing set before the
+     running-or-short return is a rate, an interval or a result. */
+  Object.assign(out, { slug, planRel, exportName, today, level: L, stops, checkList: [],
+    groups: { test: nt, control: nc, blank },
+    plan: { firstDay: plan.firstDay, lastDay: plan.lastDay, perGroup: plan.perGroup, votesPerBand: plan.votesPerBand,
+      mean: values.mean, sd: values.sd, lift: values.lift, alpha: values.alpha, power: values.power } });
+  const check = (key, ok, text) => { out.checks[key] = ok; out.checkList.push({ key, ok, text }); log(`  ${ok === true ? 'ok   ' : ok === 'wait' ? 'WAIT ' : ok === 'short' ? 'SHORT' : 'FAIL '}  ${text}`); };
 
   log(`NOSE pilot report - ${slug}`);
   log(`Plan: ${planRel} - first day ${plan.firstDay}, last day ${plan.lastDay} (UTC); mean ${values.mean}, sd ${values.sd}, ` +
@@ -512,6 +519,7 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   log('');
 
   const voteTotal = b => voteData.counts[b].up + voteData.counts[b].down;
+  out.voteTotals = Object.fromEntries(b2bVotes.BANDS.map(b => [b, voteTotal(b)]));
   if (running || short) {
     log(`Until the last day has passed and both groups hold ${thousands(plan.perGroup)} shoppers, this report shows only how far short the run is:`);
     for (const [name, n] of [['test', nt], ['control', nc]]) {
@@ -537,18 +545,24 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   }
   const d95 = difference(mt, mc, e => e.m);
   const dPlan = difference(mt, mc, e => e.m, zPlan);
-  out.primary = { test: mt, control: mc, diff: d95 ? d95.d : null, interval: dPlan ? dPlan.interval : null };
+  const ordersOf = rs => rs.reduce((a, r) => a + r.inhalable_orders, 0);
+  out.primary = { test: mt, control: mc, diff: d95 ? d95.d : null, interval: dPlan ? dPlan.interval : null,
+    interval95: d95 ? d95.interval : null,
+    groupIntervals: Object.fromEntries([['test', mt], ['control', mc]].map(([k, m]) => [k, m.interval ? [Math.max(0, m.interval[0]), m.interval[1]] : null])),
+    totals: { test: ordersOf(g.test), control: ordersOf(g.control) },
+    relative: d95 && mc.m > 0 ? (mt.m / mc.m) * 100 - 100 : null };
   if (d95) {
-    const rel = mc.m > 0 ? `   relative ${signed((mt.m / mc.m) * 100 - 100, 1)}%` : '';
+    const rel = mc.m > 0 ? `   relative ${signed(out.primary.relative, 1)}%` : '';
     log(`  difference (test - control)   ${signed(d95.d, 3)} a shopper   95% interval ${signed(d95.interval[0], 3)} to ` +
         `${signed(d95.interval[1], 3)}${rel}`);
   }
-  if (withheld) log(`  RESULT: ${withheld}`);
-  else if (!dPlan) log('  RESULT: none - a group has fewer than two shoppers, so its spread cannot be measured.');
+  const say = (key, text) => { out[key] = text; log(`  ${key === 'guardrailText' ? 'GUARDRAIL' : 'RESULT'}: ${text}`); };
+  if (withheld) say('resultText', withheld);
+  else if (!dPlan) say('resultText', 'none - a group has fewer than two shoppers, so its spread cannot be measured.');
   else {
     const where = `the ${L} interval of the difference, ${signed(dPlan.interval[0], 3)} to ${signed(dPlan.interval[1], 3)} a shopper,`;
     out.result = side(dPlan.interval) === 'above' ? 'more' : side(dPlan.interval) === 'below' ? 'fewer' : 'no difference shown';
-    log(`  RESULT: ${out.result === 'more' ? `more inhalable orders per assigned shopper in the test group - ${where} is wholly above zero.`
+    say('resultText', `${out.result === 'more' ? `more inhalable orders per assigned shopper in the test group - ${where} is wholly above zero.`
       : out.result === 'fewer' ? `fewer inhalable orders per assigned shopper in the test group - ${where} is wholly below zero.`
         : `no difference shown - ${where} includes zero.`}`);
   }
@@ -556,7 +570,7 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
     /* Which group, said (since 2026-11-16): it read "a wider spread than
        planned" beside a control spread that was narrower. */
     const wider = mt.sd > plan.sd && mc.sd > plan.sd ? 'in both groups' : mt.sd > plan.sd ? 'in the test group' : mc.sd > plan.sd ? 'in the control group' : null;
-    log(`  The plan assumed ${values.mean} inhalable orders a shopper, standard deviation ${values.sd}; the pilot shows control at ` +
+    log(out.spreadNote = `  The plan assumed ${values.mean} inhalable orders a shopper, standard deviation ${values.sd}; the pilot shows control at ` +
         `${figure(mc.m, 3)}, standard deviation ${figure(mc.sd, 3)} (test ${figure(mt.sd, 3)})` +
         (wider ? ` - a wider spread than planned ${wider}, so the test was less likely than planned to find the lift.` : '.'));
   }
@@ -567,7 +581,8 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
     log(`  ${col(name)}${thousands(b.x)} of ${thousands(b.n)} shoppers   ${share(b.x, b.n)}   95% interval ${pct(b.iv[0])} to ${pct(b.iv[1])}`);
   }
   const b95 = newcombe(bt.x, bt.n, bc.x, bc.n, Z95);
-  log(`  difference (test - control)   ${points(bt.x / bt.n - bc.x / bc.n)} points   95% interval ${points(b95[0])} to ${points(b95[1])} points`);
+  out.buyersDiff = bt.x / bt.n - bc.x / bc.n;
+  log(`  difference (test - control)   ${points(out.buyersDiff)} points   95% interval ${points(b95[0])} to ${points(b95[1])} points`);
   out.buyers = { test: bt, control: bc, interval: b95 };
   log('');
 
@@ -584,6 +599,8 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
         (iv ? `   95% interval ${pct(iv[0])} to ${pct(iv[1])}` : ''));
   }
   const sd = difference(so.test, so.control, e => e.R);
+  const recovery = (r, rs) => ({ x: r.Y, n: r.X, from: rs.filter(x => x.soldout_sessions > 0).length, p: r.R, interval: clamp01(r.interval) });
+  out.soldOut = { test: recovery(so.test, g.test), control: recovery(so.control, g.control), diff: sd };
   if (sd) log(`  difference (test - control)   ${points(sd.d)} points   95% interval ${points(sd.interval[0])} to ${points(sd.interval[1])} points`);
   const opted = g.test.filter(r => r.opted_in).length;
   const oiv = wilson(opted, nt);
@@ -595,7 +612,9 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   log(`  A matched product bought again within 60 days (test only): ${thousands(again)} of ${thousands(bought)} test shoppers who bought one   ` +
       `${share(again, bought)}${aiv ? `   95% interval ${pct(aiv[0])} to ${pct(aiv[1])}` : ''}   (${thousands(again)} of ${thousands(nt)} test shoppers in all)`);
   const full = addDays(plan.lastDay, 60);
-  if (today < full) log(`  The 60 days after the last day end on ${full}: an export taken before then misses repeats still to come.`);
+  out.optIn = { x: opted, n: nt, p: nt ? opted / nt : null, interval: oiv };
+  out.matched = { x: again, n: bought, ofAll: nt, p: bought ? again / bought : null, interval: aiv };
+  if (today < full) log(out.repeatNote = `  The 60 days after the last day end on ${full}: an export taken before then misses repeats still to come.`);
   log('');
 
   /* ---- guardrails ---- */
@@ -612,13 +631,16 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   }
   const ad = difference(aov.test, aov.control, e => e.R);
   const adPlan = difference(aov.test, aov.control, e => e.R, zPlan);
+  /* in cents, as above */
+  const value = r => ({ cents: r.Y, orders: r.X, mean: r.R, interval: r.interval ? [Math.max(0, r.interval[0]), r.interval[1]] : null });
+  out.aov = { test: value(aov.test), control: value(aov.control), diff: ad, interval: adPlan ? adPlan.interval : null };
   if (ad) log(`  difference (test - control)   ${money(ad.d / 100, true)}   95% interval ${money(ad.interval[0] / 100, true)} to ${money(ad.interval[1] / 100, true)}`);
-  if (withheld) log(`  GUARDRAIL: ${withheld}`);
-  else if (!adPlan) log('  GUARDRAIL: none - a group has no orders, so there is no average to compare.');
+  if (withheld) say('guardrailText', withheld);
+  else if (!adPlan) say('guardrailText', 'none - a group has no orders, so there is no average to compare.');
   else {
     out.guardrail = side(adPlan.interval) === 'below' ? 'dropped' : 'no drop shown';
     const span = `the ${L} interval of the difference, ${money(adPlan.interval[0] / 100, true)} to ${money(adPlan.interval[1] / 100, true)},`;
-    log(`  GUARDRAIL: ${out.guardrail === 'dropped' ? `dropped - ${span} is wholly below zero.` : `no drop shown - ${span} is not wholly below zero.`}`);
+    say('guardrailText', `${out.guardrail === 'dropped' ? `dropped - ${span} is wholly below zero.` : `no drop shown - ${span} is not wholly below zero.`}`);
   }
   log(`  Copy and route incidents (target zero): kept by hand in the plan's incident log, ${planRel} - not in the export.`);
   log('');
@@ -643,15 +665,17 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
     const b95 = newcombe(su, sn, lu, ln, Z95);
     log(`  ${top} - ${bottom}   ${points(su / sn - lu / ln)} points   95% interval ${points(b95[0])} to ${points(b95[1])} points`);
   }
-  out.bands = { counts: voteData.counts };
-  if (!reg.ok) log(`  RESULT: none - ${reg.why}.`);
+  out.bands = { counts: voteData.counts,
+    shares: Object.fromEntries(b2bVotes.BANDS.map(b => [b, { p: voteTotal(b) ? voteData.counts[b].up / voteTotal(b) : null, interval: wilson(voteData.counts[b].up, voteTotal(b)) }])),
+    capped: voteData.capped, outside: voteData.outside, unread: voteData.unread };
+  if (!reg.ok) say('bandText', `none - ${reg.why}.`);
   else if (sn < plan.votesPerBand || ln < plan.votesPerBand) {
-    log(`  RESULT: none - ${top} has ${thousands(sn)} and ${bottom} ${thousands(ln)} of the ${thousands(plan.votesPerBand)} votes each the plan needs.`);
+    say('bandText', `none - ${top} has ${thousands(sn)} and ${bottom} ${thousands(ln)} of the ${thousands(plan.votesPerBand)} votes each the plan needs.`);
   } else {
     const bPlan = newcombe(su, sn, lu, ln, zPlan);
     const span = `the ${L} interval of the difference, ${points(bPlan[0])} to ${points(bPlan[1])} points,`;
     out.bandResult = side(bPlan) === 'above' ? 'strong' : side(bPlan) === 'below' ? 'low' : 'no difference shown';
-    log(`  RESULT: ${out.bandResult === 'strong' ? `${top} matches drew a larger share of up votes than ${bottom} ones - ${span} is wholly above zero.`
+    say('bandText', `${out.bandResult === 'strong' ? `${top} matches drew a larger share of up votes than ${bottom} ones - ${span} is wholly above zero.`
       : out.bandResult === 'low' ? `${bottom} matches drew a larger share of up votes than ${top} ones - ${span} is wholly below zero.`
         : `no difference shown between ${top} and ${bottom} - ${span} includes zero.`}`);
     if (out.bandResult !== 'strong') log(`  ${top} did not beat ${bottom}: /methodology says so, and the method is revised.`);
@@ -741,7 +765,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
 module.exports = {
   COLUMNS, COUNTS, FLAGS, GROUPS, IDENTITY_WORDS, PLAN_KEYS, EXPORT_DOC, PLAN_DOC, PLANS_DIR, USAGE,
   looksIdentifying, checkExportHeader, readExport, readPlanBlock, checkPlan, preRegistration, gitIn, readVotes,
-  wilson, newcombe, ratio, mean, difference, splitCheck, figure, signed, pilotReport, parseArgs, loadPlan, main, UsageError, Refusal
+  SECRETS, wilson, newcombe, ratio, mean, difference, splitCheck, figure, signed, pct, points, money, thousands, pilotReport, parseArgs, loadPlan, main, UsageError, Refusal
 };
 if (require.main === module) {
   main().catch(e => { console.error('pilot report failed:', e && e.message); process.exit(1); });

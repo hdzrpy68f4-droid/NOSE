@@ -174,6 +174,7 @@ gate 'b2b strings'    'b2b-strings clean'        '^b2b-strings clean$' \
 # votes stood in for. Offline; writes nothing in the repository.
 gate 'b2b pilot'      'b2b-pilot clean'          '^b2b-pilot clean$' \
   node test/b2b-pilot-test.js
+gate 'b2b pilot dashboard' 'b2b-pilot-dashboard clean' '^b2b-pilot-dashboard clean$'   node test/b2b-pilot-dashboard-test.js
 gate 'trust guard'    'check-trust clean'        '^check-trust clean$' \
   node test/check-trust-test.js
 gate 'build'          'OK — ready to deploy'     '^OK — ready to deploy$' \

@@ -51,6 +51,23 @@
  * batches the shopper has taken out of the palate, also kept in this
  * browser's storage on the store's own origin, so the page can keep them too.
  *
+ * Three more, so a store can count the widget in its own analytics. They are
+ * DOM events on the store's page and nothing else: nothing is sent or kept.
+ *   nose:shown { mode, count, scored }   a rail or sold-out panel with a card,
+ *              a rail with only its empty message, or the vote question was
+ *              rendered - not "in view". count: cards shown, scored or not (a
+ *              vote question is 1); scored: those with a score. At count 0
+ *              also empty: 'history' (nothing to rank from) | 'stock' (nothing
+ *              in stock to rank). Once per element per mode: a redraw does not
+ *              repeat it
+ *   nose:opened { mode }         the shopper opened a discreet launcher, each
+ *              time, with consent granted
+ *   nose:product-click { mode, productId, batchId, position }  a card's
+ *              product link was clicked, by pointer, keyboard or middle button;
+ *              the link goes on as it would. position counts from 1
+ * No score, band, palate, purchase or vote is in any of them. Control, denied,
+ * consent not granted and a launcher not yet opened fire none.
+ *
  * It holds no maths and shows no words of its own: every number comes from
  * js/b2b-rank (and through it js/match-math), shown with shownScore() and
  * labelled with matchBand()'s own names; every profile is js/aroma-bar's
@@ -312,6 +329,7 @@
      family's share, full at 60%, the six names under it. The bar where a
      canvas cannot be drawn. */
   const DESKS = new WeakMap();   // canvas -> its desk, let go of when the card leaves the view
+  const LINKS = new WeakMap();   // a card's product link -> what nose:product-click says of it
   const dropDesks = view => view.querySelectorAll('canvas.nm-eq').forEach(c => { const d = DESKS.get(c); if (d) d.destroy(); });
   function profile(terps) {
     const box = node('div', 'nm-bar');
@@ -539,6 +557,8 @@
     entries.forEach((e, i) => {
       const li = card(S, e, e.unscored ? 0 : ++k, scoredTotal, compact);
       if (compact && i >= (widget._shown || COMPACT_N)) li.hidden = true;
+      const a = li.querySelector('.nm-name a');
+      if (a) LINKS.set(a, { productId: e.batch.product_id, batchId: e.batch.batch_id, position: i + 1 });
       list.append(li);
     });
     return list;
@@ -672,8 +692,9 @@
     const compact = widget._compact();
     const s = section('nm-rail', S.railTitle, compact);
     let list = null;
-    if (!palate.basis.used.length) s.append(node('p', 'nm-empty', S.railEmpty));
-    else if (!ranked.length) s.append(node('p', 'nm-empty', S.railNone));
+    /* data-empty: which of the two empty messages, for nose:shown */
+    if (!palate.basis.used.length) { s.dataset.empty = 'history'; s.append(node('p', 'nm-empty', S.railEmpty)); }
+    else if (!ranked.length) { s.dataset.empty = 'stock'; s.append(node('p', 'nm-empty', S.railNone)); }
     else { list = cards(S, ranked.slice(0, compact ? COMPACT_MAX : RAIL_MAX), S.railTitle, scoredIn(ranked), widget); s.append(list); }
     const b = basis(S, widget, palate, category, others);
     if (compact) {
@@ -820,6 +841,16 @@
       this._opened = false;
       this._shown = COMPACT_N;  /* compact: rows shown, 3 then 6 */
       this._howOpen = false;    /* compact: the method note shown */
+      this._told = new Set();   /* the modes nose:shown has been fired for */
+      this._mode = null;        /* the mode of what is drawn */
+      const linkUsed = e => {
+        if (e.type === 'auxclick' && e.button !== 1) return;   /* the right button follows no link */
+        const a = e.target.closest ? e.target.closest('a') : null;
+        const link = a && LINKS.get(a);
+        if (link) this._tell('nose:product-click', { mode: this._mode, ...link });
+      };
+      this._view.addEventListener('click', linkUsed);
+      this._view.addEventListener('auxclick', linkUsed);
       this._onKey = e => {
         if (e.key !== 'Escape' || !this._opened) return;
         if (this._kind() === 'corner' || e.composedPath().includes(this)) this._close(true);
@@ -983,6 +1014,9 @@
       document.addEventListener('keydown', this._onKey);
       this._render();
       this._panel.focus();
+      if (this.getAttribute('consent') === 'granted' && this.getAttribute('group') !== 'control') {
+        this._tell('nose:opened', { mode: this.getAttribute('mode') || 'rail' });
+      }
     }
     _close(returnFocus) {
       if (!this._opened) return;
@@ -1052,6 +1086,13 @@
         : voteView(S, feed, purchases, removed, product, key);
       if (!content) { this._none(); return; }
       this._show(content);
+      this._mode = mode;
+      const count = mode === 'vote' ? 1 : content.querySelectorAll('li.nm-card').length;
+      if ((count || mode === 'rail') && this.isConnected && !this._told.has(mode)) {
+        this._told.add(mode);
+        const scored = mode === 'vote' ? 1 : content.querySelectorAll('li.nm-card .nm-match').length;
+        this._tell('nose:shown', count ? { mode, count, scored } : { mode, count, scored, empty: content.dataset.empty });
+      }
       /* After a remove or a put-back, the button that undoes it is the
          active one, so the keyboard keeps its place. */
       const f = this._landOn;
@@ -1060,6 +1101,11 @@
         const button = [...this._view.querySelectorAll('button[data-batch]')].find(b => b.dataset.batch === f.batchId && b.dataset.action === f.action);
         if (button) button.focus();
       }
+    }
+
+    /* To the store's page and nowhere else. */
+    _tell(type, detail) {
+      this.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true, detail }));
     }
 
     _consentView(S) {

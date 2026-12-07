@@ -328,6 +328,21 @@ const GUIDE_CSP = () => GUIDE_CSP_LINES.map(([d, sources]) =>
   [d, ...(d === 'connect-src' ? [] : ["'self'"]), ...sources.map(x => x.replace('https://nose-app.com', NOSE))].join(' ')).join('; ');
 const SHOP_JS = `(function () {
   window.__events = [];
+  /* The events a store counts, heard on document; a product link's click is
+     noted, then held so no test leaves for a shop. */
+  window.__told = [];
+  window.__held = [];
+  ['nose:shown', 'nose:opened', 'nose:product-click'].forEach(function (type) {
+    document.addEventListener(type, function (e) { window.__told.push([type, e.detail]); });
+  });
+  ['click', 'auxclick'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      var a = e.composedPath()[0];
+      if (!a || a.localName !== 'a') return;
+      window.__held.push(e.defaultPrevented);
+      e.preventDefault();
+    });
+  });
   var w = document.getElementById('w');
   if (w) {
     w.addEventListener('nose:consent', function (e) { window.__events.push(['nose:consent', e.detail]); w.setAttribute('consent', 'granted'); });
@@ -563,6 +578,7 @@ try {
     check('consent unknown: the purchases are never read, and no feed is asked for',
       (await page.evaluate(() => window.__purchaseReads)) === 0 && !kinds(c).includes('feed'), JSON.stringify(kinds(c)));
     await wordsCheck(c, 'it shows');
+    check('consent unknown: the page is told of nothing', (await page.evaluate(() => window.__told.length)) === 0);
     check('consent unknown: Tab reaches the button first', (await tabThrough(page, 1))[0] === `button|${S.default.consentButton}`);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('nose-matches').shadowRoot.querySelectorAll('.nm-card').length);
@@ -584,6 +600,7 @@ try {
     const c = await open(name, { key: KEY, mode: 'rail', category: 'flower', routes: JSON.stringify(ROUTES), purchases: PURCHASES_JSON, ...attrs });
     await c.page.waitForTimeout(400);
     const out = await shadowState(c.page);
+    check(`${name}: and the page is told of nothing`, (await c.page.evaluate(() => window.__told.length)) === 0);
     check(`${name}: shows nothing, loads nothing - no stylesheet, no feed - and never reads the purchases`,
       out.text === '' && out.links === 0 && !kinds(c).length && (await c.page.evaluate(() => window.__purchaseReads)) === 0,
       JSON.stringify({ ...out, requests: kinds(c) }));
@@ -613,6 +630,108 @@ try {
         && /^nose-matches: nothing to show/.test(c.warnings[0]),
       JSON.stringify({ requests: kinds(c), warnings: c.warnings }));
     await close(c, { quietWarnings: true });
+  }
+
+  /* ================================================= what the page is told */
+  {
+    const base = { key: KEY, mode: 'rail', category: 'flower', routes: JSON.stringify(ROUTES), purchases: PURCHASES_JSON, consent: 'granted' };
+    const told = page => page.evaluate(() => window.__told);
+    const kept = page => page.evaluate(() => JSON.stringify([Object.keys(localStorage).sort(), Object.keys(sessionStorage), document.cookie]));
+    const cardsIn = page => page.waitForFunction(() => document.querySelector('nose-matches').shadowRoot.querySelectorAll('.nm-card').length);
+    const redraw = (page, attrs) => page.evaluate(async all => {
+      const w = document.querySelector('nose-matches');
+      for (const [k, v] of Object.entries(all)) w.setAttribute(k, v);
+      await new Promise(f => setTimeout(f, 150));
+    }, attrs);
+    const detail = (mode, e, position) => ({ mode, productId: e.batch.product_id, batchId: e.batch.batch_id, position });
+    {
+      const c = await open('told rail', base);
+      const { page } = c;
+      await cardsIn(page);
+      await page.waitForLoadState('networkidle');
+      const want = expectRail(FEED, PURCHASES, [], 'flower').ranked;
+      const scored = want.filter(e => !e.unscored).length;
+      check('told: a rail fires nose:shown { mode, count, scored } once', same(await told(page), [['nose:shown', { mode: 'rail', count: 12, scored }]]), JSON.stringify(await told(page)));
+      check('told: after nose:shown the browser keeps no key but the test store page set itself',
+        (await kept(page)) === JSON.stringify([['nose-age-ok'], [], '']), await kept(page));
+      const before = [since(c).length, await kept(page)];
+      const links = page.locator('nose-matches').locator('.nm-name a');
+      await links.nth(0).click();
+      await links.nth(1).focus();
+      await page.keyboard.press('Enter');
+      /* the middle and right buttons, made here: only the middle one follows a link */
+      await links.nth(2).evaluate(a => [1, 2].forEach(button => a.dispatchEvent(new MouseEvent('auxclick', { button, bubbles: true, composed: true, cancelable: true }))));
+      await page.waitForTimeout(200);
+      const clicks = (await told(page)).slice(1);
+      check('told: a link clicked, used by Enter and middle-clicked fires nose:product-click - the catalog\'s ids and the place, nothing else; the right button fires none',
+        same(clicks, [0, 1, 2].map(i => ['nose:product-click', detail('rail', want[i], i + 1)])), differs(clicks, want.slice(0, 3)));
+      check('told: no link was held back by the widget', same(await page.evaluate(() => window.__held), [false, false, false, false])
+        && !/preventDefault/.test(SRC.widget));
+      check('told: the events add no request and no storage key', same([since(c).length, await kept(page)], before),
+        JSON.stringify([before, [since(c).length, await kept(page)]]));
+      await redraw(page, { strings: 'florida' });
+      await page.locator('nose-matches').locator('summary').click();
+      await page.locator('nose-matches').locator('button[data-action="remove"]').first().click();
+      await page.waitForTimeout(200);
+      check('told: an attribute change and a palate edit draw again and do not repeat nose:shown',
+        (await told(page)).filter(([t]) => t === 'nose:shown').length === 1, JSON.stringify(await told(page)));
+      await close(c);
+    }
+    {
+      const c = await open('told empty', { ...base, purchases: '[]' });
+      await c.page.waitForFunction(() => document.querySelector('nose-matches').shadowRoot.querySelector('.nm-empty'));
+      await redraw(c.page, { strings: 'florida' });
+      check('told: a rail with nothing to rank from fires nose:shown with count 0 and empty "history", once',
+        same(await told(c.page), [['nose:shown', { mode: 'rail', count: 0, scored: 0, empty: 'history' }]]), JSON.stringify(await told(c.page)));
+      await close(c);
+    }
+    {
+      const c = await open('told no stock', { ...base, routes: '[]' });
+      await c.page.waitForFunction(() => document.querySelector('nose-matches').shadowRoot.querySelector('.nm-empty'));
+      check('told: a rail with nothing in stock to rank fires count 0 and empty "stock"',
+        same(await told(c.page), [['nose:shown', { mode: 'rail', count: 0, scored: 0, empty: 'stock' }]]), JSON.stringify(await told(c.page)));
+      await close(c);
+    }
+    {
+      const c = await open('told sold out', { ...base, mode: 'sold-out' });
+      await cardsIn(c.page);
+      const found = R.soldOut(FEED, PURCHASES, { removed: [], routes: ROUTES });
+      await c.page.locator('nose-matches').locator('.nm-name a').first().click();
+      const i = found.ranked.findIndex(e => httpsOnly(e.batch.product_url));
+      const got = await told(c.page);
+      check('told: the sold-out panel fires nose:shown and, from a link, nose:product-click',
+        same(got, [['nose:shown', { mode: 'sold-out', count: Math.min(12, found.ranked.length), scored: found.ranked.slice(0, 12).filter(e => !e.unscored).length }], ['nose:product-click', detail('sold-out', found.ranked[i], i + 1)]]), JSON.stringify(got));
+      await close(c);
+    }
+    {
+      const c = await open('told vote', { key: KEY, mode: 'vote', product: 'D-103', purchases: PURCHASES_JSON, consent: 'granted' });
+      await c.page.locator('nose-matches').locator('button[data-vote="up"]').click();
+      await c.page.waitForTimeout(200);
+      check('told: the vote question fires nose:shown, and voting tells the page nothing',
+        same(await told(c.page), [['nose:shown', { mode: 'vote', count: 1, scored: 1 }]]), JSON.stringify(await told(c.page)));
+      await close(c);
+    }
+    for (const [consent, what] of [['granted', 'told discreet'], ['unknown', 'told discreet unknown']]) {
+      const c = await open(what, { ...base, consent, display: 'discreet' });
+      const { page } = c;
+      await page.waitForTimeout(300);
+      const unopened = await told(page);
+      const launcher = page.locator('nose-matches').locator('.nl-btn[aria-expanded]');
+      await launcher.click();
+      if (consent === 'unknown') {
+        await page.locator('nose-matches').locator('.nm-primary').waitFor();
+        check('told: a discreet launcher opened before consent tells the page nothing', !unopened.length && !(await told(page)).length, JSON.stringify(await told(page)));
+      } else {
+        await cardsIn(page);
+        await launcher.click();
+        await launcher.click();
+        await cardsIn(page);
+        const got = await told(page);
+        check('told: discreet and unopened, nothing; each opening fires nose:opened, nose:shown once',
+          !unopened.length && same(got, [['nose:opened', { mode: 'rail' }], ['nose:shown', { mode: 'rail', count: 12, scored: expectRail(FEED, PURCHASES, [], 'flower').ranked.filter(e => !e.unscored).length }], ['nose:opened', { mode: 'rail' }]]), JSON.stringify(got));
+      }
+      await close(c);
+    }
   }
 
   /* ================================================================= rail */

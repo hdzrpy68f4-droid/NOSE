@@ -405,9 +405,10 @@ if (fs.existsSync(AK)) {
      Six since 2026-11-18: a twelfth change (the widget's fonts) and a
      thirteenth (the end-of-pilot export). Seven since 2026-12-05: a
      fifteenth change (the hourly read and the status note). Eight with the
-     sixteenth, the same day (the copy of the votes). */
+     sixteenth, the same day (the copy of the votes). Nine with the
+     seventeenth, the same day (what the end-of-pilot file counts). */
   check('...and every other paragraph or list item of the page that names dispensaries, under its own heading',
-    outside.length === 8 && outside.every(t => elsewhere.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/\s+/g, ' ').includes(t))
+    outside.length === 9 && outside.every(t => elsewhere.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/\s+/g, ' ').includes(t))
       && (elsewhere.match(/^### /gm) || []).length === 3, JSON.stringify(outside));
   check('...saying it is this checkout\'s page, not compared with the published one, under --offline',
     /^From `privacy\/index\.html` at NOSE commit `[0-9a-f]{7}`, the page this checkout deploys\. \*\*Not compared with the published page\*\* \(`--offline`\)/m.test(data));
