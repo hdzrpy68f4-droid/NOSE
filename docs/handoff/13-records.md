@@ -6712,3 +6712,24 @@ deploys: the owner's `LICENSE` (`c9d00a6`) did, until `c5b0f9e` blocked it.
   `yourcoa.com` and `mete.labdrive.net` keep the default.
 - **Not changed:** the 9 s archive deadline. An ACS scan that takes longer
   than 9 s is read and answered but not archived (`open.md`, §13).
+
+### A code sets the password typed with it, 2026-12-07
+
+A confirmation by six-digit code still signs the person in at once (the
+owner's decision, 2026-11-25). It now also takes the password they typed.
+
+- **Why:** Supabase keeps the first password given for an address that is not
+  yet confirmed (its `internal/api/signup.go`), and the code alone checked no
+  password. The account must end with the password of the person who has the
+  email.
+- **The page** keeps the password typed to sign up, or to sign in to an
+  unconfirmed address, and sends it with the code. No new field.
+- **`auth-confirm`** asks for it before the count (none: "reload and sign
+  in", no try used). After `/verify` it tries a sign-in with it; if refused,
+  `PUT /user` sets it. Every NOSE session of the account is destroyed, then
+  the new one made. If it cannot be saved, nobody is signed in and the person
+  is sent to "Forgot password".
+- **Not changed:** the email's link confirms and signs nobody in.
+- **Verified offline** (`accounts-test`, whose Supabase stand-in now keeps the
+  first password as GoTrue does; `input-paths-test` for the page). **Not seen
+  live:** no real sign-up by code has been made yet (`open.md`).

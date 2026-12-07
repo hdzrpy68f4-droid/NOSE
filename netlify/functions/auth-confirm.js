@@ -17,32 +17,49 @@
 //      people in with its own sessions, so that one is ended at once (POST
 //      /logout, scope global) and the person signs in with their password.
 //      No cookie is read or set on this path.
-// For { email, code } (13-records, "Six-digit email codes on /account/"):
-//   1. Every try is counted for the address, whether or not it has an account
+// For { email, code, password } (13-records, "Six-digit email codes on
+// /account/" and "A code sets the password typed with it"):
+//   1. The password, the one typed to sign up or to sign in, is asked for
+//      before anything is counted: without it no try is used.
+//   2. Every try is counted for the address, whether or not it has an account
 //      ('code' bucket, five an hour, shared with auth-reset-finish), before
 //      Supabase is asked. Over the count, Supabase is not asked. The count is
 //      strict (rateLimit's strict option): a lost race or a store that fails
 //      refuses the try. Then the whole site's brake, 300 tries an hour from
 //      all addresses together (codeTryAllowed in lib/auth.js).
-//   2. Supabase checks the code (POST /verify, type signup, email, token).
-//   3. Its session is ended as above, and the person is signed in to NOSE at
-//      once (the owner's decision), as auth-login.js does it: any session
-//      this browser had is destroyed and a new one set.
+//   3. Supabase checks the code (POST /verify, type signup, email, token).
+//   4. The account must end with this person's password. Supabase keeps the
+//      first one given for an address not yet confirmed, which need not be
+//      theirs. A sign-in with it is tried; if refused, it is set (PUT /user).
+//   5. Supabase's session is ended as above, every NOSE session of the account
+//      is destroyed, and the person is signed in to NOSE at once (the owner's
+//      decision), as auth-login.js does it: any session this browser had is
+//      destroyed and a new one set. If step 4 failed, nobody is signed in and
+//      the person is sent to "Forgot password".
 //   A wrong, expired or wrong-shaped code, an address with no account and a
 //   try over the count all get the one same answer (codeRefused).
-// Nothing is kept but the count: no code, no address. Console lines name a
-// step and a status, never the address.
+// Nothing is kept but the count: no code, no password, no address. Console
+// lines name a step and a status, never the address.
 
 import {
   gotrue, readJsonBody, fromThisSite, crossSite, TOKEN_HASH, OTP_CODE,
-  isEmail, normaliseEmail, codeTryAllowed, codeRefused,
-  readSession, destroySession, createSession, sessionCookie,
+  isEmail, isPassword, normaliseEmail, codeTryAllowed, codeRefused,
+  readSession, destroySession, destroyAllSessions, createSession, sessionCookie,
 } from '../lib/auth.js';
 import { json, methodNotAllowed } from '../lib/http.js';
 
 const EXPIRED = {
   error: 'link-expired',
   message: 'This confirmation link has expired or was already used. Try signing in; if your address is not confirmed yet, signing up again with it sends a new link.',
+};
+/* A page opened before this was asked for sends none. */
+const NO_PASSWORD = {
+  error: 'password-needed',
+  message: 'Reload this page, then sign in with your email and password to come back to this step.',
+};
+const NOT_SAVED = {
+  error: 'password-not-saved',
+  message: 'Your address is confirmed, but your password was not saved. Use “Forgot password” to set it.',
 };
 
 export default async (request) => {
@@ -75,6 +92,7 @@ async function byCode(request, d) {
   const email = normaliseEmail(d.email);
   const code = typeof d.code === 'string' ? d.code.trim() : '';
   if (!isEmail(email) || !OTP_CODE.test(code)) return codeRefused();
+  if (!isPassword(d.password)) return json(NO_PASSWORD, 400);
   if (!(await codeTryAllowed(email))) return codeRefused();
 
   /* GoTrue's POST /verify with type, email and token. Newer Supabase docs call
@@ -88,6 +106,8 @@ async function byCode(request, d) {
   if (!accessToken) return codeRefused();
   const user = verified.data.user;
 
+  const saved = await takePassword(email, d.password, accessToken);
+
   const out = await gotrue('/logout?scope=global', { method: 'POST', accessToken });
   if (!out.ok) console.warn('[auth-confirm] supabase logout refused', { status: out.status });
 
@@ -95,9 +115,28 @@ async function byCode(request, d) {
     console.error('[auth-confirm] verify response had no user');
     return json({ error: 'unavailable' }, 503);
   }
+  try {
+    await destroyAllSessions(user.id);
+  } catch (err) {
+    console.error('[auth-confirm] session sweep failed', String(err && err.name));
+  }
+  if (!saved) return json(NOT_SAVED, 400);
+
   // Session rotation, as auth-login.js: a fixated cookie cannot survive.
   const existing = await readSession(request);
   if (existing) await destroySession(existing.id, existing.userId).catch(() => {});
   const { id } = await createSession(user);
   return json({ status: 'signed-in' }, 200, { 'set-cookie': sessionCookie(id) });
+}
+
+/* True when the account's password is the one given: a sign-in with it works,
+   or it is set now. The sign-in comes first, so an ordinary sign-up changes
+   nothing and does not depend on what Supabase allows a password change. */
+async function takePassword(email, password, accessToken) {
+  const tried = await gotrue('/token?grant_type=password', { body: { email, password } });
+  if (tried.ok) return true;
+  const set = await gotrue('/user', { method: 'PUT', accessToken, body: { password } });
+  if (set.ok || (set.data && set.data.error_code === 'same_password')) return true;
+  console.error('[auth-confirm] password not saved', { signIn: tried.status, update: set.status });
+  return false;
 }
