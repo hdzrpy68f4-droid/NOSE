@@ -27,8 +27,7 @@
           line:detail.line||null,
           col:detail.col||null,
           page:location.pathname,
-          ua:navigator.userAgent.slice(0,180),
-          ts:new Date().toISOString()
+          ua:navigator.userAgent.slice(0,180)
         });
         if(navigator.sendBeacon){
           navigator.sendBeacon('/api/client-error', new Blob([payload],{type:'application/json'}));
@@ -272,8 +271,7 @@
         band:matchBand(score)[1],
         palate:palateProfiles().map(reportableId),
         palateSize:palateProfiles().length,
-        candidate:reportableId(candidate),
-        ts:new Date().toISOString()
+        candidate:reportableId(candidate)
       };
       const wrap=document.getElementById('matchFeedback');
       wrap.querySelectorAll('.feedback-btn').forEach(btn=>{ btn.setAttribute('aria-pressed','false'); btn.disabled=false; });

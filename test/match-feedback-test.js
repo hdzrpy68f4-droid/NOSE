@@ -508,7 +508,7 @@ async function main() {
     [Object.is(score, golden.anchors.heroDefault.score), M.matchBand(score), sent.length, sent[0].url, sent[0].type,
      Object.keys(payload), payload.score, payload.band, payload.candidate, payload.palate, payload.palateSize, payload.vote],
     [true, ['Partial overlap', 'Moderate'], 1, '/api/match-feedback', 'application/json',
-     ['score', 'band', 'palate', 'palateSize', 'candidate', 'ts', 'vote', 'notes'], 74, 'Moderate', 'cold-creek', ['lemon-tart'], 1, 'up']);
+     ['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes'], 74, 'Moderate', 'cold-creek', ['lemon-tart'], 1, 'up']);
   check('...with notes [] when no word is picked', payload.notes, []);
   {
     const before = votesIn();
@@ -524,7 +524,7 @@ async function main() {
     sandbox.run('down', ['pine', 'gas']);
     const withWords = JSON.parse(sent[1].body);
     check('the bundle\'s vote with Pine then Gas picked sends notes in the list\'s order, ["gas","pine"], and no other new field',
-      [Object.keys(withWords), withWords.notes, withWords.vote], [['score', 'band', 'palate', 'palateSize', 'candidate', 'ts', 'vote', 'notes'], ['gas', 'pine'], 'down']);
+      [Object.keys(withWords), withWords.notes, withWords.vote], [['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes'], ['gas', 'pine'], 'down']);
     const before = votesIn();
     const res = await post(sent[1].body);
     const added = votesIn().filter(k => !before.includes(k));
