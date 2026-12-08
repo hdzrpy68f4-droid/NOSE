@@ -2233,6 +2233,9 @@ under the cap.
 - [Google Drive report links, 2026-12-02](docs/handoff/13-records.md#google-drive-report-links-2026-12-02)
 - [ACS's portal gets a longer fetch budget, 2026-12-02](docs/handoff/13-records.md#acss-portal-gets-a-longer-fetch-budget-2026-12-02)
 - [A code sets the password typed with it, 2026-12-07](docs/handoff/13-records.md#a-code-sets-the-password-typed-with-it-2026-12-07)
+- [Odd field types and a quieter auth error, 2026-12-07](docs/handoff/13-records.md#odd-field-types-and-a-quieter-auth-error-2026-12-07)
+- [The browser stops sending the time, 2026-12-07](docs/handoff/13-records.md#the-browser-stops-sending-the-time-2026-12-07)
+- [A refused password is said so, 2026-12-08](docs/handoff/13-records.md#a-refused-password-is-said-so-2026-12-08)
 
 ## 14. Dispensary integration
 

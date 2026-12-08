@@ -9,6 +9,12 @@
 // The cost is a slightly vaguer message for legitimate users, which the UI
 // absorbs by telling everyone to check their email.
 //
+// ONE EXCEPTION (since 2026-12-08): a password Supabase refuses is said so.
+// Supabase judges the password before it looks for the account (its source,
+// signup.go, read that day), so the answer depends on the password alone and
+// says nothing about the address. Told to check their email instead, the
+// person would wait for one that was never sent.
+//
 // AGE: the site's 21+ gate is self-attested and the terms say so. Signing up
 // records the attestation timestamp in user metadata so there is a record of
 // what was claimed and when. It is NOT verification and must never be
@@ -16,7 +22,7 @@
 
 import {
   gotrue, isEmail, isPassword, normaliseEmail, readJsonBody,
-  rateLimit, createSession, sessionCookie, tooMany, fromThisSite, crossSite,
+  rateLimit, createSession, sessionCookie, tooMany, fromThisSite, crossSite, refusedPassword,
 } from '../lib/auth.js';
 import { json, methodNotAllowed } from '../lib/http.js';
 
@@ -80,7 +86,13 @@ export default async (request) => {
     return json({ error: 'unavailable' }, 503);
   }
 
-  // Anything other than success is logged and swallowed. "User already
+  const refused = refusedPassword(res);
+  if (refused) {
+    console.warn('[auth-signup] password refused', { status: res.status });
+    return json({ error: 'bad-password', message: refused }, 400);
+  }
+
+  // Anything else other than success is logged and swallowed. "User already
   // registered" must not be distinguishable from success by the client.
   if (!res.ok) {
     console.warn('[auth-signup] non-ok from supabase', {

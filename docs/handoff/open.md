@@ -314,7 +314,10 @@ schema comment if wanted.
   typed with the code, and sets it if refused (13-records, "A code sets the
   password typed with it"). To check in the dashboard: whether "require
   current password" is on, which would refuse that change and send the
-  person to "Forgot password".
+  person to "Forgot password". (Off when read on 2026-12-07.)
+- **Supabase's leaked-password check** (13-records, "A refused password is
+  said so"): turn it on only once that change is live, then see one real
+  sign-up with a breached password refused with its sentence.
 - **Two real scans have no PDF** (documents #3 and #184, found 2026-11-19 by
   `export-candidate.js --real`): kept before PDFs were, or their PDF write
   failed. Neither can be checked by hand or become a fixture unless its jar

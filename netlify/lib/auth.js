@@ -92,6 +92,18 @@ export async function gotrue(path, { method = 'POST', body, accessToken } = {}) 
 
 // ---------------------------------------------------------------- validation
 
+/* Supabase's refusal of a password, as a sentence for the person; null for any
+   other answer. It sends 422 with a weak_password object whose reasons hold
+   "pwned" when its leaked-password check found it in a known breach. */
+export function refusedPassword(res) {
+  const data = res && !res.ok && res.data;
+  if (!data || !(data.weak_password || data.error_code === 'weak_password')) return null;
+  const reasons = data.weak_password && data.weak_password.reasons;
+  return Array.isArray(reasons) && reasons.includes('pwned')
+    ? 'That password has appeared in a known data breach. Choose a different one.'
+    : 'That password was refused. Choose a different one, at least 10 characters.';
+}
+
 export const isEmail = (v) =>
   typeof v === 'string' && v.length >= 3 && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 

@@ -6733,3 +6733,45 @@ owner's decision, 2026-11-25). It now also takes the password they typed.
 - **Verified offline** (`accounts-test`, whose Supabase stand-in now keeps the
   first password as GoTrue does; `input-paths-test` for the page). **Not seen
   live:** no real sign-up by code has been made yet (`open.md`).
+
+### Odd field types and a quieter auth error, 2026-12-07
+
+- **Why:** a field that was an object where a string or number was expected
+  (`{"toString":1}`) made `String()` or `Number()` throw inside several
+  functions. And `gotrue` logged fetch's own message, which quotes a header
+  value it refuses; those headers carry keys.
+- **Changed:** `normaliseEmail`, the beacon's `clean` and `palate-sync`'s
+  numbers take only strings and numbers (null stays 0 in a palate, as an
+  imported file may hold it). A failed request is logged by its kind, never its
+  message, except the line that names a missing variable.
+- **Verified offline** (`accounts-test`, `client-error-test`).
+
+### The browser stops sending the time, 2026-12-07
+
+- **Why:** an error report and a vote's context each carried the browser's
+  time (`ts`). Nothing read it, and the privacy page says a vote is never
+  filed under a time.
+- **Changed:** both leave it out (`js/nose.*.js`).
+- **Verified offline** (`match-feedback-test`, `input-paths-test`) and on the
+  live bundle after the deploy.
+
+### A refused password is said so, 2026-12-08
+
+Before Supabase's leaked-password check is turned on.
+
+- **Why:** `auth-signup` answered every refusal "check your email". A refused
+  password makes no account and sends no email, so the person would wait for
+  one. And on a reset, `/verify` uses up the code or link before the password
+  is refused, so "choose another" then failed as an expired code.
+- **Changed:** `refusedPassword` (`netlify/lib/auth.js`) reads GoTrue's
+  `weak_password` answer. Sign-up says it (400, `bad-password`). GoTrue
+  judges the password before it looks for the account (`signup.go`), so this
+  reply depends on the password alone. Every other failure stays neutral. A
+  reset by code or link also says that one is used up. No page changed: they
+  already show the server's sentence.
+- **Sign-in is unchanged:** GoTrue lets a breached password in and only adds a
+  note (`token.go`), which NOSE ignores.
+- **Privacy page:** the eighteenth change. GoTrue's client sends the first five
+  characters of the password's SHA-1 to Have I Been Pwned (`supabase/hibp`,
+  `pwned.go`).
+- **Verified offline** (`accounts-test`). **Not seen live** (`open.md`).

@@ -60,7 +60,9 @@ function check(label, actual, expected) {
 
 /* ------------------------------------------------ Supabase, stood in for */
 
-const supa = { users: new Map(), calls: [], down: false, failDelete: false, failAdminGet: false, recovery: new Map(), confirm: new Map(), access: new Map(), otp: new Map(), failGrant: false, failPassword: false };
+const supa = { users: new Map(), calls: [], down: false, failDelete: false, failAdminGet: false, recovery: new Map(), confirm: new Map(), access: new Map(), otp: new Map(), failGrant: false, failPassword: false, breached: new Set() };
+/* GoTrue's answer when its leaked-password check finds one (password.go). */
+const PWNED = () => reply(422, { code: 422, error_code: 'weak_password', msg: 'Password is known to be weak and easy to guess, please choose a different one.', weak_password: { reasons: ['pwned'] } });
 function addUser(email, password, meta = {}) {
   const user = { id: crypto.randomUUID(), email, password, user_metadata: meta, created_at: '2026-01-02T03:04:05.000Z' };
   supa.users.set(email, user);
@@ -77,6 +79,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (supa.down) throw new Error('stand-in: unreachable');
   const p = call.path.replace(/^\/auth\/v1/, '');
   if (p.startsWith('/signup') && call.method === 'POST') {
+    /* GoTrue judges the password before it looks for the account */
+    if (supa.breached.has(body.password)) return PWNED();
     /* an address not yet confirmed: the email is sent again, the first password kept */
     const held = supa.users.get(body.email);
     if (held && held.unconfirmed) return reply(200, { user: { id: held.id, email: held.email }, session: null });
@@ -90,7 +94,8 @@ globalThis.fetch = async (url, init = {}) => {
     const user = supa.users.get(body.email);
     if (!user || user.password !== body.password) return reply(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     if (user.unconfirmed) return reply(400, { error_code: 'email_not_confirmed' });
-    return reply(200, { access_token: 'made-up-token', user: { id: user.id, email: user.email } });
+    /* a breached password still signs in; GoTrue only adds a note */
+    return reply(200, { access_token: 'made-up-token', user: { id: user.id, email: user.email }, ...(supa.breached.has(body.password) ? { weak_password: { reasons: ['pwned'] } } : {}) });
   }
   if (p.startsWith('/recover') && call.method === 'POST') return reply(200, {});
   /* The reset's three calls (since 2026-11-14): a recovery code verified once,
@@ -128,6 +133,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (!email) return reply(401, { msg: 'invalid JWT' });
     if (String(body.password).length < 10) return reply(422, { error_code: 'weak_password', msg: 'Password should be at least 10 characters' });
     if (supa.failPassword) return reply(400, { error_code: 'current_password_required' });
+    if (supa.breached.has(body.password)) return PWNED();
     if (supa.users.get(email).password === body.password) return reply(422, { error_code: 'same_password' });
     supa.users.get(email).password = body.password;
     return reply(200, { id: supa.users.get(email).id, email });
@@ -947,6 +953,66 @@ async function main() {
     globalThis.fetch = realFetch;
     check('a request that fails is logged by its kind, never its message',
       [down.status, down.lines.some(l => l.includes('TypeError')), down.lines.some(l => l.includes('must-not-be-logged'))], [503, true, false]);
+  }
+
+  /* ---- a password Supabase refuses (since 2026-12-08) ---- */
+  {
+    const LEAKED = 'password-from-a-breach';
+    const BREACH = 'That password has appeared in a known data breach. Choose a different one.';
+    const NEW = 'rae@example.test', WAITING = 'sol@example.test', HELD = 'tess@example.test';
+    SECRETS.push(NEW, WAITING, HELD, LEAKED);
+    addUser(WAITING, PASSWORD).unconfirmed = true;
+    addUser(HELD, PASSWORD);
+    supa.breached.add(LEAKED);
+    const answers = [];
+    for (const email of [NEW, WAITING, HELD]) {
+      const x = await call(signup, 'POST', { email, password: LEAKED, ageAttested: true });
+      answers.push(JSON.stringify([x.status, x.data, x.cookie]));
+    }
+    check('signup: a breached password is said so, in the same words for a new, an unconfirmed and a confirmed address',
+      [...new Set(answers)], [JSON.stringify([400, { error: 'bad-password', message: BREACH }, null])]);
+    check('...and no account was made', supa.users.has(NEW), false);
+
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => reply(422, { code: 'weak_password', message: 'too short', weak_password: { reasons: ['length'] } });
+    const short = await call(signup, 'POST', { email: 'uma@example.test', password: PASSWORD, ageAttested: true });
+    globalThis.fetch = async () => reply(500, { error_code: 'unexpected_failure' });
+    const other = await call(signup, 'POST', { email: 'vic@example.test', password: PASSWORD, ageAttested: true });
+    globalThis.fetch = realFetch;
+    check('signup: another weakness, in Supabase\'s newer shape, gets the plain refusal; any other failure stays neutral',
+      [short.status, short.data.message, other.status, other.data.status],
+      [400, 'That password was refused. Choose a different one, at least 10 characters.', 200, 'submitted']);
+
+    const OLD = 'wen@example.test';
+    SECRETS.push(OLD);
+    addUser(OLD, LEAKED);
+    if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear();
+    const signedIn = await call(login, 'POST', { email: OLD, password: LEAKED });
+    check('sign-in: an account whose password was later breached still signs in', [signedIn.status, Boolean(sessionOf(signedIn))], [200, true]);
+
+    supa.otp.set(`recovery:${HELD}`, '614207');
+    SECRETS.push('614207');
+    const byCode = await call(resetFinish, 'POST', { email: HELD, code: '614207', password: LEAKED });
+    check('reset by code: a breached password is refused, and the person is told the code is used up',
+      [byCode.status, byCode.data, supa.users.get(HELD).password === PASSWORD, supa.otp.has(`recovery:${HELD}`)],
+      [400, { error: 'bad-password', message: `${BREACH} Your password is unchanged, and that code is now used up: press “Back to sign in”, then “Forgot password”, for a new one.` }, true, false]);
+
+    const hash = 'pkce_' + 'b'.repeat(40);
+    supa.recovery.set(hash, HELD);
+    const byLink = await call(resetFinish, 'POST', { token_hash: hash, password: LEAKED });
+    check('reset by link: the same, naming the link',
+      [byLink.status, byLink.data.message], [400, `${BREACH} Your password is unchanged, and this link is now used up: ask for a new one on the account page.`]);
+
+    const session = ['{"alg":"HS256"}', JSON.stringify({ sub: supa.users.get(HELD).id }), 'sig'].map(v => Buffer.from(v).toString('base64url')).join('.');
+    supa.access.set(session, HELD);
+    const bySession = await call(resetFinish, 'POST', { access_token: session, password: LEAKED });
+    const again = await call(resetFinish, 'POST', { access_token: session, password: 'a password nobody leaked' });
+    SECRETS.push('nobody leaked');
+    check('reset by the default email\'s session: refused without that, and a second choice is accepted',
+      [bySession.status, bySession.data.message, again.status, again.data.status], [400, BREACH, 200, 'password-set']);
+    check('no console line from these holds an address, a code or a password',
+      logged.filter(l => [NEW, WAITING, HELD, OLD, LEAKED, '614207', 'nobody leaked'].some(v => l.includes(v))), []);
+    supa.breached.clear();
   }
 
   finished = true;
