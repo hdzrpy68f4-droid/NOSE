@@ -1739,7 +1739,8 @@ pull request from a fork could change that code, so an approved fork preview
 could read or add PDFs. Netlify's default for a public repository ("Require
 approval", under Project configuration → Environment variables → Site
 policies) stops untrusted previews building until someone approves them:
-never approve one from an outside fork. The database is not exposed that way —
+never approve one from an outside fork. Since 2026-12-07 Deploy Previews are
+off altogether. The database is not exposed that way —
 `NOSE_DB_URL` exists only in the Production context.
 - **Documents from before the PDF half have no PDF.** Scanning that jar again
 stores it (the key is new). `archive-health.js` lists them.
@@ -2236,6 +2237,7 @@ under the cap.
 - [Odd field types and a quieter auth error, 2026-12-07](docs/handoff/13-records.md#odd-field-types-and-a-quieter-auth-error-2026-12-07)
 - [The browser stops sending the time, 2026-12-07](docs/handoff/13-records.md#the-browser-stops-sending-the-time-2026-12-07)
 - [A refused password is said so, 2026-12-08](docs/handoff/13-records.md#a-refused-password-is-said-so-2026-12-08)
+- [The emails lead with the code, 2026-12-08](docs/handoff/13-records.md#the-emails-lead-with-the-code-2026-12-08)
 
 ## 14. Dispensary integration
 

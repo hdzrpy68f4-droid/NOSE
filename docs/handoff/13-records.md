@@ -6775,3 +6775,27 @@ Before Supabase's leaked-password check is turned on.
   characters of the password's SHA-1 to Have I Been Pwned (`supabase/hibp`,
   `pwned.go`).
 - **Verified offline** (`accounts-test`). **Not seen live** (`open.md`).
+
+### The emails lead with the code, 2026-12-08
+
+The owner asked why their keyboard did not offer the emailed code. They read
+mail in Gmail.
+
+- **Templates, accounts project** (Authentication → Emails → Templates), saved
+  with their OK and read back after a reload, for Confirm sign up and Reset
+  password both:
+  - Subject: `{{ .Token }} is your NOSE verification code` (were "Confirm your
+    email address" and "Reset your password").
+  - The body now starts `<p>Your NOSE verification code is
+    <strong>{{ .Token }}</strong></p>`, and the "Or type this six-digit code
+    on the page where you ..." paragraph is gone. Links unchanged.
+  - "Reset template" would remove the code and put Supabase's own link back.
+- **Not promised:** that a keyboard offers the code. Both code boxes were
+  already `autocomplete="one-time-code"`; nothing found says the Gmail app
+  on an iPhone can hand a code over. The subject puts it in the notification.
+- **Leaked-password check on** (Sign In / Providers → Email, "Prevent use of
+  leaked passwords"), after the sign-up and privacy changes were live. "Require
+  current password" stays off. Seen by the owner the same day: a sign-up with a
+  breached password got its sentence.
+- **Netlify:** Deploy Previews set to None (Developer settings → Branches and
+  deploy contexts), 2026-12-07. Branch deploys were already off.

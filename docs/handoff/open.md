@@ -304,20 +304,10 @@ schema comment if wanted.
   template" in the dashboard, or a new template (invite, magic link, email
   change - none is used), puts Supabase's own link back, and the privacy
   page would then be wrong.
-- **Six-digit email codes are not yet seen live** (2026-11-25; 13-records,
-  "Six-digit email codes on /account/"). Both templates carry `{{ .Token }}`
-  beside the link (which stays for good) and the Email OTP length is 6
-  (was 8), expiry 3600 seconds. Still to see: six digits in a real email,
-  and a real sign-up and a real reset by code, which prove the `/verify`
-  body `{ type, email, token }` (type `signup` for a confirmation; newer
-  docs say `email`). Since 2026-12-07 a confirmation also tries the password
-  typed with the code, and sets it if refused (13-records, "A code sets the
-  password typed with it"). To check in the dashboard: whether "require
-  current password" is on, which would refuse that change and send the
-  person to "Forgot password". (Off when read on 2026-12-07.)
-- **Supabase's leaked-password check** (13-records, "A refused password is
-  said so"): turn it on only once that change is live, then see one real
-  sign-up with a breached password refused with its sentence.
+- **A reset by six-digit code is not yet seen live.** A sign-up by code was
+  (the owner, 2026-12-08), so `/verify` with type `signup` is right. Not seen
+  either: an email with the new subject (13-records, "The emails lead with the
+  code").
 - **Two real scans have no PDF** (documents #3 and #184, found 2026-11-19 by
   `export-candidate.js --real`): kept before PDFs were, or their PDF write
   failed. Neither can be checked by hand or become a fixture unless its jar
