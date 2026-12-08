@@ -150,6 +150,10 @@ gate 'b2b catalog'    'b2b-catalog clean'        '^b2b-catalog clean$' \
   node test/b2b-catalog-test.js
 gate 'b2b endpoints'  'b2b-endpoints clean'      '^b2b-endpoints clean$' \
   node test/b2b-endpoints-test.js
+# One store, or one account, never reaches another's: the real handlers on
+# PGlite, two stores sharing ids, two accounts, the two database roles.
+gate 'isolation'      'isolation clean'          '^isolation clean$' \
+  node test/isolation-test.js
 # A rehearsal of a logical restore of schema b2b, PGlite to PGlite, made-up data:
 # rows, grants, keys and the feed. Not a test of Supabase's backups.
 # The scheduled reader and the public catalog status: PGlite, an injected
