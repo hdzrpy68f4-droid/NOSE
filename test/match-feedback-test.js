@@ -395,6 +395,11 @@ async function main() {
     const res = await quietly(() => get());
     check('feedback-read still fails closed with no token set: 503', res.value.status, 503);
   }
+  process.env.FEEDBACK_READ_TOKEN = token.slice(0, 23);
+  {
+    const res = await quietly(() => get('', `Bearer ${token.slice(0, 23)}`));
+    check('...and with one under 24 characters set, even to a caller who presents it: 503', res.value.status, 503);
+  }
   process.env.FEEDBACK_READ_TOKEN = token;
   check('...and a wrong token gets 401', (await get('', `Bearer ${token.slice(1)}x`)).status, 401);
 

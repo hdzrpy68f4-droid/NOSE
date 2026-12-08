@@ -6,7 +6,6 @@
  *
  *   npm install --no-save @electric-sql/pglite-socket@0.2.11     (in a folder OUTSIDE the repository)
  *   PGLITE_SOCKET_DIR=<that folder> node test/b2b-real-driver-manual.js
- *   (optional) RLS_STEP3_DIR=<folder holding the owner's step3-policies.sql, step3-rollback.sql, canary.sql>
  *
  * Prints "b2b-real-driver clean" when every check and every negative control
  * behaves, and exits 1 otherwise. Without PGLITE_SOCKET_DIR it prints SKIPPED
@@ -41,7 +40,6 @@ const { Client } = require('pg');
 const world = require('./lib/rls-world.js');
 const { ROOT, OWNER } = world;
 const STORE_JS = path.join(ROOT, 'netlify/functions/lib/b2b-store.js');
-const real = world.realStep3(process.env.RLS_STEP3_DIR);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let finished = false;
@@ -79,8 +77,7 @@ async function boot({ policies, b2b }) {
   let applied = 'none';
   if (policies) {
     await db.exec(`set role ${OWNER}`);
-    if (real) { await db.exec(real.policies); applied = 'the owner\'s own step3-policies.sql (guard included)'; }
-    else { await db.exec(world.POLICIES_SQL); applied = 'the copy of the policies in test/lib/rls-world.js'; }
+    await db.exec(world.POLICIES_SQL); applied = 'supabase/rollout/store-policies.sql';
     await db.exec('reset role');
   }
   await db.exec('set session authorization nose_b2b');
@@ -264,13 +261,6 @@ const MUTANTS = [
     await turnChecks(w, b2b, tag, policies);
     await callChecks(w, b2b, tag, policies);
     await giveUpChecks(w, b2b, tag);
-    if (policies && real && real.canary) {
-      const c = await w.open();
-      let out = 'passed';
-      try { await c.query(real.canary); } catch (e) { out = `FAILED: ${e.message}`; }
-      await c.end();
-      check(`${tag} the owner's own canary.sql, sent through the real driver as nose_b2b (psql itself is NOT exercised), passes against the database with step 3 applied`, out, 'passed');
-    }
     await w.stop();
   }
   const realFailures = failed.length;

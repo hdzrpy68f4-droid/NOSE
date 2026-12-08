@@ -5,10 +5,10 @@
  * with the real pg driver. Database security audit, 2026-12-14.
  *
  *   node scripts/rls-rehearsal.js --dry-run                       the three variables are accepted? (no connection)
- *   node scripts/rls-rehearsal.js --policies <step3-policies.sql> --rollback <step3-rollback.sql> [--canary <canary.sql>]
+ *   D=supabase/rollout; node scripts/rls-rehearsal.js --policies $D/store-policies.sql --rollback $D/store-policies-rollback.sql --canary $D/store-policies-canary.sql
  *   node scripts/rls-rehearsal.js --only e --abandon-wait 30       one check (a b c d e f g h)
  *
- * Read docs: audit-reports/pilot-readiness-2026-12-14/work/rls/rehearsal-howto.md (a beginner's walk-through).
+ * Read docs/STORE-SEPARATION.md: the rehearsal, step by step, and the rollout it is for.
  *
  * WHY IT CANNOT TOUCH PRODUCTION
  *   - It reads its own three variables and no others: RLS_REHEARSAL_CONFIRM (the
@@ -324,7 +324,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = con
         catch (e) { result('a', 'FAIL', `the policies file was refused by the database: ${safe(e)}`); }
       }
     }
-    const blocked = (id, title) => result(id, 'NOT TESTED', `${title} - needs row level security on: give --policies <step3-policies.sql> (and --rollback)`);
+    const blocked = (id, title) => result(id, 'NOT TESTED', `${title} - needs row level security on: give --policies supabase/rollout/store-policies.sql (and --rollback)`);
 
     if (rlsOn && want('a')) {
       try { const r = await catalog('now'); result('a', r.problems.length ? 'FAIL' : 'PASS', `with the policies on: ${r.problems.length ? r.problems.join('; ') : 'both tables on, not forced, one owner'}`, r.lines.slice(1, 2)); }
@@ -334,13 +334,11 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = con
     const needN = Math.max(opts.clients, 2);
     if (rlsOn && (['b', 'e', 'g'].some(want) || (canaryText && want('a')))) for (let k = 1; k <= needN; k++) stores.push(await makeStore(k, 3, 1));
     if (rlsOn && canaryText && want('a')) {
-      const c = await open('pooler');
-      let notices = 0, failed = null, rows = null;
-      c.on('notice', () => { notices++; });
-      try { const r = await c.query(canaryText); rows = Array.isArray(r) ? r[r.length - 1].rowCount : r.rowCount; } catch (e) { failed = safe(e); }
-      await close(c);
-      result('a', failed ? 'FAIL' : 'PASS', `the owner's canary.sql, sent through the pooler as nose_b2b with this driver${failed ? `: ${failed}` : ' - it passed'}`,
-        [`NOTICE lines received: ${notices}${rows != null ? `; the last query returned ${rows} row(s)` : ''}; psql itself is not what ran it - repeat it with psql (how-to step)`]);
+      /* as the owner runs it: on the admin connection. It becomes nose_b2b itself, and undoes what it did. */
+      let failed = null, rows = [];
+      try { const r = await admin.query(canaryText); rows = (Array.isArray(r) ? r[r.length - 1] : r).rows; } catch (e) { failed = safe(e); await admin.query('rollback').catch(() => {}); }
+      if (!failed && !(rows[0] && rows[0].result === 'CANARY PASSED')) failed = 'it ended without saying CANARY PASSED';
+      result('a', failed ? 'FAIL' : 'PASS', `the canary file, run by the admin role${failed ? `: ${failed}` : ' - CANARY PASSED'}`);
     }
 
     /* ============================================================ (b) */

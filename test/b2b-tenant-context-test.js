@@ -25,8 +25,7 @@
  * That is an EMULATION of the pooler, not the pooler: it proves how this code
  * uses the setting, not how Supavisor behaves. Nothing reaches the network.
  *
- * The policy text below is the policy the owner applies; it is kept here so the
- * test does not depend on a file outside the repository. */
+ * The policies are the file the owner applies (supabase/rollout), read from there. */
 
 const fs = require('fs');
 const path = require('path');
@@ -48,17 +47,7 @@ const OWNER = 'supa_owner';
 const GUC = 'b2b.store_id';
 const RLS_TABLES = /\bb2b\.(batches|batch_reads)\b/i;
 
-const POLICIES_SQL = `
-ALTER TABLE b2b.batches     ENABLE ROW LEVEL SECURITY;
-ALTER TABLE b2b.batch_reads ENABLE ROW LEVEL SECURITY;
-CREATE POLICY batches_one_store ON b2b.batches
-  FOR ALL TO nose_b2b
-  USING      (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint))
-  WITH CHECK (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint));
-CREATE POLICY batch_reads_one_store ON b2b.batch_reads
-  FOR ALL TO nose_b2b
-  USING      (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint))
-  WITH CHECK (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint));`;
+const { POLICIES_SQL, ROLLBACK_SQL, CANARY_SQL } = require('./lib/rls-world.js');
 
 let finished = false;
 process.on('exit', code => {
@@ -391,6 +380,96 @@ async function scenario(mode, policies, seed) {
   return w;
 }
 
+/* Row level security itself, with the application's own store filter LEFT OUT: SQL as nose_b2b in store
+   A's turn. What a forgotten "where store_id" would reach. */
+async function noFilter() {
+  const w = await world({ policies: true, seed: 3 });
+  const { b2b, st: { A, B } } = w;
+  const before = await truth(w);
+  const inA = (sql, params) => withExpected(A.id, async () => {
+    const c = new (require('pg').Client)({});
+    try { const r = await b2b._inStore(c, A.id, cc => cc.query(sql, params)); return r.rows.length ? r.rows : r.rowCount; }
+    catch (e) { return `${e.code} ${/row-level security/.test(e.message) ? 'row-level security' : e.message}`; }
+  });
+  const REFUSED = '42501 row-level security';
+  for (const [table, all] of [['batches', before.batches], ['batch_reads', before.reads]]) {
+    check(`[no store filter] b2b.${table}: both stores hold rows, and A's turn reads A's alone`,
+      [all.some(r => r.s === B.id), await inA(`select distinct store_id::text as s from b2b.${table}`)], [true, [{ s: A.id }]]);
+    check(`[no store filter] b2b.${table}: B's rows asked for by name are not there`,
+      await inA(`select count(*)::int as n from b2b.${table} where store_id = $1::bigint`, [B.id]), [{ n: 0 }]);
+    check(`[no store filter] b2b.${table}: an update aimed at B's rows changes none`,
+      await inA(`update b2b.${table} set store_id = store_id where store_id = $1::bigint`, [B.id]), 0);
+    check(`[no store filter] b2b.${table}: an update with no filter at all changes A's rows only`,
+      await inA(`update b2b.${table} set store_id = store_id`), all.filter(r => r.s === A.id).length);
+  }
+  check('[no store filter] a batch added under B\'s id is refused', await inA(
+    `insert into b2b.batches (store_id, batch_id, product_id, list_position, category, route, name, in_stock)
+     values ($1::bigint, 'X', 'X', 9, 'flower', 'smoking', 'X', true)`, [B.id]), REFUSED);
+  check('[no store filter] a reading added beside B\'s batch is refused', await inA(
+    `insert into b2b.batch_reads (store_id, batch_id, usable, reject_reasons) values ($1::bigint, 'B-B2', false, array['x'])`, [B.id]), REFUSED);
+  check('[no store filter] one of A\'s batches moved to B is refused', await inA(
+    `update b2b.batches set store_id = $1::bigint where batch_id = 'A-B4'`, [B.id]), REFUSED);
+  check('[no store filter] nose_b2b may delete nothing, its own rows included', (await inA('delete from b2b.batches')).slice(0, 5), '42501');
+  check('[no store filter] afterwards the owner finds every row as it was', await truth(w), before);
+
+  /* A table made later with a store_id is refused here until someone decides about it. */
+  const tables = (await w.pg.query(`select c.relname as t, c.relrowsecurity as rls from pg_class c join pg_attribute a on a.attrelid = c.oid
+      where c.relkind in ('r', 'p') and a.attname = 'store_id' and not a.attisdropped and c.relnamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+      order by 1`)).rows.map(r => [r.t, r.rls]);
+  check('every table with a store_id has a decision (docs/STORE-SEPARATION.md): a policy on the two store-owned ones, none on the keys, which are read before the store is known',
+    tables, [['batch_reads', true], ['batches', true], ['store_keys', false]]);
+  await w.pg.close();
+}
+
+/* The files the owner runs by hand (supabase/rollout): applied, checked, undone, applied again. */
+async function rolloutFiles() {
+  const w = await world({ policies: false, seed: 9 });
+  const { b2b, pg, st: { A, B } } = w;
+  const as = async (role, sql) => {
+    await pg.exec(`set session authorization ${role}`);
+    try { const r = await pg.exec(sql); return r[r.length - 1].rows; }
+    catch (e) { await pg.exec('rollback').catch(() => {}); return e.message; }
+    finally { await pg.exec('set session authorization postgres'); }
+  };
+  const state = async () => (await pg.query(`select (select count(*)::int from pg_class where oid in ('b2b.batches'::regclass, 'b2b.batch_reads'::regclass) and relrowsecurity) as tables,
+      (select count(*)::int from pg_policies where schemaname = 'b2b') as policies`)).rows[0];
+  const feeds = async () => [ids(await withExpected(A.id, () => b2b.feedFor(A.pub, A.origin))).length, ids(await withExpected(B.id, () => b2b.feedFor(B.pub, B.origin))).length];
+  const OFF = { tables: 0, policies: 0 }, ON = { tables: 2, policies: 2 };
+  const PASSED = [{ result: 'CANARY PASSED', real_stores: 2, real_batches: 7 }];
+  const rows = await truth(w);
+
+  check('[rollout] the canary fails before the policies are on', /^CANARY FAILED: row level security is not on/.test(await as(OWNER, CANARY_SQL)), true);
+  check('[rollout] the policies are refused to nose_b2b itself, and nothing is applied', [/run this as the owner/.test(await as('nose_b2b', POLICIES_SQL)), await state()], [true, OFF]);
+  await pg.exec(`set role ${OWNER}; alter function b2b.schedule_stores() rename to schedule_stores_away; reset role`);
+  check('[rollout] ...and refused while b2b.schedule_stores() is missing', [/schedule_stores\(\) is missing/.test(await as(OWNER, POLICIES_SQL)), await state()], [true, OFF]);
+  await pg.exec(`set role ${OWNER}; alter function b2b.schedule_stores_away() rename to schedule_stores; reset role`);
+
+  check('[rollout] the owner applies them: on for both tables', [await as(OWNER, POLICIES_SQL), await state()], [[], ON]);
+  check('[rollout] applied twice: refused, and still on', [/already on/.test(await as(OWNER, POLICIES_SQL)), await state()], [true, ON]);
+  check('[rollout] the canary passes, run by an owner who is no superuser', await as(OWNER, CANARY_SQL), PASSED);
+  const members = async () => (await pg.query("select pg_has_role($1, 'nose_b2b', 'SET') as may", [OWNER])).rows[0].may;
+  check('[rollout] ...and leaves nothing: the same rows, no store of its own, no right to become nose_b2b, no store named',
+    [await truth(w), await members(), (await pg.query("select coalesce(current_setting('b2b.store_id', true), '') as v, (select count(*)::int from b2b.stores) as n")).rows[0]],
+    [rows, false, { v: '', n: 2 }]);
+  check('[rollout] both feeds are whole with the policies on', await feeds(), [4, 3]);
+
+  const broken = [
+    ['a policy that lets every row through', 'drop policy batches_one_store on b2b.batches; create policy batches_one_store on b2b.batches for all to nose_b2b using (true) with check (true)'],
+    ['a policy that checks reads but not writes', "drop policy batches_one_store on b2b.batches; create policy batches_one_store on b2b.batches for all to nose_b2b using (store_id = nullif(current_setting('b2b.store_id', true), '')::bigint) with check (true)"],
+    ['a policy that hides every row', 'drop policy batch_reads_one_store on b2b.batch_reads'],
+    ['row level security off on one table', 'alter table b2b.batches disable row level security']
+  ];
+  for (const [what, sql] of broken) {
+    await as(OWNER, sql);
+    const said = await as(OWNER, CANARY_SQL);
+    check(`[rollout] negative control: the canary fails on ${what}`, typeof said === 'string' && said.startsWith('CANARY FAILED'), true);
+    check('[rollout] ...the rollback undoes it, twice without complaint, and both feeds are whole',
+      [await as(OWNER, ROLLBACK_SQL), await as(OWNER, ROLLBACK_SQL), await state(), await feeds()], [[], [], OFF, [4, 3]]);
+    check('[rollout] ...and the policies go on again', [await as(OWNER, POLICIES_SQL), await as(OWNER, CANARY_SQL)], [[], PASSED]);
+  }
+  await pg.close();
+}
+
 /* The scheduled read when the function is not there yet: 42883 falls back to the plain join, once, while row level security is off; any other error is not swallowed. */
 async function fallback() {
   const b2b = require(path.join(ROOT, 'netlify/functions/lib/b2b-store.js'));
@@ -426,6 +505,8 @@ async function fallback() {
   for (const [mode, policies, seed] of [['policies off', false, 11], ['policies on', true, 23], ['policies on, other interleaving', true, 5]]) {
     await scenario(mode, policies, seed);
   }
+  await noFilter();
+  await rolloutFiles();
   await fallback();
   console.log(failures ? `\nb2b-tenant-context: ${failures} failure(s)` : 'b2b-tenant-context clean');
   finished = true;

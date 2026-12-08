@@ -10,10 +10,8 @@
  * login role created by the migrations. PGlite has no BYPASSRLS for it, no
  * pooler and one session: see test/lib/tx-pooler.js for what is lent when.
  *
- * The policy text below is the policy of the owner's step 3. The step's real
- * files live outside the repository (the owner runs them by hand, last);
- * test/b2b-tenant-context-test.js keeps the same copy, and the real files are
- * used when a test is given their folder. */
+ * The policies, their rollback and the canary are the files the owner runs
+ * (supabase/rollout), read from there: what is tested is what is applied. */
 
 const fs = require('fs');
 const path = require('path');
@@ -22,31 +20,10 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const MIGRATIONS = path.join(ROOT, 'supabase/migrations');
 const OWNER = 'supa_owner';
 
-const POLICIES_SQL = `
-ALTER TABLE b2b.batches     ENABLE ROW LEVEL SECURITY;
-ALTER TABLE b2b.batch_reads ENABLE ROW LEVEL SECURITY;
-CREATE POLICY batches_one_store ON b2b.batches
-  FOR ALL TO nose_b2b
-  USING      (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint))
-  WITH CHECK (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint));
-CREATE POLICY batch_reads_one_store ON b2b.batch_reads
-  FOR ALL TO nose_b2b
-  USING      (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint))
-  WITH CHECK (store_id = (SELECT NULLIF(current_setting('b2b.store_id', true), '')::bigint));`;
-
-const ROLLBACK_SQL = `
-DROP POLICY IF EXISTS batches_one_store ON b2b.batches;
-DROP POLICY IF EXISTS batch_reads_one_store ON b2b.batch_reads;
-ALTER TABLE b2b.batches     DISABLE ROW LEVEL SECURITY;
-ALTER TABLE b2b.batch_reads DISABLE ROW LEVEL SECURITY;`;
-
-/* The folder holding the owner's real step3-policies.sql and step3-rollback.sql, when a test is given it. */
-function realStep3(dir) {
-  if (!dir) return null;
-  return { policies: fs.readFileSync(path.join(dir, 'step3-policies.sql'), 'utf8'),
-           rollback: fs.readFileSync(path.join(dir, 'step3-rollback.sql'), 'utf8'),
-           canary: fs.existsSync(path.join(dir, 'canary.sql')) ? fs.readFileSync(path.join(dir, 'canary.sql'), 'utf8') : null };
-}
+const rollout = f => fs.readFileSync(path.join(ROOT, 'supabase/rollout', f), 'utf8');
+const POLICIES_SQL = rollout('store-policies.sql');
+const ROLLBACK_SQL = rollout('store-policies-rollback.sql');
+const CANARY_SQL = rollout('store-policies-canary.sql');
 
 /* Roles and every migration; no store, no policy. The session ends as the bootstrap superuser. */
 async function schema() {
@@ -95,4 +72,4 @@ async function twoStores(db, b2b) {
   return st;
 }
 
-module.exports = { ROOT, OWNER, POLICIES_SQL, ROLLBACK_SQL, realStep3, schema, twoStores };
+module.exports = { ROOT, OWNER, POLICIES_SQL, ROLLBACK_SQL, CANARY_SQL, schema, twoStores };

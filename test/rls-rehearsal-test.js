@@ -14,8 +14,7 @@
  * setting, an abandoned transaction handed to the next client), and that it cleans
  * up. What it cannot prove: how Supavisor lends backends, or what it does with an
  * open transaction - that is what the script is for.
- * The policy text is the copy in test/lib/rls-world.js; the owner's own files are used
- * as well when RLS_STEP3_DIR names their folder. */
+ * The policies, rollback and canary are the files in supabase/rollout. */
 
 const fs = require('fs');
 const os = require('os');
@@ -68,17 +67,16 @@ async function start({ onAbandon = 'rollback', holdMs = 1200 } = {}) {
   return { db, pooler, makeConfig, owner, stop: async () => { await pooler.close(); await db.close(); } };
 }
 
-function files(real) {
+function files() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rls-rehearsal-test-'));
   const w = (n, t) => { const f = path.join(dir, n); fs.writeFileSync(f, t); return f; };
-  return { dir, policies: w('policies.sql', real ? real.policies : world.POLICIES_SQL), rollback: w('rollback.sql', real ? real.rollback : world.ROLLBACK_SQL),
-           canary: real && real.canary ? w('canary.sql', real.canary) : null, w };
+  return { dir, policies: w('policies.sql', world.POLICIES_SQL), rollback: w('rollback.sql', world.ROLLBACK_SQL),
+           canary: w('canary.sql', world.CANARY_SQL), w };
 }
 const LEFTOVERS = "select (select count(*)::int from b2b.stores) as stores, (select count(*)::int from b2b.batches) as batches, (select count(*)::int from b2b.batch_reads) as reads, (select count(*)::int from b2b.store_keys) as keys";
 const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--abandon-wait', '4'];
 
 (async () => {
-  const real = world.realStep3(process.env.RLS_STEP3_DIR);
   process.env.B2B_ENABLED = '1';
 
   /* ---- 1. refusals: nothing is connected, nothing printed names a value ---- */
@@ -126,7 +124,7 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
   {
     const d = await start();
     await d.owner(q => q("insert into b2b.stores (slug, display_name, allowed_origins, window_months) values ('real-pilot-store', 'Real', array['https://real.example'], 6) returning id"));
-    const f = files(real);
+    const f = files();
     const r = await run(['--policies', f.policies, '--rollback', f.rollback], GOOD(), { makeConfig: d.makeConfig });
     const left = await d.owner(q => q(LEFTOVERS));
     check('refuses a database that holds a store whose slug is not rehearsal-*: exit 1, nothing written, the real store untouched',
@@ -135,9 +133,9 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
   }
 
   /* ---- 3. a full run: every check, small, clean-up and put-back ---- */
-  const full = async (label, { onAbandon = 'rollback', holdMs, mutatePolicies, rogue, argsExtra = [], realFiles = real, dump } = {}) => {
+  const full = async (label, { onAbandon = 'rollback', holdMs, mutatePolicies, rogue, argsExtra = [], dump } = {}) => {
     const d = await start({ onAbandon, holdMs });
-    const f = files(realFiles);
+    const f = files();
     if (mutatePolicies) fs.writeFileSync(f.policies, mutatePolicies);
     let rogueTimer = null, rogueClient = null;
     if (rogue) {
@@ -146,7 +144,7 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
       let busy = false;
       rogueTimer = setInterval(() => { if (busy) return; busy = true; rogueClient.query("select set_config('b2b.store_id', coalesce((select id::text from b2b.stores order by id limit 1), '1'), false)").catch(() => {}).finally(() => { busy = false; }); }, 15);
     }
-    const r = await run([...SMALL, '--policies', f.policies, '--rollback', f.rollback, ...(f.canary ? ['--canary', f.canary] : []), ...argsExtra], GOOD(),
+    const r = await run([...SMALL, '--policies', f.policies, '--rollback', f.rollback, '--canary', f.canary, ...argsExtra], GOOD(),
       { makeConfig: d.makeConfig, runPgDump: dump || (() => ({ missing: true })) });
     if (rogueTimer) { clearInterval(rogueTimer); await rogueClient.end().catch(() => {}); }
     const state = await d.owner(q => q(`select (select relrowsecurity from pg_class where oid = 'b2b.batches'::regclass) as batches_rls, (select relrowsecurity from pg_class where oid = 'b2b.batch_reads'::regclass) as reads_rls,
@@ -160,7 +158,7 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
   const all = id => status(good.out, id);
   check('a full run against a database where the policies work: no check fails, exit 0', [good.code, /FAIL/.test(good.out.split('\n').filter(l => /^FAIL/.test(l)).join('')), good.err], [0, false, '']);
   check('...(a) roles and ownership PASS (before and after the policies), (b) concurrent tenant context PASS, (c) commit/rollback PASS, (d) COMMIT tag PASS, (e) abandoned transaction PASS, (f) latency PASS, (g) schedule_stores PASS, (h) PARTIAL (the restore is not run by the script)',
-    ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => all(id).join('+')), real ? ['PASS+PASS+PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PARTIAL'] : ['PASS+PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PARTIAL']);
+    ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => all(id).join('+')), ['PASS+PASS+PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PARTIAL']);
   check('...it prints no address, host, user name or password, and not the project reference', SECRETS.filter(s => good.all.includes(s)), []);
   check('...and puts everything back: no rehearsal store, key, batch or reading is left, and row level security is off again as it was found',
     [good.state.stores, good.state.keys, good.state.batches, good.state.reads, good.state.batches_rls, good.state.reads_rls, good.state.policies], [0, 0, 0, 0, false, false, 0]);
@@ -201,7 +199,7 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
   /* ---- 5. a policies file without a rollback file is refused: the script could not put it back ---- */
   {
     const d = await start();
-    const f = files(real);
+    const f = files();
     const r = await run(['--policies', f.policies], GOOD(), { makeConfig: d.makeConfig });
     const st = await d.owner(q => q("select (select relrowsecurity from pg_class where oid = 'b2b.batches'::regclass) as on"));
     check('--policies without --rollback is refused before anything is changed (it could not be put back)', [r.code, /could not put row level security back/.test(r.err), st[0].on], [1, true, false]);

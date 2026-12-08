@@ -182,6 +182,9 @@ gate 'rls rehearsal'  'rls-rehearsal clean'      '^rls-rehearsal clean$' \
 # PGlite, two stores sharing ids, two accounts, the two database roles.
 gate 'isolation'      'isolation clean'          '^isolation clean$' \
   node test/isolation-test.js
+# The same with row level security on, as supabase/rollout/store-policies.sql leaves it.
+gate 'isolation rls'  'isolation clean'          '^isolation clean$' \
+  node test/isolation-test.js --policies
 # A rehearsal of a logical restore of schema b2b, PGlite to PGlite, made-up data:
 # rows, grants, keys and the feed. Not a test of Supabase's backups.
 # The scheduled reader and the public catalog status: PGlite, an injected

@@ -3480,3 +3480,12 @@ Copied over from an earlier branch of the same work.
 - **`storesForSchedule`** uses the plain join only when `b2b.schedule_stores()` is missing (42883) **and** row level security is still off on `b2b.batches`. With it on, or with no answer about it, the error is thrown: the plain join would say "never listed" for every store, with no error.
 - **`scripts/probe-db.js`**, as `nose_b2b`: a missing `schedule_stores()` is one failed check and the later checks still run (it stopped there before). A policy that errors when no store is named is a failed check that says why, not a crash. The setting must be read as `nullif(current_setting('b2b.store_id', true), '')::bigint`: it is unset at first, and '' after a pooled transaction that set it.
 - Tests: `b2b-tenant-context-test` (the function missing, with the policies off, on and unknown) and `b2b-store-test` (the probe with the function missing, and with three policies on: one that errors, one that lets every row through, one that is right).
+
+### Store separation: one tracked copy of the policies, and proofs without the store filter, 2026-12-22
+
+`docs/STORE-SEPARATION.md` is the reference: what is covered, what is not, the rehearsal and the rollout. Nothing has been applied to any project.
+
+- **The policies, rollback and canary are now in the repository**, in `supabase/rollout/`, outside `supabase/migrations/` so that `db push` cannot apply them before the code is live. This replaces the 2026-12-14 record's "stays out of the repository". The tests read those files; the two copies of the policy text in `test/` are gone.
+- **The canary is new**: run as the owner in the SQL editor, it makes two stores, becomes `nose_b2b`, tries to cross, compares every real store with the owner's counts, and undoes itself. The earlier one needed `nose_b2b`'s address and proved nothing with fewer than two stores.
+- **`b2b-tenant-context-test`**: SQL with no store filter in A's turn (read, change, add, move); the rollout files applied, refused, checked and undone, with four broken policies the canary must catch; every table with a `store_id` needs a decision.
+- **`isolation-test`**: `--policies` runs the real handlers with row level security on (gate `isolation rls`); a vote naming another store in its query or a header is filed under the key's store; a listing carries its own store's readings only.

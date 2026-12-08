@@ -2541,3 +2541,4 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [Operator credentials, 2026-12-14](docs/handoff/14-records.md#operator-credentials-2026-12-14)
 - [Row level security: an offline rehearsal and a real-driver check, 2026-12-14](docs/handoff/14-records.md#row-level-security-an-offline-rehearsal-and-a-real-driver-check-2026-12-14)
 - [Row level security: the scheduled read fails closed, the probe runs on, 2026-12-22](docs/handoff/14-records.md#row-level-security-the-scheduled-read-fails-closed-the-probe-runs-on-2026-12-22)
+- [Store separation: one tracked copy of the policies, and proofs without the store filter, 2026-12-22](docs/handoff/14-records.md#store-separation-one-tracked-copy-of-the-policies-and-proofs-without-the-store-filter-2026-12-22)
