@@ -60,7 +60,7 @@ function check(label, actual, expected) {
 
 /* ------------------------------------------------ Supabase, stood in for */
 
-const supa = { users: new Map(), calls: [], down: false, failDelete: false, failAdminGet: false, recovery: new Map(), confirm: new Map(), access: new Map(), otp: new Map() };
+const supa = { users: new Map(), calls: [], down: false, failDelete: false, failAdminGet: false, recovery: new Map(), confirm: new Map(), access: new Map(), otp: new Map(), failGrant: false, failPassword: false };
 function addUser(email, password, meta = {}) {
   const user = { id: crypto.randomUUID(), email, password, user_metadata: meta, created_at: '2026-01-02T03:04:05.000Z' };
   supa.users.set(email, user);
@@ -76,14 +76,20 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.host !== 'supabase.test') throw new Error(`accounts-test: a request left for ${u.host}`);
   if (supa.down) throw new Error('stand-in: unreachable');
   const p = call.path.replace(/^\/auth\/v1/, '');
-  if (p === '/signup' && call.method === 'POST') {
-    if (supa.users.has(body.email)) return reply(422, { error_code: 'user_already_exists', msg: 'User already registered' });
+  if (p.startsWith('/signup') && call.method === 'POST') {
+    /* an address not yet confirmed: the email is sent again, the first password kept */
+    const held = supa.users.get(body.email);
+    if (held && held.unconfirmed) return reply(200, { user: { id: held.id, email: held.email }, session: null });
+    if (held) return reply(422, { error_code: 'user_already_exists', msg: 'User already registered' });
     const user = addUser(body.email, body.password, body.data);
+    user.unconfirmed = true;
     return reply(200, { user: { id: user.id, email: user.email }, session: null });
   }
   if (p === '/token?grant_type=password' && call.method === 'POST') {
+    if (supa.failGrant) return reply(429, { error_code: 'over_request_rate_limit' });
     const user = supa.users.get(body.email);
     if (!user || user.password !== body.password) return reply(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+    if (user.unconfirmed) return reply(400, { error_code: 'email_not_confirmed' });
     return reply(200, { access_token: 'made-up-token', user: { id: user.id, email: user.email } });
   }
   if (p.startsWith('/recover') && call.method === 'POST') return reply(200, {});
@@ -96,6 +102,7 @@ globalThis.fetch = async (url, init = {}) => {
       const key = `${body.type}:${body.email}`;
       if (!supa.users.has(body.email) || supa.otp.get(key) !== body.token) return reply(403, { error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
       supa.otp.delete(key);
+      supa.users.get(body.email).unconfirmed = false;
       const t = 'access-' + crypto.randomBytes(8).toString('hex');
       supa.access.set(t, body.email);
       return reply(200, { access_token: t, refresh_token: 'r', user: { id: supa.users.get(body.email).id, email: body.email } });
@@ -104,6 +111,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (body.type === 'signup' && supa.confirm.has(body.token_hash)) {
       const who = supa.confirm.get(body.token_hash);
       supa.confirm.delete(body.token_hash);
+      supa.users.get(who).unconfirmed = false;
       const t = 'access-' + crypto.randomBytes(8).toString('hex');
       supa.access.set(t, who);
       return reply(200, { access_token: t, refresh_token: 'r', user: { id: supa.users.get(who).id, email: who } });
@@ -119,6 +127,8 @@ globalThis.fetch = async (url, init = {}) => {
     const email = supa.access.get(String(call.headers.authorization).replace(/^Bearer /, ''));
     if (!email) return reply(401, { msg: 'invalid JWT' });
     if (String(body.password).length < 10) return reply(422, { error_code: 'weak_password', msg: 'Password should be at least 10 characters' });
+    if (supa.failPassword) return reply(400, { error_code: 'current_password_required' });
+    if (supa.users.get(email).password === body.password) return reply(422, { error_code: 'same_password' });
     supa.users.get(email).password = body.password;
     return reply(200, { id: supa.users.get(email).id, email });
   }
@@ -535,25 +545,25 @@ async function main() {
       shapes.push(answer(await call(confirm, 'POST', b)));
     check('confirm by code: a code of the wrong shape, or no good address, gets the one refusal and never reaches Supabase',
       [[...new Set(shapes)], verifies() - n, supa.otp.has(`signup:${HAL}`)], [[answer({ status: 400, data: REFUSED, cookie: null })], 0, true]);
-    const wrong = await call(confirm, 'POST', { email: HAL, code: '000000' });
-    const unknown = await call(confirm, 'POST', { email: NOBODY, code: HAL_CODE });
+    const wrong = await call(confirm, 'POST', { email: HAL, code: '000000', password: PASSWORD });
+    const unknown = await call(confirm, 'POST', { email: NOBODY, code: HAL_CODE, password: PASSWORD });
     check('confirm by code: a wrong code and an address with no account get the same refusal, word for word',
       [answer(wrong), answer(unknown)], [answer({ status: 400, data: REFUSED, cookie: null }), answer({ status: 400, data: REFUSED, cookie: null })]);
-    r = await call(confirm, 'POST', { email: HAL, code: HAL_CODE }, undefined, { 'sec-fetch-site': 'cross-site' });
+    r = await call(confirm, 'POST', { email: HAL, code: HAL_CODE, password: PASSWORD }, undefined, { 'sec-fetch-site': 'cross-site' });
     check('confirm by code: refused from another site, the code not used up', [r.status, supa.otp.has(`signup:${HAL}`)], [403, true]);
 
     const at = supa.calls.length;
-    r = await call(confirm, 'POST', { email: ' Hal@Example.test ', code: ` ${HAL_CODE} ` }, ivyCookie);
+    r = await call(confirm, 'POST', { email: ' Hal@Example.test ', code: ` ${HAL_CODE} `, password: PASSWORD }, ivyCookie);
     const halId = sessionOf(r);
-    check('confirm by code: the right code is verified as a sign-up with the address and code, then Supabase\'s session ended',
+    check('confirm by code: the right code is verified as a sign-up with the address and code, the password tried, then Supabase\'s sessions ended',
       [r.status, r.data, supa.calls.slice(at).map(c => `${c.method} ${c.path}`), supa.calls[at].body],
-      [200, { status: 'signed-in' }, ['POST /auth/v1/verify', 'POST /auth/v1/logout?scope=global'], { type: 'signup', email: HAL, token: HAL_CODE }]);
+      [200, { status: 'signed-in' }, ['POST /auth/v1/verify', 'POST /auth/v1/token?grant_type=password', 'POST /auth/v1/logout?scope=global'], { type: 'signup', email: HAL, token: HAL_CODE }]);
     check('confirm by code: ...and the person is signed in at once - a session cookie, word for word, for that account',
       [r.cookie === `nose_session=${halId}; ${COOKIE}`, blobs.read('auth-sessions', `sessions/${halId}`).userId === supa.users.get(HAL).id,
         (await call(me, 'GET', undefined, `nose_session=${halId}`)).data.email], [true, true, HAL]);
     check('confirm by code: ...the session this browser had before is destroyed',
       (await call(me, 'GET', undefined, ivyCookie)).data.signedIn, false);
-    r = await call(confirm, 'POST', { email: HAL, code: HAL_CODE });
+    r = await call(confirm, 'POST', { email: HAL, code: HAL_CODE, password: PASSWORD });
     check('confirm by code: the same code a second time is refused', answer(r), answer({ status: 400, data: REFUSED, cookie: null }));
 
     /* The count: five tries an hour per address, with or without an account. */
@@ -561,16 +571,16 @@ async function main() {
       if (who === IVY) supa.otp.set(`signup:${IVY}`, IVY_CODE);
       n = verifies();
       const tries = [];
-      for (let i = 0; i < 5; i++) tries.push(answer(await call(confirm, 'POST', { email: who, code: '999999' })));
+      for (let i = 0; i < 5; i++) tries.push(answer(await call(confirm, 'POST', { email: who, code: '999999', password: PASSWORD })));
       const reached = verifies() - n;
-      const sixth = await call(confirm, 'POST', { email: who, code });
+      const sixth = await call(confirm, 'POST', { email: who, code, password: PASSWORD });
       check(`confirm by code: for ${who === IVY ? 'an address with an account' : 'an address with none'}, five wrong tries reach Supabase; the sixth, the right code or not, gets the same refusal and does not`,
         [[...new Set([...tries, answer(sixth)])], reached, verifies() - n], [[answer({ status: 400, data: REFUSED, cookie: null })], 5, 5]);
     }
     check('confirm by code: ...and the right code was not used up by the sixth try', supa.otp.has(`signup:${IVY}`), true);
     supa.otp.delete(`signup:${IVY}`);
     supa.down = true;
-    r = await call(confirm, 'POST', { email: KIM, code: '123456' });
+    r = await call(confirm, 'POST', { email: KIM, code: '123456', password: PASSWORD });
     supa.down = false;
     check('confirm by code: Supabase unreachable is a 503, not a refusal', [r.status, r.data], [503, { error: 'unavailable' }]);
 
@@ -598,7 +608,7 @@ async function main() {
       [(await call(me, 'GET', undefined, k1)).data.signedIn, (await call(me, 'GET', undefined, k2)).data.signedIn], [false, false]);
     check('reset by code: ...and the count is shared with confirm: one confirm try, the wrong code and the right one make three (the wrong shape counts none)',
       countOf(), 3);
-    for (let i = 0; i < 2; i++) await call(confirm, 'POST', { email: KIM, code: '999999' });
+    for (let i = 0; i < 2; i++) await call(confirm, 'POST', { email: KIM, code: '999999', password: PASSWORD });
     supa.otp.set(`recovery:${KIM}`, KIM_CODE);
     n = verifies();
     r = await call(resetFinish, 'POST', { email: KIM, code: KIM_CODE, password: 'yet another password' });
@@ -636,7 +646,7 @@ async function main() {
 
     breaking(() => ({ get: refuse, getWithMetadata: refuse }));
     let n = verifies();
-    r = await call(confirm, 'POST', { email: LEO, code: LEO_CODE });
+    r = await call(confirm, 'POST', { email: LEO, code: LEO_CODE, password: PASSWORD });
     restore();
     check('strict count: a throttle store whose read throws refuses the code try with the one answer, and Supabase is not asked',
       [answer(r), verifies() - n, supa.otp.has(`signup:${LEO}`)], [answer({ status: 400, data: REFUSED, cookie: null }), 0, true]);
@@ -663,7 +673,7 @@ async function main() {
         },
       }));
       const at = verifies();
-      const raced = await quietly(() => Promise.all([confirm(req({ email: LEO, code: '111111' })), confirm(req({ email: LEO, code: '222222' }))]));
+      const raced = await quietly(() => Promise.all([confirm(req({ email: LEO, code: '111111', password: PASSWORD })), confirm(req({ email: LEO, code: '222222', password: PASSWORD }))]));
       restore();
       logged.push(...raced.lines);
       const bodies = await Promise.all(raced.value.map(x => x.json()));
@@ -677,7 +687,7 @@ async function main() {
     const rl = blobs.stores.get('auth-ratelimit');
     rl.get(leoKey).text = JSON.stringify({ start: Date.now() - 3601e3, count: 5 });
     n = verifies();
-    r = await call(confirm, 'POST', { email: LEO, code: LEO_CODE });
+    r = await call(confirm, 'POST', { email: LEO, code: LEO_CODE, password: PASSWORD });
     check('strict count: a record whose hour has ended starts the count again, and the right code signs in',
       [r.status, r.data, verifies() - n, blobs.read('auth-ratelimit', leoKey).count], [200, { status: 'signed-in' }, 1, 1]);
 
@@ -698,12 +708,12 @@ async function main() {
     supa.otp.set(`signup:${MIA}`, MIA_CODE);
     const siteKey = `rl/codesite/${crypto.createHash('sha256').update('all').digest('hex').slice(0, 32)}`;
     // The store was emptied just above; one wrong try starts both counts.
-    await call(confirm, 'POST', { email: MIA, code: '000000' });
+    await call(confirm, 'POST', { email: MIA, code: '000000', password: PASSWORD });
     check('site brake: a code try is counted once in one record for the whole site, holding no address',
       blobs.read('auth-ratelimit', siteKey), { start: blobs.read('auth-ratelimit', siteKey).start, count: 1 });
     rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 300 });
     n = verifies();
-    r = await call(confirm, 'POST', { email: MIA, code: MIA_CODE });
+    r = await call(confirm, 'POST', { email: MIA, code: MIA_CODE, password: PASSWORD });
     const miaKey = `rl/code/${crypto.createHash('sha256').update(MIA).digest('hex').slice(0, 32)}`;
     check('site brake: past 300 tries in the hour, the right code for a fresh address gets the one refusal and Supabase is not asked',
       [answer(r), verifies() - n, supa.otp.has(`signup:${MIA}`), blobs.read('auth-ratelimit', miaKey).count],
@@ -712,9 +722,79 @@ async function main() {
     r = await call(resetFinish, 'POST', { email: MIA, code: MIA_CODE, password: 'a strict-count password' });
     check('site brake: ...a reset by code the same', [answer(r), verifies() - n], [answer({ status: 400, data: REFUSED, cookie: null }), 0]);
     rl.get(siteKey).text = JSON.stringify({ start: Date.now() - 3601e3, count: 300 });
-    r = await call(confirm, 'POST', { email: MIA, code: MIA_CODE });
+    r = await call(confirm, 'POST', { email: MIA, code: MIA_CODE, password: PASSWORD });
     check('site brake: once its hour has ended, the right code signs in again',
       [r.status, r.data, blobs.read('auth-ratelimit', siteKey).count], [200, { status: 'signed-in' }, 1]);
+  }
+
+  /* ---- a code sets the password typed with it (2026-12-07) ---- */
+  {
+    const clear = () => { if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear(); };
+    const NED = 'ned@example.test', NED_CODE = '192837', FIRST = 'the first password given', OWN = 'the password they typed';
+    SECRETS.push(NED, NED_CODE, FIRST, OWN);
+    const at = () => supa.calls.length;
+    const since = i => supa.calls.slice(i).map(c => `${c.method} ${c.path}`);
+    const signedIn = async c => (await call(me, 'GET', undefined, c)).data.signedIn;
+    const loginStatus = async (email, password) => (await call(login, 'POST', { email, password })).status;
+    const from = logged.length;
+    clear();
+
+    supa.otp.set(`signup:${NED}`, NED_CODE);
+    await call(signup, 'POST', { email: NED, password: FIRST, ageAttested: true });
+    await call(signup, 'POST', { email: NED, password: OWN, ageAttested: true });
+    check('the stand-in keeps the first password given for an address not yet confirmed', supa.users.get(NED).password, FIRST);
+
+    let i = at();
+    const none = [await call(confirm, 'POST', { email: NED, code: NED_CODE }), await call(confirm, 'POST', { email: NED, code: NED_CODE, password: 'short' })];
+    check('a code with no password, or a short one, is refused before the count and Supabase, and is not used up',
+      [none.map(x => [x.status, x.data.error, x.cookie]), since(i), supa.otp.has(`signup:${NED}`), blobs.keys('auth-ratelimit').filter(k => k.startsWith('rl/code/')).length],
+      [[[400, 'password-needed', null], [400, 'password-needed', null]], [], true, 0]);
+
+    i = at();
+    let x = await call(confirm, 'POST', { email: NED, code: NED_CODE, password: OWN });
+    const mine = `nose_session=${sessionOf(x)}`;
+    check('the password typed with the code is set on the account, and the person signed in',
+      [x.status, x.data, since(i), await signedIn(mine)],
+      [200, { status: 'signed-in' }, ['POST /auth/v1/verify', 'POST /auth/v1/token?grant_type=password', 'PUT /auth/v1/user', 'POST /auth/v1/logout?scope=global'], true]);
+    check('...that password signs in afterwards, and the first one does not',
+      [await loginStatus(NED, OWN), await loginStatus(NED, FIRST)], [200, 400]);
+
+    /* A session the account held before the code was confirmed is ended. */
+    const OLA = 'ola@example.test';
+    SECRETS.push(OLA);
+    addUser(OLA, FIRST);
+    clear();
+    const earlier = `nose_session=${sessionOf(await call(login, 'POST', { email: OLA, password: FIRST }))}`;
+    const wasIn = await signedIn(earlier);
+    supa.otp.set(`signup:${OLA}`, NED_CODE);
+    x = await call(confirm, 'POST', { email: OLA, code: NED_CODE, password: OWN });
+    check('...and every session the account held before is ended', [wasIn, x.status, await signedIn(earlier)], [true, 200, false]);
+
+    /* Supabase may refuse the change (its "require current password" setting). */
+    const PIA = 'pia@example.test';
+    SECRETS.push(PIA);
+    addUser(PIA, FIRST).unconfirmed = true;
+    supa.otp.set(`signup:${PIA}`, NED_CODE);
+    supa.failPassword = true;
+    x = await call(confirm, 'POST', { email: PIA, code: NED_CODE, password: OWN });
+    supa.failPassword = false;
+    check('a password Supabase will not save signs nobody in, and says what to do',
+      [x.status, x.data, x.cookie, blobs.keys('auth-sessions').filter(k => k.startsWith(`by-user/${supa.users.get(PIA).id}/`)).length],
+      [400, { error: 'password-not-saved', message: 'Your address is confirmed, but your password was not saved. Use “Forgot password” to set it.' }, null, 0]);
+
+    /* The sign-in refused for another reason, the password already theirs. */
+    const QUIN = 'quin@example.test';
+    SECRETS.push(QUIN);
+    addUser(QUIN, OWN).unconfirmed = true;
+    supa.otp.set(`signup:${QUIN}`, NED_CODE);
+    supa.failGrant = true;
+    x = await call(confirm, 'POST', { email: QUIN, code: NED_CODE, password: OWN });
+    supa.failGrant = false;
+    check('when the sign-in cannot be tried and Supabase says the password is the same, they are signed in',
+      [x.status, x.data], [200, { status: 'signed-in' }]);
+    check('no console line from these holds an address, the code or a password',
+      logged.slice(from).filter(l => SECRETS.some(s => l.includes(s))), []);
+    clear();
   }
 
   /* ---- auth-reset ---- */

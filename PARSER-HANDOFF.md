@@ -2231,6 +2231,7 @@ under the cap.
 - [One folder is published, 2026-12-02](docs/handoff/13-records.md#one-folder-is-published-2026-12-02)
 - [Google Drive report links, 2026-12-02](docs/handoff/13-records.md#google-drive-report-links-2026-12-02)
 - [ACS's portal gets a longer fetch budget, 2026-12-02](docs/handoff/13-records.md#acss-portal-gets-a-longer-fetch-budget-2026-12-02)
+- [A code sets the password typed with it, 2026-12-07](docs/handoff/13-records.md#a-code-sets-the-password-typed-with-it-2026-12-07)
 
 ## 14. Dispensary integration
 

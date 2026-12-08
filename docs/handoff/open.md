@@ -310,7 +310,11 @@ schema comment if wanted.
   (was 8), expiry 3600 seconds. Still to see: six digits in a real email,
   and a real sign-up and a real reset by code, which prove the `/verify`
   body `{ type, email, token }` (type `signup` for a confirmation; newer
-  docs say `email`).
+  docs say `email`). Since 2026-12-07 a confirmation also tries the password
+  typed with the code, and sets it if refused (13-records, "A code sets the
+  password typed with it"). To check in the dashboard: whether "require
+  current password" is on, which would refuse that change and send the
+  person to "Forgot password".
 - **Two real scans have no PDF** (documents #3 and #184, found 2026-11-19 by
   `export-candidate.js --real`): kept before PDFs were, or their PDF write
   failed. Neither can be checked by hand or become a fixture unless its jar

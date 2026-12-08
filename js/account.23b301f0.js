@@ -129,10 +129,12 @@
     function codeIn(id) { return $(id).value.replace(/\s+/g, ''); }
     var SIX = /^\d{6}$/;
     var codeEmail = '';    // the address a sign-up code is for
+    var codePassword = ''; // the password typed with it; sent with the code, held nowhere else
     var resetEmail = '';   // the address a reset code is for
 
-    function showSignupCode(email, text, tone) {
+    function showSignupCode(email, password, text, tone) {
       codeEmail = email;
+      codePassword = password;
       selectTab('signup');
       show($('signup-form'), false);
       show($('signup-code'), true);
@@ -143,6 +145,7 @@
     }
 
     function hideSignupCode() {
+      codePassword = '';
       show($('signup-code'), false);
       show($('signup-form'), true);
       message($('signup-code-message'), '', null);
@@ -199,7 +202,7 @@
         if (res.status === 403 && res.data && res.data.error === 'email-not-confirmed') {
           $('login-password').value = '';
           message($('login-message'), '', null);
-          showSignupCode(email, res.data.message || 'Confirm your email address first.', 'error');
+          showSignupCode(email, password, res.data.message || 'Confirm your email address first.', 'error');
           return;
         }
         message($('login-message'),
@@ -245,7 +248,7 @@
             // identical too — varying them here would undo the enumeration
             // resistance the endpoint was written to provide.
             message($('signup-message'), '', null);
-            showSignupCode(email,
+            showSignupCode(email, password,
               (res.data && res.data.message) || 'Check your email for a six-digit code, or use the link in it.',
               'ok');
             // If confirmation is disabled server-side a session already exists.
@@ -269,7 +272,7 @@
       }
       message($('signup-code-message'), '', null);
       busy(btn, true, 'Confirming…');
-      post('/auth-confirm', { email: codeEmail, code: code }).then(function (res) {
+      post('/auth-confirm', { email: codeEmail, code: code, password: codePassword }).then(function (res) {
         busy(btn, false);
         if (res.ok) {
           hideSignupCode();

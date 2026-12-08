@@ -1476,15 +1476,15 @@ try {
     await p.fill('#signup-code-input', '000000');
     await p.press('#signup-code-input', 'Enter');
     await p.waitForFunction(t => document.getElementById('signup-code-message').textContent === t, REFUSED_TEXT);
-    check('account page: Enter sends the address and the code; a refused code shows the server\'s sentence',
-      posted['.netlify/functions/auth-confirm'], [{ email: 'new@example.test', code: '000000' }]);
+    check('account page: Enter sends the address, the code and the password typed at sign-up; a refused code shows the server\'s sentence',
+      posted['.netlify/functions/auth-confirm'], [{ email: 'new@example.test', code: '000000', password: 'a long enough password' }]);
     codeOk = true;
     await p.fill('#signup-code-input', '482913');
     await p.click('#signup-code-submit');
     await p.waitForSelector('#state-signedin', { state: 'visible' });
     check('account page: the right code signs the person in, and the signed-in view shows',
       [posted['.netlify/functions/auth-confirm'].at(-1), await p.isVisible('#state-signedout'), await t('#acct-email')],
-      [{ email: 'new@example.test', code: '482913' }, false, 'new@example.test']);
+      [{ email: 'new@example.test', code: '482913', password: 'a long enough password' }, false, 'new@example.test']);
 
     signedIn = false;
     await p.goto(`${BASE}/account/`);
@@ -1492,12 +1492,18 @@ try {
     check('account page: opened again, sign-in shows, and no code step',
       [await p.isVisible('#panel-login'), await p.isVisible('#signup-code')], [true, false]);
     await p.fill('#login-email', 'old@example.test');
-    await p.fill('#login-password', 'a long enough password');
+    await p.fill('#login-password', 'the password typed to sign in');
     await p.click('#login-submit');
     await p.waitForSelector('#signup-code', { state: 'visible' });
     check('account page: signing in to an address not yet confirmed opens the code step for that address, with the server\'s sentence',
       [await p.getAttribute('#tab-signup', 'aria-selected'), await focused(), await t('#signup-code-sent'), await t('#signup-code-message'), await t('#login-message')],
       ['true', 'signup-code-input', 'Enter the code from the email to old@example.test.', 'Confirm your email address first — check your inbox.', '']);
+    codeOk = false;
+    await p.fill('#signup-code-input', '000000');
+    await p.click('#signup-code-submit');
+    await p.waitForFunction(t => document.getElementById('signup-code-message').textContent === t, REFUSED_TEXT);
+    check('account page: a code entered after signing in carries the password typed to sign in',
+      posted['.netlify/functions/auth-confirm'].at(-1), { email: 'old@example.test', code: '000000', password: 'the password typed to sign in' });
     await p.click('#signup-code-restart');
     check('account page: "Start again" goes back to the sign-up form',
       [await p.isVisible('#signup-form'), await p.isVisible('#signup-code'), await focused()], [true, false, 'signup-email']);
