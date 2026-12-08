@@ -39,7 +39,7 @@
 
 import {
   gotrue, isPassword, readJsonBody, destroyAllSessions, fromThisSite, crossSite, TOKEN_HASH,
-  OTP_CODE, isEmail, normaliseEmail, codeTryAllowed, codeRefused,
+  OTP_CODE, isEmail, normaliseEmail, codeTryAllowed, codeRefused, refusedPassword,
 } from '../lib/auth.js';
 import { json, methodNotAllowed } from '../lib/http.js';
 
@@ -103,10 +103,16 @@ export default async (request) => {
   if (bySession && updated.status === 401) return json(EXPIRED, 400);
   if (!updated.ok) {
     console.warn('[auth-reset-finish] password update refused', { status: updated.status });
-    const weak = updated.data && /password/i.test(String(updated.data.error_code || updated.data.msg || ''));
-    return weak
-      ? json({ error: 'bad-password', message: 'That password was refused. Choose another, at least 10 characters.' }, 400)
-      : json({ error: 'unavailable' }, 503);
+    const why = refusedPassword(updated)
+      || (updated.data && /password/i.test(String(updated.data.error_code || updated.data.msg || ''))
+        ? 'That password was refused. Choose a different one, at least 10 characters.' : null);
+    if (!why) return json({ error: 'unavailable' }, 503);
+    /* /verify above used up a code or a token_hash, so choosing again needs a
+       new email. The default email's session can simply try again. */
+    let spent = '';
+    if (byCode) spent = ' Your password is unchanged, and that code is now used up: press “Back to sign in”, then “Forgot password”, for a new one.';
+    else if (byHash) spent = ' Your password is unchanged, and this link is now used up: ask for a new one on the account page.';
+    return json({ error: 'bad-password', message: why + spent }, 400);
   }
 
   // The password is set; what follows only signs the old sessions out, so a
