@@ -923,6 +923,32 @@ async function main() {
     void gus0;
   }
 
+  /* ---- odd field types and failing requests (since 2026-12-07) ---- */
+  {
+    const HOSTILE = { toString: 1, valueOf: 1 };   // String() and Number() throw on it
+    const kinds = [];
+    for (const [fn, body] of [[signup, { email: HOSTILE, password: PASSWORD, ageAttested: true }], [login, { email: HOSTILE, password: PASSWORD }],
+      [reset, { email: HOSTILE }], [confirm, { email: HOSTILE, code: '123456', password: PASSWORD }],
+      [resetFinish, { email: HOSTILE, code: '123456', password: PASSWORD }]]) kinds.push((await call(fn, 'POST', body)).status);
+    check('an address that is not a string is answered like any bad address, never a crash', kinds, [400, 400, 200, 400, 400]);
+
+    const HUGO = 'hugo@example.test';
+    SECRETS.push(HUGO);
+    addUser(HUGO, PASSWORD);
+    const hugo = await signIn(HUGO);
+    let saved = await call(palate, 'PUT', { profiles: [{ name: 'jar', terps: { limonene: HOSTILE, myrcene: '2', linalool: [], pinene: true, humulene: 1, ocimene: null } }] }, hugo);
+    const kept = (await call(palate, 'GET', undefined, hugo)).data.profiles[0].terps;
+    check('a terpene value that is not a number or a string of one is dropped; null stays 0', [saved.status, kept], [200, { myrcene: 2, humulene: 1, ocimene: 0 }]);
+
+    /* fetch's message quotes a header value it refuses, and the headers carry keys. */
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new TypeError('Headers.append: "a-key-that-must-not-be-logged" is an invalid header value.'); };
+    const down = await call(login, 'POST', { email: HUGO, password: PASSWORD });
+    globalThis.fetch = realFetch;
+    check('a request that fails is logged by its kind, never its message',
+      [down.status, down.lines.some(l => l.includes('TypeError')), down.lines.some(l => l.includes('must-not-be-logged'))], [503, true, false]);
+  }
+
   finished = true;
   if (failures) { console.log(`\naccounts: ${failures} failure${failures === 1 ? '' : 's'}`); process.exit(1); }
   console.log('\naccounts clean');

@@ -73,7 +73,13 @@ export async function gotrue(path, { method = 'POST', body, accessToken } = {}) 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (err) {
-    return { ok: false, status: 0, data: null, networkError: String(err && err.message) };
+    /* Callers log this. fetch's own message quotes a header value it refuses,
+       and the headers here carry keys, so only the error's kind is kept - and
+       env()'s message, which names the missing variable and no value. */
+    const message = String(err && err.message);
+    const why = message.startsWith('Missing environment variable: ') ? message
+      : [err && err.name, err && err.cause && err.cause.code].filter(Boolean).join(' ') || 'Error';
+    return { ok: false, status: 0, data: null, networkError: why };
   }
 
   let data = null;
@@ -94,7 +100,9 @@ export const isEmail = (v) =>
 // and a longer minimum is worth more than a symbol requirement.
 export const isPassword = (v) => typeof v === 'string' && v.length >= 10 && v.length <= 200;
 
-export const normaliseEmail = (v) => String(v).trim().toLowerCase();
+/* Anything but a string is no address: String() throws on an object whose
+   toString is not a function, which a request body can send. */
+export const normaliseEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 
 /* The shape of the one-time code in an email link (Supabase's token_hash).
    One of the wrong shape never reaches Supabase. */
