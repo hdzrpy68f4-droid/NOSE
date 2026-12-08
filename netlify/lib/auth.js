@@ -121,8 +121,8 @@ export const normaliseEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCa
 export const TOKEN_HASH = /^[A-Za-z0-9_-]{16,256}$/;
 
 /* The six-digit code in the same emails (Supabase's {{ .Token }}, since
-   2026-11-25), typed on /account/. Six digits can be guessed where a
-   token_hash cannot, so every try is counted (the 'code' bucket below). */
+   2026-11-25), typed on /account/. Typed codes and email links are counted
+   (the 'code', 'codesite' and 'linksite' buckets). */
 export const OTP_CODE = /^\d{6}$/;
 
 // An auth request's body: a JSON object of at most 4096 characters, read by
@@ -305,8 +305,8 @@ export async function purgeExpiredSessions(now = Date.now()) {
  * store that fails lets the try through (fail open). That is acceptable for
  * login, signup and reset, where a password or an email stands behind it.
  *
- * `strict: true` (since 2026-11-25) is for the 'code' bucket only, the one
- * guard on a six-digit code: the record is read with its etag and the new
+ * `strict: true` (since 2026-11-25) is for the counts that guard an emailed
+ * code or link ('code', 'codesite', 'linksite'): the record is read with its etag and the new
  * count written only if nobody wrote in between (onlyIfNew when there was no
  * record, onlyIfMatch on its etag when there was, an ended window included).
  * A lost race, a read or a write that throws, or a write that comes back
@@ -327,11 +327,13 @@ export async function purgeExpiredSessions(now = Date.now()) {
    auth-confirm and auth-reset-finish together. Every call to Supabase comes
    from Netlify, so Supabase's own per-IP limit does not slow a guesser; this
    count is what does. */
-export const THROTTLE_BUCKETS = Object.freeze({ login: 900, signup: 3600, reset: 3600, code: 3600, codesite: 3600 });
+export const THROTTLE_BUCKETS = Object.freeze({ login: 900, signup: 3600, reset: 3600, code: 3600, codesite: 3600, linksite: 3600 });
 /* 'codesite' (since 2026-11-25) is one count for the whole site: every code
    try from every address together. It holds no address, so deleting an
    account has nothing in it to delete. */
 const SITE_BUCKET = 'codesite';
+/* 'linksite' (since 2026-12-08) is the same for the email's links. */
+const LINK_BUCKET = 'linksite';
 const plainDigest = (identity) => createHash('sha256').update(String(identity)).digest('hex').slice(0, 32);
 const throttleDigest = (identity) => {
   const secret = process.env.NOSE_THROTTLE_SECRET;
@@ -382,20 +384,27 @@ export async function deleteThrottles(email) {
   const digests = [...new Set([throttleDigest(email), plainDigest(email)])];
   for (const digest of digests)
     for (const bucket of Object.keys(THROTTLE_BUCKETS))
-      if (bucket !== SITE_BUCKET) await store.delete(`rl/${bucket}/${digest}`);
+      if (bucket !== SITE_BUCKET && bucket !== LINK_BUCKET) await store.delete(`rl/${bucket}/${digest}`);
 }
 
 /**
  * May this six-digit code try go to Supabase? Five an hour per address, then
  * a brake for the whole site: 300 tries an hour from all addresses together.
  * The per-address count alone lets someone guess across many addresses at
- * once; past the brake every code is refused until the hour ends, and the
- * email's link still works. Both counts are strict (fail closed). The site
+ * once; past the brake every code is refused until the hour ends. The email's
+ * link has a count of its own (linkTryAllowed). Both counts are strict (fail closed). The site
  * count is asked only once the address's own count allows the try.
  */
 export const codeTryAllowed = async (email) =>
   (await rateLimit('code', email, { limit: 5, windowSeconds: 3600, strict: true }))
   && rateLimit(SITE_BUCKET, 'all', { limit: 300, windowSeconds: 3600, strict: true });
+
+/**
+ * May this email link's token_hash go to Supabase? Twenty an hour for the
+ * whole site (since 2026-12-08), strict, like the code counts.
+ */
+export const linkTryAllowed = () =>
+  rateLimit(LINK_BUCKET, 'all', { limit: 20, windowSeconds: 3600, strict: true });
 
 /**
  * Delete every throttle record whose window has ended, and every record that

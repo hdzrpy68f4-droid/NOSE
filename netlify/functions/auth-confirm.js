@@ -11,7 +11,8 @@
 // email scanner that opens the link first does not use the code up, and the
 // person's browser never visits Supabase.
 // Here, for { token_hash }:
-//   1. The code is checked by Supabase (POST /verify, type signup). A used,
+//   1. The try is counted, 20 an hour for the whole site (linkTryAllowed, since
+//      2026-12-08); then Supabase checks it (POST /verify, type signup). A used,
 //      expired or made-up one is refused with one plain sentence.
 //   2. Supabase answers a good code with a session of its own. NOSE signs
 //      people in with its own sessions, so that one is ended at once (POST
@@ -43,7 +44,7 @@
 
 import {
   gotrue, readJsonBody, fromThisSite, crossSite, TOKEN_HASH, OTP_CODE,
-  isEmail, isPassword, normaliseEmail, codeTryAllowed, codeRefused,
+  isEmail, isPassword, normaliseEmail, codeTryAllowed, codeRefused, linkTryAllowed,
   readSession, destroySession, destroyAllSessions, createSession, sessionCookie,
 } from '../lib/auth.js';
 import { json, methodNotAllowed } from '../lib/http.js';
@@ -51,6 +52,11 @@ import { json, methodNotAllowed } from '../lib/http.js';
 const EXPIRED = {
   error: 'link-expired',
   message: 'This confirmation link has expired or was already used. Try signing in; if your address is not confirmed yet, signing up again with it sends a new link.',
+};
+/* Links are counted for the whole site (since 2026-12-08, linkTryAllowed). */
+const LINKS_BUSY = {
+  error: 'rate-limited',
+  message: 'Email links cannot be checked just now. Try again a little later, or type the code from the same email on the account page.',
 };
 /* A page opened before this was asked for sends none. */
 const NO_PASSWORD = {
@@ -71,6 +77,7 @@ export default async (request) => {
   const tokenHash = body.data.token_hash;
   if (tokenHash === undefined && (body.data.code !== undefined || body.data.email !== undefined)) return byCode(request, body.data);
   if (typeof tokenHash !== 'string' || !TOKEN_HASH.test(tokenHash)) return json(EXPIRED, 400);
+  if (!(await linkTryAllowed())) return json(LINKS_BUSY, 429);
 
   const verified = await gotrue('/verify', { body: { type: 'signup', token_hash: tokenHash } });
   if (verified.networkError) {

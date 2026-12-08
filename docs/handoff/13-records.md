@@ -6799,3 +6799,25 @@ mail in Gmail.
   breached password got its sentence.
 - **Netlify:** Deploy Previews set to None (Developer settings → Branches and
   deploy contexts), 2026-12-07. Branch deploys were already off.
+
+### Email links are counted, and a Supabase session sets no password, 2026-12-08
+
+- **Links are counted:** `auth-reset-finish` and `auth-confirm` count every
+  email link they check, 20 an hour for the whole site (`linkTryAllowed`,
+  bucket `linksite`, strict). The record holds no address.
+- **A Supabase session (`access_token`) sets no password.** A reset is by the
+  email's link or its typed code. The default email template's reset link
+  therefore no longer works if restored; its typed code does. "The reset page
+  works with Supabase's default email" (2026-11-15) is undone for the server;
+  `js/account` still sends the session and is answered "link expired".
+- `accounts-test` checks both; the new checks fail on the code as it was. Its
+  old default-email check watched a session that had never signed in.
+
+### Sign-in tells nobody who has an account, 2026-12-08
+
+- **Now** an unconfirmed address gets the wrong-password answer, word for word,
+  and that sentence says to press "Create account" again to be sent a code.
+- **Cost:** someone who closed the tab after signing up is no longer taken
+  straight to the code step by signing in. `js/account` still has that branch;
+  the server never sends it.
+- Not measured: whether the two paths differ in timing.
