@@ -125,7 +125,8 @@ function sameHeader(v) {
 }
 
 function explain(err) {
-  const msg = err && err.message ? err.message : String(err);
+  /* lib/db.js's scrub(): no address, host, key or quoted value reaches the screen. */
+  const msg = require('../netlify/functions/lib/db.js').scrub(err);
   if (/\b(401|403)\b/.test(msg)) return `Netlify refused the token (${msg}). It may have expired: make a new one and update NETLIFY_AUTH_TOKEN.`;
   if (/\b404\b/.test(msg)) return `Netlify does not know that site (${msg}). Check NETLIFY_SITE_ID.`;
   return msg;
