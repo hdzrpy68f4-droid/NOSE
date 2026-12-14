@@ -159,11 +159,13 @@ function child(file, limits = {}, cap = 30000) {
     catch (e) { return { ok: false, code: e.code, reason: e.reason, ms: Date.now() - t }; }
   };
   const missing = await attempt(path.join(tmp, 'no-such-worker.js'));
-  check('a worker that cannot start: the reading is made in the function itself, and is the same', [missing.ok, missing.same], [true, true]);
+  check('a worker that cannot start: the PDF is refused (start), never read without a limit', [missing.ok, missing.code, missing.reason], [false, 'NOSE_EXTRACT_LIMIT', 'start']);
   check('...with one fixed log line, naming nothing', logged, [guard.LOG.noWorker]);
   const never = await attempt(script('never.js', 'setInterval(() => {}, 1000);'), { START_MS: 300 });
-  check('a worker that never says it is ready: given up on at START_MS, then the same reading in the function',
-    [never.ok, never.same, within(never.ms, 290, 3000)], [true, true, true]);
+  check('a worker that never says it is ready: given up on at START_MS, then refused (start), not read in the function',
+    [never.ok, never.reason, within(never.ms, 290, 3000)], [false, 'start', true]);
+  const slowStart = await attempt(script('slow-start.js', "setTimeout(() => parentPort.postMessage({ type: 'ready' }), 700); parentPort.once('message', () => {});"), { START_MS: 200 });
+  check('a worker that is ready only after the start window (a loaded instance): refused (start), the PDF is not read unguarded', [slowStart.ok, slowStart.reason], [false, 'start']);
   check('...the line is not repeated for every reading', logged.length, 1);
   logged.length = 0;
   const dies = await attempt(script('dies.js', "parentPort.postMessage({ type: 'ready' }); parentPort.once('message', () => process.exit(3));"));

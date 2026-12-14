@@ -11,6 +11,7 @@
  * text extraction and the parser injected. Nothing reaches the network. */
 
 const fs = require('fs');
+const os = require('os');
 const Module = require('module');
 const path = require('path');
 const { EventEmitter } = require('events');
@@ -270,6 +271,19 @@ Module._resolveFilename = function (request, ...rest) { return request === 'pg' 
   check('...the refused ones cost this run a few seconds, not its time: no read ran past the run\'s clock',
     [took < 12000, logs.slice(logsBefore).some(l => l.includes(schedule.LOG.late))], [true, false]);
 
+  /* a reader that cannot start, or is slow to start, refuses the file - and the run goes on to the next link */
+  for (const id of ['S1', 'S2']) await addBatch(alpha, id);
+  const noStartFile = path.join(os.tmpdir(), 'nose-schedule-never-ready.js');
+  fs.writeFileSync(noStartFile, "setInterval(() => {}, 1000);");
+  const bytesS = fs.readFileSync(path.join(ROOT, 'test/fixtures/pdf/KAY-CAR-001.pdf'));
+  const viaSlowStart = await runOnce({ extract: data => extractCoaTextGuarded(data, { workerFile: noStartFile, limits: { START_MS: 200 } }), parse: undefined,
+    fetch: async url => { asked.push(url.pathname.slice(1)); return { buffer: bytesS, finalUrl: url }; } });
+  fs.unlinkSync(noStartFile);
+  const [s1, s2] = [await row('S1'), await row('S2')];
+  check('a reader that is not ready within its start window: every link is tried, each refused as a PDF that could not be read - none read without the limit',
+    [['S1', 'S2'].map(n => viaSlowStart.includes(n)), [s1, s2].map(z => [z.fetched, z.usable, z.why])],
+    [[true, true], [[true, false, [SCANNER.unreadable]], [true, false, [SCANNER.unreadable]]]]);
+
   /* ------------------------------------------------------------ the logs */
   await addBatch(alpha, 'F1');
   await sql(`update b2b.batches set coa_url = $1 where batch_id = 'F1'`, ['https://10.0.0.7/private']);
@@ -280,7 +294,7 @@ Module._resolveFilename = function (request, ...rest) { return request === 'pg' 
   dbDown = false;
   check('the logs hold fixed lines and a count: no store, link, batch or host',
     [logs.length > 0, logs.filter(l => /hidden|example|nose-test-store|https?:|\b[A-H]\d\b/.test(l))], [true, []]);
-  check('every line is one of the fixed ones', logs.filter(l => !Object.values(schedule.LOG).some(x => l.includes(x)) && !/b2b-read: \d+ read$/.test(l)), []);
+  check('every line is one of the fixed ones', logs.filter(l => !Object.values(schedule.LOG).some(x => l.includes(x)) && !l.includes(require(path.join(LIB, 'extract-guard.js')).LOG.noWorker) && !/b2b-read: \d+ read$/.test(l)), []);
   check('the schedule is hourly', (await import(require('url').pathToFileURL(path.join(ROOT, 'netlify/functions/b2b-read-scheduled.js')).href)).config.schedule, '23 * * * *');
 
   finished = true;

@@ -23,7 +23,7 @@
  *   text     more than MAX_TEXT_CHARS of text is not a lab report
  *
  * A reading that runs past any of these ends as a thrown Error whose `code` is
- * LIMIT_CODE and whose `reason` says which ('time', 'memory', 'text', 'worker').
+ * LIMIT_CODE and whose `reason` says which ('time', 'memory', 'text', 'worker', 'start').
  * lib/read-report.js catches every throw from its extractor and answers with
  * its one sentence for a PDF that could not be read, so a refused file reads to
  * the person exactly as an unreadable one always has. Nothing here is shown.
@@ -41,10 +41,13 @@
  * from the source files (a test, a script) __filename is this file. Whether a
  * deployed function can start itself like that is only known on a deploy: if
  * the worker cannot start (no __filename, a throw from the constructor, an
- * error or exit before it says it is ready), the reading is done in the
- * function itself, as it was before this file, and one fixed line says so.
- * A worker that has said it is ready and then misbehaves is refused, never
- * retried in the function.
+ * error or exit before it says it is ready, or no "ready" within START_MS),
+ * the PDF is REFUSED like one past a limit (reason 'start'), and one fixed
+ * line says so: a reading with no limit on it is what this file exists to
+ * prevent, and a loaded or cold instance must not turn the limit off. The
+ * same goes for a worker that has said it is ready and then misbehaves:
+ * refused, never retried in the function. (Until 2026-12-14 a worker that
+ * did not start meant an unguarded reading in the function itself.)
  *
  * The bytes are copied to the worker, never handed over: coa.js keeps the
  * buffer to archive it after the reading.
@@ -65,7 +68,7 @@ const LIMITS = Object.freeze({
 const LIMIT_CODE = 'NOSE_EXTRACT_LIMIT';
 const WORKER_TAG = 'nose-extract-worker-1';
 const LOG = Object.freeze({
-  noWorker: 'extract: the isolated reader could not start - reading in the function itself'
+  noWorker: 'extract: the isolated reader could not start - the PDF is refused, not read without a limit'
 });
 
 /* ------------------------------------------------------------ the worker */
@@ -174,9 +177,9 @@ async function extractCoaTextGuarded(data, opts = {}) {
     e.name = out.name;
     throw e;
   }
-  /* nostart: the reading as it was before this file. */
+  /* nostart: refused, never read without a limit. The line is logged once per instance. */
   if (!warned) { warned = true; console.error(LOG.noWorker); }
-  return require('./extract-text').extractCoaText(data);
+  throw limitError('start');
 }
 
 /* extractCoaText is the same function under the name extract-text.js gives it,
