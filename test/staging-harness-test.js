@@ -80,6 +80,8 @@ function copyTree(mutate = {}) {
   fs.mkdirSync(path.join(dir, 'netlify/functions'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'netlify/lib'), { recursive: true });
   for (const f of ['auth-signup', 'auth-confirm', 'auth-login', 'auth-reset', 'auth-reset-finish', 'auth-logout']) fs.copyFileSync(path.join(ROOT, 'netlify/functions', `${f}.js`), path.join(dir, 'netlify/functions', `${f}.js`));
+  fs.mkdirSync(path.join(dir, 'netlify/functions/lib'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'netlify/functions/lib/ops-alerts.js'), path.join(dir, 'netlify/functions/lib/ops-alerts.js'));
   for (const f of ['auth', 'http']) fs.copyFileSync(path.join(ROOT, 'netlify/lib', `${f}.js`), path.join(dir, 'netlify/lib', `${f}.js`));
   for (const [file, [from, to]] of Object.entries(mutate)) {
     const p = path.join(dir, file);
@@ -133,7 +135,7 @@ async function main() {
   check('wrong-length: shapes that are not N digits never reach the service; a code of N digits still does', r.out.filter(l => /^(reset|confirm): a code of \d+ digits/.test(l) && l.includes('verify=0; got 400 code-refused verify=0')).length === 8 && /after all of those, a code of 6 digits still reaches the service.*verify=1; got 400 code-refused verify=1 +=> PASS/.test(r.text));
   check('sign-in does not reveal accounts: wrong password and no such account answer identically', /same answer: wrong password vs no such account .*identical +=> PASS/.test(r.text));
   check('the session path: a real service session handed to the reset function is refused by this tree, as stated', /REAL service session \(the tree should: refused\).*PASS/.test(r.text));
-  check('the link hash: a real one works once and then is refused', /REAL link hash .*PASS/.test(r.text) && /link hash again \(reuse\) .*PASS/.test(r.text));
+  check('the link hash: a real one is refused by this tree and the service is not asked (the site takes the code, not the hash), and the code from the same email still works', /REAL link hash \(refused.*PASS/.test(r.text) && /made-up link hash \(refused.*PASS/.test(r.text) && /control: the code from the same email still works.*PASS/.test(r.text));
   check('expired: the control passes and the late code is refused, asking the service', /control: a fresh code, used at once.*PASS/.test(r.text) && /the code, 65 seconds after it was sent .*verify=1; got 400 code-refused verify=1 +=> PASS/.test(r.text));
   check('sign-up and confirmation by email is NOT-TESTED when codes are minted, and says why', /NOT-TESTED \(it needs the emailed code; run with --source email\)/.test(r.text));
   check('every request the functions made went to the stand-in', fake.calls.every(c => c.path.startsWith('/auth/v1/')));
@@ -146,10 +148,22 @@ async function main() {
   check('the emailed code has the stated number of digits', /emailed code has 6 digits \(as stated\) .*PASS/.test(r.text));
 
   /* ----------------------------------- the tree takes 6 digits, the project 8 */
+  /* Since 2026-12-14 the tree takes 6 to 10 digits. An older tree (pattern of six only) on a project that emails 8 is the negative: a copy with that pattern, in a child process. */
+  const baseEnv = { SBCHECK_URL: fake.url, SBCHECK_KEY: fake.cfg.publishableKey, SBCHECK_SERVICE_KEY: fake.cfg.secretKey, SBCHECK_EMAIL: 'owner@example.test', SBCHECK_CONFIRM_WORD: 'staging', SBCHECK_CONFIRM_HOST: '127.0.0.1' };
+  const sixOnly = copyTree({ 'netlify/lib/auth.js': ['export const OTP_CODE = /^\\d{6,10}$/;', 'export const OTP_CODE = /^\\d{6}$/;'] });
   fake.cfg.otpLength = 8;
-  r = await run(fake, ['--tree', ROOT, '--source', 'admin', '--digits', '8', '--only', 'recovery-code,wrong-length']);
-  check('NEGATIVE: a project that emails 8 digits, a tree that takes 6: its own FAIL row, and the rows that need a real code are NOT-TESTED',
-    r.code === 1 && /the tree takes a code of 8 digits \(it asks the service\).*FAIL \(the service was asked 0 times\)/.test(r.text) && /NOT-TESTED \(the tree refuses codes of this length\)/.test(r.text) && /refuses a code of 8 digits before it reaches the service/.test(r.text), r.text);
+  r = await child(['--tree', sixOnly, '--source', 'admin', '--digits', '8', '--only', 'recovery-code,wrong-length'], baseEnv);
+  check('NEGATIVE: a project that emails 8 digits, a tree that takes only 6: its own FAIL row, and the rows that need a real code are NOT-TESTED',
+    r.code === 1 && /the tree takes a code of 8 digits \(it asks the service\).*FAIL \(the service was asked 0 times\)/.test(r.all) && /NOT-TESTED \(the tree refuses codes of this length\)/.test(r.all) && /refuses a code of 8 digits before it reaches the service/.test(r.all), r.all);
+  fs.rmSync(sixOnly, { recursive: true, force: true });
+  fake.cfg.otpLength = 6;
+  /* the tree as it is takes 7 and 9 as well as 6 and 8 and 10 (the dashboard's length can change without a deploy): the rows say PASS */
+  for (const n of [7, 9]) {
+    fake.cfg.otpLength = n;
+    r = await run(fake, ['--tree', ROOT, '--source', 'admin', '--digits', String(n), '--only', 'recovery-code,wrong-length']);
+    check(`this tree, a project that emails ${n} digits: the tree takes them (it asks the service), 5 and 11 are refused unasked, every row PASS`,
+      r.code === 0 && !/FAIL|NOT-TESTED/.test(r.text) && new RegExp(`a code of ${n} digits \\(it asks the service\\).*PASS`).test(r.text) && /reset: a code of 11 digits.*PASS/.test(r.text) && /reset: a code of 5 digits.*PASS/.test(r.text), problems(r));
+  }
   fake.cfg.otpLength = 6;
   r = await run(fake, ['--tree', ROOT, '--source', 'admin', '--digits', '6', '--only', 'old-link', '--session-path', 'accepted']);
   check('NEGATIVE: the owner states a tree that accepts a service session; this tree refuses it, so that is FAIL', r.code === 1 && /REAL service session \(the tree should: accepted\).*FAIL \(status 400, reply link-expired\)/.test(r.text), problems(r));
@@ -166,11 +180,12 @@ async function main() {
   fake.cfg.authDown = false;
 
   /* --------------------------------------- negative controls: changed trees */
-  const base = { SBCHECK_URL: fake.url, SBCHECK_KEY: fake.cfg.publishableKey, SBCHECK_SERVICE_KEY: fake.cfg.secretKey, SBCHECK_EMAIL: 'owner@example.test', SBCHECK_CONFIRM_WORD: 'staging', SBCHECK_CONFIRM_HOST: '127.0.0.1' };
+  const base = baseEnv;
   const mutations = [
-    ['the per-address count taken out', { 'netlify/lib/auth.js': ['export const codeTryAllowed = async (email) =>', 'export const codeTryAllowed = async (email) => true || '] }, 'count', /wrong code, try 6.*FAIL \(the service was asked\)/],
-    ['the code pattern loosened to any length of 4 to 12 digits', { 'netlify/lib/auth.js': ['export const OTP_CODE = /^\\d{6}$/;', 'export const OTP_CODE = /^\\d{4,12}$/;'] }, 'wrong-length', /a code of 5 digits.*FAIL \(the service was asked\)/],
-    ['an unknown address answered differently', { 'netlify/functions/auth-login.js': ['return json(BAD_CREDENTIALS, 400);\n  }\n\n  const user', "return json(BAD_CREDENTIALS, email.startsWith('nobody') ? 401 : 400);\n  }\n\n  const user"] }, 'signin-neutral', /FAIL \(status 401\)|same answer: wrong password vs no such account .*FAIL/],
+    ['the per-address count taken out', { 'netlify/lib/auth.js': ['export async function codeTryAllowed(email) {', 'export async function codeTryAllowed(email) {\n  if (true) return true;'] }, 'count', /wrong code, try 6.*FAIL \(the service was asked\)/],
+    ['the code pattern loosened to any length of 4 to 12 digits', { 'netlify/lib/auth.js': ['export const OTP_CODE = /^\\d{6,10}$/;', 'export const OTP_CODE = /^\\d{4,12}$/;'] }, 'wrong-length', /a code of 5 digits.*FAIL \(the service was asked\)/],
+    ['a link hash handed on to the service (the reset function asks it)', { 'netlify/functions/auth-reset-finish.js': ['if (body.data.token_hash !== undefined) return json(OLD_LINK, 400);', "if (body.data.token_hash !== undefined) { await gotrue('/verify', { body: { type: 'recovery', token_hash: body.data.token_hash } }); return json(OLD_LINK, 400); }"] }, 'old-link', /REAL link hash.*FAIL|made-up link hash.*FAIL/],
+    ['an unknown address answered differently', { 'netlify/functions/auth-login.js': ['if (!res.ok) return json(BAD_CREDENTIALS, 400);', "if (!res.ok) return json(BAD_CREDENTIALS, email.startsWith('nobody') ? 401 : 400);"] }, 'signin-neutral', /FAIL \(status 401\)|same answer: wrong password vs no such account .*FAIL/],
   ];
   const trees = [];
   for (const [what, mutate, scenario, expect] of mutations) {
@@ -188,9 +203,9 @@ async function main() {
   }
   for (const n of [8, 10]) {
     fake.cfg.otpLength = n;
-    const dir = copyTree({ 'netlify/lib/auth.js': ['export const OTP_CODE = /^\\d{6}$/;', `export const OTP_CODE = /^\\d{${n}}$/;`] }); trees.push(dir);
+    const dir = copyTree({}); trees.push(dir);
     const c = await child(['--tree', dir, '--source', 'admin', '--digits', String(n), '--only', 'recovery-code,wrong-length,count,old-link'], base);
-    check(`a tree whose pattern is ${n} digits, on a project that emails ${n}: every row PASS`, c.code === 0 && !/FAIL|NOT-TESTED/.test(c.all) && new RegExp(`a code of ${n} digits \\(it asks the service\\).*PASS`).test(c.all), c.all.split('\n').filter(l => /FAIL|NOT-TESTED/.test(l)).join('\n'));
+    check(`the tree as it is, on a project that emails ${n} digits: every row PASS`, c.code === 0 && !/FAIL|NOT-TESTED/.test(c.all) && new RegExp(`a code of ${n} digits \\(it asks the service\\).*PASS`).test(c.all), c.all.split('\n').filter(l => /FAIL|NOT-TESTED/.test(l)).join('\n'));
   }
   fake.cfg.otpLength = 6;
   for (const d of trees) fs.rmSync(d, { recursive: true, force: true });

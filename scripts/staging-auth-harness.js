@@ -313,11 +313,12 @@ const SCEN = {
 
   async 'wrong-length'(S) {
     const { rep, flags } = S;
-    rep.head('wrong-length: codes of the wrong shape never reach the service and use no try');
+    rep.head('wrong-length: codes of the wrong shape (not 6 to 10 digits) never reach the service and use no try');
     const u = await newUser(S);
     if (!u) return;
     const n = flags.digits, pw = sc.newPassword();
-    const shapes = [[n - 1, 'digits'], [n + 1, 'digits'], [1, 'digits'], [40, 'digits']];
+    /* The tree takes 6 to 10 digits whatever the project sends (since 2026-12-14), so the lengths refused are those outside that range. */
+    const shapes = [[5, 'digits'], [11, 'digits'], [1, 'digits'], [40, 'digits']];
     for (const [len] of shapes) {
       row(S, `reset: a code of ${cnt(len)} digits`, await S.hit('resetFinish', { email: u.email, code: sc.randDigits(len), password: pw }), { status: 400, word: 'code-refused', verify: 0 });
       row(S, `confirm: a code of ${cnt(len)} digits`, await S.hit('confirm', { email: u.email, code: sc.randDigits(len), password: pw }), { status: 400, word: 'code-refused', verify: 0 });
@@ -361,7 +362,7 @@ const SCEN = {
     row(S, 'the RIGHT code after five tries: refused, the service is not asked', await S.hit('resetFinish', { email: u.email, code: t.code, password: pw }), { status: 400, word: 'code-refused', verify: 0 });
     row(S, 'the same address through the confirm function (the count is shared)', await S.hit('confirm', { email: u.email, code: sc.randDigits(n), password: pw }), { status: 400, word: 'code-refused', verify: 0 });
     row(S, 'another address is not affected', await S.hit('resetFinish', { email: other.email, code: sc.randDigits(n), password: pw }), { status: 400, word: 'code-refused', verify: 1 });
-    rep.note('the whole-site count (300 an hour) is not tried: it would shut every address on this storage stand-in for the run');
+    rep.note('the whole-site count (300 an hour, or 2000 when the verified-length variable says 8 or more) is not tried: it would shut every address on this storage stand-in for the run');
   },
 
   async 'old-link'(S) {
@@ -370,9 +371,9 @@ const SCEN = {
     const u = await newUser(S);
     if (!u) return;
     const pw = sc.newPassword();
-    row(S, 'confirm with a made-up link hash', await S.hit('confirm', { token_hash: '1'.repeat(56) }), { status: 400, word: 'link-expired' });
-    row(S, 'reset with a made-up link hash', await S.hit('resetFinish', { token_hash: '1'.repeat(56), password: pw }), { status: 400, word: 'link-expired' });
-    row(S, 'reset with a made-up service session', await S.hit('resetFinish', { access_token: 'aaaa.bbbb.cccc', password: pw }), { status: 400, word: 'link-expired' });
+    row(S, 'confirm with a made-up link hash (refused, the service is not asked)', await S.hit('confirm', { token_hash: '1'.repeat(56) }), { status: 400, word: 'link-expired', verify: 0 });
+    row(S, 'reset with a made-up link hash (refused, the service is not asked)', await S.hit('resetFinish', { token_hash: '1'.repeat(56), password: pw }), { status: 400, word: 'link-expired', verify: 0 });
+    row(S, 'reset with a made-up service session', await S.hit('resetFinish', { access_token: 'aaaa.bbbb.cccc', password: pw }), { status: 400, word: 'link-expired', verify: 0 });
     /* a real session, from verifying a real code straight with the service */
     const t1 = await getCode(S, 'recovery', u.email, { label: 'for the session path' });
     if (!t1) return;
@@ -386,8 +387,10 @@ const SCEN = {
     if (flags.source === 'email') { S.io.out('   waiting 61 seconds (the per-user email interval)'); await S.io.pause(61000); }
     const t2 = await getCode(S, 'recovery', u.email, { needHash: true, label: 'for the hash path (the NEWEST email)' });
     if (!t2 || !t2.hash) return rep.add('a real link hash', null, 'none', 'NOT-TESTED (no hash was given)');
-    row(S, 'reset with the REAL link hash', await S.hit('resetFinish', { token_hash: t2.hash, password: sc.newPassword() }), { status: 200, word: 'password-set' });
-    row(S, 'the same link hash again (reuse)', await S.hit('resetFinish', { token_hash: t2.hash, password: sc.newPassword() }), { status: 400, word: 'link-expired' });
+    /* Since 2026-12-14 the site no longer takes the link's hash at all: a real one is refused like a made-up one, and Supabase is not asked. */
+    row(S, 'reset with the REAL link hash (refused: the site does not take a hash; the service is not asked)', await S.hit('resetFinish', { token_hash: t2.hash, password: sc.newPassword() }), { status: 400, word: 'link-expired', verify: 0 });
+    row(S, 'confirm with the REAL link hash (refused, the service is not asked)', await S.hit('confirm', { token_hash: t2.hash }), { status: 400, word: 'link-expired', verify: 0 });
+    row(S, 'control: the code from the same email still works (the link carries it)', await S.hit('resetFinish', { email: u.email, code: t2.code, password: sc.newPassword() }), { status: 200, word: 'password-set', verify: 1 });
   },
 };
 
