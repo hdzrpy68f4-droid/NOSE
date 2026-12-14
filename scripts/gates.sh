@@ -110,6 +110,11 @@ gate 'store'          'store clean'              '^store clean$' \
   node test/store-test.js
 gate 'probe logic'    'probe-test clean'         '^probe-test clean$' \
   node test/probe-test.js
+# scripts/supabase-check.js, offline: against a stand-in project on loopback. A
+# bare gateway refusal is never a pass, a leak is a FAIL, and no key, address,
+# code or token reaches the output. Needs no secret.
+gate 'supabase check' 'supabase-check clean'     '^supabase-check clean$' \
+  node test/supabase-check-test.js
 gate 'archive wiring' 'archive-wiring clean'     '^archive-wiring clean$' \
   node test/archive-wiring-test.js
 gate 'archive scripts' 'archive-scripts clean'   '^archive-scripts clean$' \
