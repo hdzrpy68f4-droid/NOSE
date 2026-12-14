@@ -107,6 +107,7 @@ const utcDay = () => new Date().toISOString().slice(0, 10);
 const realParseCoa = require(PARSE).parseCoa;   // kept for the corpus check
 const version = require(path.join(FN, 'lib/version.js'));
 const archive = require(path.join(FN, 'lib/archive.js'));
+const ops = require(path.join(FN, 'lib/ops-alerts.js'));
 const { ARCHIVE_DEADLINE_MS, ARCHIVE_BUDGET_MS, ARCHIVE_MIN_MS } = archive.ARCHIVE_LIMITS;
 
 const PDF = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(700, 0x20)]);
@@ -200,13 +201,18 @@ const fakePdfStore = new Proxy({
   put: (store, sha256, bytes, meta) => { pdfCalls.push({ store, sha256, bytes, meta }); return pdfBehaviour(); }
 }, { get: (t, k) => { if (!(k in t) && typeof k === 'string') pdfStoreOther.push(k); return t[k]; } });
 const calls = [];
-let saveBehaviour = () => Promise.resolve({ parseWritten: true });
+/* What nose.save_scan answers for a document it has just written. Every test
+   that wants the PDF written has the database say so, as it really does: an
+   answer without a document in it is no confirmation (lib/archive.js). */
+const NEW_DOC = { documentId: 5, documentWritten: true, matchedBy: 'new', extractionId: 5, extractionWritten: true, parseId: 5, parseWritten: true };
+const SAME_BYTES = { documentId: 5, documentWritten: false, matchedBy: 'bytes', extractionId: 5, extractionWritten: false, parseId: 5, parseWritten: false };
+let saveBehaviour = () => Promise.resolve(NEW_DOC);
 const fakeStore = { saveScan: (payload, opts) => { calls.push({ payload, opts }); return saveBehaviour(); } };
 
 const reset = () => {
   pdfCalls.length = 0; calls.length = 0;
   pdfBehaviour = () => Promise.resolve({ written: true });
-  saveBehaviour = () => Promise.resolve({ parseWritten: true });
+  saveBehaviour = () => Promise.resolve(NEW_DOC);
 };
 
 /* The three headers every JSON reply carries, and the two fixed bodies. */
@@ -255,11 +261,11 @@ async function main() {
   install(PDF_STORE, fakePdfStore);
   version.pin(PRODUCTION);
 
-  await test('production without NOSE_DB_URL: the PDF is kept, the database half is a no-op, store.js never loads', async () => {
+  await test('production without NOSE_DB_URL: no PDF kept (the database has not said), the database half is a no-op, store.js never loads', async () => {
     reset();
     const { value, lines } = await quietly(() => scan());
     assert.deepStrictEqual(value, baseline);
-    assert.strictEqual(pdfCalls.length, 1);
+    assert.strictEqual(pdfCalls.length, 0, 'a PDF was written without the database\'s word');
     assert.ok(!(STORE in require.cache), 'store.js was loaded');
     assert.ok(!loaded('pg'), 'pg was loaded');
     assert.deepStrictEqual(lines, [], 'a database that is not configured is not a failure');
@@ -378,49 +384,57 @@ async function main() {
     noDetail(lines[0]);
   });
 
-  await test('the database write fails: the same reply, the PDF still kept, one log line with no detail', async () => {
+  await test('the database write fails: the same reply, no PDF written (the database has not said), one log line with no detail', async () => {
     reset();
     saveBehaviour = () => Promise.reject(new Error('connect ECONNREFUSED 10.1.2.3:6543 aws-0-us-east-1.pooler.supabase.com'));
     const { value, lines } = await quietly(() => scan());
     assert.deepStrictEqual(value, baseline);
-    assert.strictEqual(pdfCalls.length, 1, 'the PDF write depended on the database write');
+    assert.strictEqual(pdfCalls.length, 0, 'the PDF was written although the database did not answer');
     assert.strictEqual(lines.length, 1, `logged: ${JSON.stringify(lines)}`);
     assert.match(lines[0], /database:/);
     assert.ok(!/10\.1\.2\.3/.test(lines[0]), 'an IP address was logged');
     noDetail(lines[0]);
   });
 
-  await test('both fail: the same reply, still one log line', async () => {
+  await test('both would fail: the same reply, one log line; the PDF is not even tried, as the database did not answer', async () => {
     reset();
     pdfBehaviour = () => Promise.reject(new Error('blobs down'));
     saveBehaviour = () => Promise.reject(new Error('database down'));
     const { value, lines } = await quietly(() => scan());
     assert.deepStrictEqual(value, baseline);
+    assert.strictEqual(pdfCalls.length, 0);
     assert.strictEqual(lines.length, 1, `logged: ${JSON.stringify(lines)}`);
-    assert.match(lines[0], /pdf:.*database:/);
+    assert.match(lines[0], /^coa: archive incomplete.*database:/);
+    assert.ok(!/pdf:/.test(lines[0]));
   });
 
-  for (const [which, hangPdf] of [['PDF', true], ['database', false]]) {
-    await test(`the ${which} write hangs: the same reply within the ${ARCHIVE_BUDGET_MS}ms budget, the other write done`, async () => {
-      reset();
-      let otherDone = false;
-      if (hangPdf) {
-        pdfBehaviour = () => new Promise(() => {});
-        saveBehaviour = () => Promise.resolve({ parseWritten: true }).then(r => { otherDone = true; return r; });
-      } else {
-        saveBehaviour = () => new Promise(() => {});
-        pdfBehaviour = () => Promise.resolve({ written: true }).then(r => { otherDone = true; return r; });
-      }
-      const t0 = Date.now();
-      const { value, lines } = await quietly(() => scan(), ARCHIVE_BUDGET_MS + 1500);
-      const took = Date.now() - t0;
-      assert.deepStrictEqual(value, baseline);
-      assert.ok(took < ARCHIVE_BUDGET_MS + 400, `the reply took ${took}ms`);
-      assert.ok(otherDone, `the other write did not finish while the ${which} write hung`);
-      assert.strictEqual(lines.length, 1);
-      assert.match(lines[0], /timed out/);
-    });
-  }
+  await test(`the PDF write hangs: the same reply within the ${ARCHIVE_BUDGET_MS}ms budget, the database write done`, async () => {
+    reset();
+    let dbDone = false;
+    pdfBehaviour = () => new Promise(() => {});
+    saveBehaviour = () => Promise.resolve(NEW_DOC).then(r => { dbDone = true; return r; });
+    const t0 = Date.now();
+    const { value, lines } = await quietly(() => scan(), ARCHIVE_BUDGET_MS + 1500);
+    const took = Date.now() - t0;
+    assert.deepStrictEqual(value, baseline);
+    assert.ok(took < ARCHIVE_BUDGET_MS + 400, `the reply took ${took}ms`);
+    assert.ok(dbDone, 'the database write did not finish while the PDF write hung');
+    assert.strictEqual(lines.length, 1);
+    assert.match(lines[0], /timed out/);
+  });
+
+  await test(`the database write hangs: the same reply within its half of the budget, and no PDF written - nothing to write it on`, async () => {
+    reset();
+    saveBehaviour = () => new Promise(() => {});
+    const t0 = Date.now();
+    const { value, lines } = await quietly(() => scan(), ARCHIVE_BUDGET_MS + 1500);
+    const took = Date.now() - t0;
+    assert.deepStrictEqual(value, baseline);
+    assert.ok(took < ARCHIVE_BUDGET_MS * archive.DATABASE_SHARE + 400, `the reply took ${took}ms`);
+    assert.strictEqual(pdfCalls.length, 0, 'the PDF was written although the database never answered');
+    assert.strictEqual(lines.length, 1);
+    assert.match(lines[0], /database write timed out/);
+  });
 
   await test(`both writes hang: the same reply within the ${ARCHIVE_BUDGET_MS}ms budget - they run together, not in turn`, async () => {
     reset();
@@ -431,6 +445,7 @@ async function main() {
     const took = Date.now() - t0;
     assert.deepStrictEqual(value, baseline);
     assert.ok(took < ARCHIVE_BUDGET_MS + 400, `the reply took ${took}ms - were the writes run one after the other?`);
+    assert.strictEqual(pdfCalls.length, 0);
     assert.strictEqual(lines.length, 1);
   });
 
@@ -450,7 +465,7 @@ async function main() {
   await test('a PDF already stored is not rewritten, and that is not a failure', async () => {
     reset();
     pdfBehaviour = () => Promise.resolve({ written: false });
-    saveBehaviour = () => Promise.resolve({ parseWritten: false });
+    saveBehaviour = () => Promise.resolve(SAME_BYTES);
     const { value, lines } = await quietly(() => scan());
     assert.deepStrictEqual(value, baseline);
     assert.deepStrictEqual(lines, []);
@@ -496,24 +511,45 @@ async function main() {
     });
   }
 
-  await test('the database down: the PDF is still written, for backfill to save later', async () => {
-    reset();
-    saveBehaviour = () => Promise.reject(new Error('database down'));
-    const out = (await quietly(() => archive.archiveScan(PDF, SOURCE, TEXT, USABLE, Date.now() + 5000))).value;
-    assert.strictEqual(pdfCalls.length, 1);
-    assert.deepStrictEqual([out.kept, out.pdf, out.db], [true, 'written', 'failed']);
-  });
+  /* FH-3 (2026-12-14): until then a database that failed or was late still
+     got the PDF written, for backfill - past the daily cap and past a removal
+     whenever the answer that said so did not arrive. */
+  for (const [what, behave, expectDb] of [
+    ['is down', () => Promise.reject(new Error('database down')), 'failed'],
+    ['answers too late', () => new Promise(r => setTimeout(() => r({ capped: true }), 1500)), 'failed'],
+    ['never answers', () => new Promise(() => {}), 'failed'],
+    ['answers with nothing in it', () => Promise.resolve({}), 'nothing new'],
+    ['answers without a document', () => Promise.resolve({ parseWritten: true }), 'parse written'],
+    ['answers a document of no known kind', () => Promise.resolve({ documentId: 5, matchedBy: 'new-ish' }), 'nothing new']
+  ]) {
+    await test(`the database ${what}: no PDF written, nothing kept`, async () => {
+      reset();
+      saveBehaviour = behave;
+      const out = (await quietly(() => archive.archiveScan(PDF, SOURCE, TEXT, USABLE, Date.now() + 5000))).value;
+      assert.strictEqual(pdfCalls.length, 0, 'a PDF was written without the database confirming its document');
+      assert.deepStrictEqual([out.kept, out.pdf, out.db], [false, 'not kept', expectDb]);
+    });
+  }
 
-  await test('the database gets half the budget; a hung database leaves the PDF the other half', async () => {
+  await test('the database gets half the budget; a hung database ends the pair there - no PDF write follows', async () => {
     reset();
     saveBehaviour = () => new Promise(() => {});
     const t0 = Date.now();
-    let startedAt = null;
-    pdfBehaviour = () => { startedAt = Date.now() - t0; return Promise.resolve({ written: true }); };
     const out = (await quietly(() => archive.archiveScan(PDF, SOURCE, TEXT, USABLE, t0 + 5000))).value;
+    const took = Date.now() - t0;
     assert.ok(calls[0].opts.timeoutMs === ARCHIVE_BUDGET_MS * archive.DATABASE_SHARE, `database timeoutMs ${calls[0].opts.timeoutMs}`);
-    assert.ok(startedAt !== null && startedAt < ARCHIVE_BUDGET_MS * archive.DATABASE_SHARE + 150, `the PDF write started at ${startedAt}ms`);
-    assert.deepStrictEqual([out.pdf, out.db], ['written', 'failed']);
+    assert.ok(took < ARCHIVE_BUDGET_MS * archive.DATABASE_SHARE + 300, `took ${took}ms`);
+    assert.strictEqual(pdfCalls.length, 0);
+    assert.deepStrictEqual([out.pdf, out.db], ['not kept', 'failed']);
+  });
+
+  await test('a slow remote server cannot get a PDF written past the cap: with little time left the database is cut short, and then nothing is written', async () => {
+    reset();
+    saveBehaviour = () => new Promise(r => setTimeout(() => r({ capped: true }), 700));
+    const t0 = Date.now();
+    const out = (await quietly(() => archive.archiveScan(PDF, SOURCE, TEXT, USABLE, t0 + 800))).value;
+    assert.strictEqual(pdfCalls.length, 0, 'the PDF was written past the cap');
+    assert.deepStrictEqual([out.kept, out.pdf], [false, 'not kept']);
   });
 
   await test('no connect step: a production scan asks the PDF store for open and put alone, the database write as before', async () => {
@@ -634,8 +670,19 @@ async function main() {
     assert.deepStrictEqual([out.kept, out.reason, out.pdf, out.db, out.copyOf, out.failed], [false, 'withheld', 'not kept', 'withheld', null, []]);
   });
 
+  /* The cap raises one alert a day (lib/ops-alerts.js), and only the cap does. */
+  const alertWrites = [];
+  const alertStore = {
+    async setJSON(key, value, opts) { alertWrites.push({ key, value, opts }); return { modified: true, etag: '"e"' }; },
+    async getWithMetadata() { return null; }
+  };
+  const CAPPED = { capped: true, documentId: null, documentWritten: false, matchedBy: null, extractionId: null, extractionWritten: false, parseId: null, parseWritten: false };
+  const CAP_LINE = 'coa: archive at its daily cap - nothing kept, reply unaffected';
+  const OPS_LINE = 'ops-alerts: an alert could not be recorded';
+
   await test('the daily cap - the database kept nothing: no PDF written, the same reply, one fixed log line', async () => {
-    reset();
+    reset(); ops._forgetRaised();
+    ops._setStoreFactory(() => alertStore);
     saveBehaviour = () => Promise.resolve({ capped: true, documentId: null, documentWritten: false, matchedBy: null,
                                             extractionId: null, extractionWritten: false, parseId: null, parseWritten: false });
     const { value, lines } = await quietly(() => scan());
@@ -645,6 +692,63 @@ async function main() {
     noDetail(lines[0]);
     const out = (await quietly(() => archive.archiveScan(PDF, SOURCE, TEXT, USABLE, Date.now() + 5000))).value;
     assert.deepStrictEqual([out.kept, out.reason, out.pdf, out.db, out.failed], [false, 'daily cap', 'not kept', 'daily cap', []]);
+  });
+
+  await test('the daily cap raises one archive-cap alert for the UTC day, in the alert store, and the reply is the same', async () => {
+    reset(); ops._forgetRaised(); alertWrites.length = 0;
+    ops._setStoreFactory(() => alertStore);
+    saveBehaviour = () => Promise.resolve(CAPPED);
+    const { value, lines } = await quietly(() => scan());
+    assert.deepStrictEqual(value, baseline);
+    assert.deepStrictEqual(lines, [CAP_LINE], 'the cap path logged more or less than its one fixed line');
+    assert.deepStrictEqual(alertWrites.map(w => w.key), [`archive-cap/${utcDay()}/${utcDay()}`]);
+    assert.strictEqual(alertWrites[0].opts.onlyIfNew, true);
+    assert.deepStrictEqual(Object.keys(alertWrites[0].value).sort(), ['at', 'count']);
+    for (let i = 0; i < 4; i++) await quietly(() => scan());
+    assert.strictEqual(alertWrites.length, 1, 'five capped scans in one minute wrote the alert more than once');
+    assert.strictEqual(pdfCalls.length, 0);
+  });
+
+  await test('...a store that never answers: the same reply, at most the alert limit later, one more fixed line', async () => {
+    reset(); ops._forgetRaised(); alertWrites.length = 0;
+    ops._setStoreFactory(() => ({ setJSON: () => new Promise(() => {}) }));
+    saveBehaviour = () => Promise.resolve(CAPPED);
+    const t0 = Date.now();
+    const { value, lines } = await quietly(() => scan(), 5000);
+    assert.deepStrictEqual(value, baseline);
+    assert.ok(Date.now() - t0 < 1100, `the reply took ${Date.now() - t0}ms`);
+    assert.deepStrictEqual(lines, [CAP_LINE, OPS_LINE]);
+  });
+
+  await test('...a store that throws, or Blobs missing altogether: the same reply, the same two lines, nothing of the error', async () => {
+    for (const factory of [() => ({ setJSON: async () => { throw new Error('connect ECONNREFUSED 10.1.2.3:6543 SECRET-MARKER'); } }),
+                           () => { throw new Error('The environment has not been configured to use Netlify Blobs'); }]) {
+      reset(); ops._forgetRaised();
+      ops._setStoreFactory(factory);
+      saveBehaviour = () => Promise.resolve(CAPPED);
+      const { value, lines } = await quietly(() => scan());
+      assert.deepStrictEqual(value, baseline);
+      assert.deepStrictEqual(lines, [CAP_LINE, OPS_LINE]);
+    }
+  });
+
+  await test('nothing but the cap raises it: a new document, a copy, the same bytes, a withheld file, a failed database', async () => {
+    reset(); ops._forgetRaised(); alertWrites.length = 0;
+    ops._setStoreFactory(() => alertStore);
+    for (const behave of [() => Promise.resolve(NEW_DOC), () => Promise.resolve({ ...SAME_BYTES, matchedBy: 'text' }), () => Promise.resolve(SAME_BYTES),
+                          () => Promise.resolve({ ...CAPPED, capped: undefined, withheld: true }), () => Promise.reject(new Error('down'))]) {
+      saveBehaviour = behave;
+      await quietly(() => scan());
+    }
+    assert.deepStrictEqual(alertWrites, []);
+    assert.strictEqual(calls.length, 5);
+  });
+
+  await test('the alert is handed no request: the call site gives it the kind and the UTC day, nothing else', async () => {
+    const src = fs.readFileSync(path.join(FN, 'lib/archive.js'), 'utf8');
+    assert.strictEqual((src.match(/raiseAlert\(/g) || []).length, 1);
+    assert.strictEqual((src.match(/raiseAlert\('archive-cap', utcDay\(\)\)/g) || []).length, 1);
+    ops._setStoreFactory(null);
   });
 
   await test('the seed path: a withheld fixture is skipped with its reason, as a non-report is', async () => {

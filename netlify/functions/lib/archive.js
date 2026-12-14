@@ -18,11 +18,12 @@
  *   what was read    Postgres, through nose.save_scan    (lib/store.js)
  *   the PDF itself   Netlify Blobs, store "coa-pdf"      (lib/pdf-store.js)
  *
- * DATABASE FIRST. save_scan says which document the scan belongs to: a new
- * one, the one with these very bytes, or an earlier document holding the same
- * text - a portal that builds its PDF at the moment of download (Method
- * Testing Labs') hands over new bytes for the same report every time
- * (PARSER-HANDOFF s13). The PDF is then written unless it is such a copy:
+ * DATABASE FIRST, AND THE DATABASE DECIDES. save_scan says which document the
+ * scan belongs to: a new one, the one with these very bytes, or an earlier
+ * document holding the same text - a portal that builds its PDF at the moment
+ * of download (Method Testing Labs') hands over new bytes for the same report
+ * every time (PARSER-HANDOFF s13). The PDF is written only when the database
+ * has said, in time, that it holds this file's document and it is not a copy:
  *
  *   database stored a new document          PDF written
  *   database matched these same bytes       PDF written - a no-op when it is
@@ -34,14 +35,24 @@
  *     its text, was removed by hand         out (scripts/remove-document.js)
  *   database said CAPPED - today's new      PDF not written: above the cap
  *     documents from live scans are full    nothing is kept
- *   database failed, timed out, or is not   PDF written, so backfill-from-
- *     configured                            blobs.js can still save it later
+ *   database failed, timed out, answered    PDF not written: without the
+ *     in no usable shape, or is not         database's word the file may be one
+ *     configured                            it has refused or one that was
+ *                                           removed, and nothing here can tell.
+ *                                           The report is kept when someone
+ *                                           scans it again.
+ *
+ * Until 2026-12-14 the last row wrote the PDF anyway, so that
+ * scripts/backfill-from-blobs.js could save it later. That kept a file past the
+ * daily cap and past a removal whenever the database was slow or down, against
+ * the privacy page's "nothing more is kept" and "the same file is not stored
+ * again".
  *
  * BOUNDED TOGETHER: the database gets at most half of timeoutMs, and the PDF
  * whatever is left of the whole, so neither a hung database nor a hung Blobs
- * write can take the pair past timeoutMs. A database that hangs still leaves
- * the PDF its half. scripts/archive-health.js reports a file that one half
- * has and the other lacks.
+ * write can take the pair past timeoutMs. A database that hangs now leaves no
+ * PDF at all, the answer being the condition for it. scripts/archive-health.js
+ * reports a file that one half has and the other lacks.
  *
  * WHAT IS KEPT: a lab report, by TWO of its three signs (labReportSigns,
  * below) - one is not enough, since a receipt or a product label can name a
@@ -70,6 +81,7 @@
 const crypto = require('crypto');
 const { buildInfo } = require('./version');
 const { scrub } = require('./db');
+const { raiseAlert } = require('./ops-alerts');
 
 const MAX_TEXT = 256 * 1024;        // real reports run 2-30KB of text
 const DEFAULT_TIMEOUT_MS = 2000;
@@ -195,9 +207,19 @@ async function storeScan(scan, {
      the report's own, kept under the report's fingerprint. */
   const copyOf = saved && saved.matchedBy === 'text' ? saved.documentId : null;
 
+  /* The only answers that let the PDF be written: the database holds this
+     file's own document - it wrote it (matchedBy 'new') or found these very
+     bytes (matchedBy 'bytes'). Anything else - an error, a timeout, no
+     database, an answer of another shape - is no confirmation, and the PDF is
+     not written. */
+  const confirmed = !!saved && saved.documentId != null &&
+                    (saved.matchedBy === 'new' || saved.matchedBy === 'bytes');
+
   let pdf;
   if (copyOf != null) {
     pdf = { status: 'skipped' };
+  } else if (!confirmed) {
+    pdf = { status: 'unconfirmed' };
   } else {
     const left = deadline - Date.now();
     pdf = left < MIN_PDF_MS
@@ -214,8 +236,9 @@ async function storeScan(scan, {
   if (db.status === 'rejected') failed.push(`database: ${scrub(db.reason)}`);
 
   return {
-    kept: pdf.status === 'fulfilled' || !!saved,
+    kept: confirmed || copyOf != null,
     pdf: pdf.status === 'skipped' ? 'copy, not kept'
+      : pdf.status === 'unconfirmed' ? 'not kept'
       : pdf.status === 'rejected' ? 'failed' : pdf.value.written ? 'written' : 'already stored',
     db: db.status === 'rejected' ? 'failed'
       : db.value === NOT_CONFIGURED ? NOT_CONFIGURED
@@ -266,8 +289,8 @@ const archiveOn = () => buildInfo().deployContext === 'production';
  * a copy of a report it already holds, by its text (a portal that builds its
  * PDF at the moment of download), or answered that it keeps nothing: the file
  * was removed by hand and is withheld, or today's cap on new documents is
- * reached. Either write can fail; a failed database still leaves the PDF
- * written, for backfill.
+ * reached. Either write can fail. A database that fails or does not answer in
+ * time leaves no PDF either: the database's word is what lets one be written.
  *
  * HOW IT STAYS OUT OF THE WAY:
  *   - production only (archiveOn): previews and local runs store nothing
@@ -283,8 +306,11 @@ const archiveOn = () => buildInfo().deployContext === 'production';
  * archive exist to prevent. A withheld file logs nothing at all: a line saying
  * one was scanned again would tie a removed report to a request in those logs.
  * Reaching the daily cap logs one fixed line, with nothing about the report,
- * so a day the archive stopped filling can be seen. The lines still begin
- * "coa:", the function they come from.
+ * so a day the archive stopped filling can be seen, and raises one alert for
+ * the UTC day (lib/ops-alerts.js, kind archive-cap: one entry a day, whatever
+ * the number of scans), which the operator's daily check turns into an email.
+ * The alert is best effort and bounded: the reply is the same with or without
+ * it. The lines still begin "coa:", the function they come from.
  */
 async function archiveScan(buffer, finalUrl, text, result, deadline){
   const left = deadline - Date.now();
@@ -296,8 +322,10 @@ async function archiveScan(buffer, finalUrl, text, result, deadline){
       { timeoutMs: Math.min(ARCHIVE_BUDGET_MS, left) });
     if (outcome.failed && outcome.failed.length)
       console.error('coa: archive incomplete, reply unaffected:', outcome.failed.join('; '));
-    if (outcome.db === DAILY_CAP)
+    if (outcome.db === DAILY_CAP) {
       console.error('coa: archive at its daily cap - nothing kept, reply unaffected');
+      await raiseAlert('archive-cap', utcDay());
+    }
     return outcome;
   } catch (err) {
     console.error('coa: archive skipped, reply unaffected:', scrub(err));
