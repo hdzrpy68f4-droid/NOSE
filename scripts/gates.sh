@@ -167,6 +167,10 @@ gate 'restore drill'  'restore-drill clean'      '^restore-drill clean$' \
   node test/restore-drill-test.js
 gate 'catalog alert'    'catalog-alert clean'      '^catalog-alert clean$' \
   node test/catalog-alert-test.js
+# The operator's alert record (lib/ops-alerts.js), the public yes-or-no
+# (ops-status.js) and the daily purge of old entries: Blobs stood in for.
+gate 'ops alerts'     'ops-alerts clean'         '^ops-alerts clean$' \
+  node test/ops-alerts-test.js
 gate 'b2b restore'    'b2b-restore clean'        '^b2b-restore clean$' \
   node test/b2b-restore-test.js
 gate 'b2b rank'       'b2b-rank clean'           '^b2b-rank clean$' \

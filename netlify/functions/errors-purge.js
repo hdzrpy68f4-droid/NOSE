@@ -8,13 +8,29 @@
 
 import { getStore } from '@netlify/blobs';
 import { ERRORS_STORE } from '../lib/beacon.js';
+import ops from './lib/ops-alerts.js';
 
 export const config = { schedule: '@daily' };
 
 const RETAIN_DAYS = 90;
 const CONCURRENCY = 10;
 
+/* The operator's alert record (lib/ops-alerts.js) keeps an entry for 72 hours.
+   This daily run is what removes the older ones, so the store never grows.
+   Its own failure changes nothing about the purge below: one fixed line, no
+   detail. Nothing is logged when it deleted nothing. */
+async function purgeOpsAlerts() {
+  try {
+    const store = getStore({ name: ops.STORE_NAME, consistency: 'strong' });
+    const { deleted, failed } = await ops.purgeAlerts(Date.now(), { store });
+    if (deleted || failed) console.log('[errors-purge] ops alerts', { deleted, failed });
+  } catch {
+    console.error('[errors-purge] ops alerts could not be purged');
+  }
+}
+
 export default async () => {
+  await purgeOpsAlerts();
   const cutoff = new Date(Date.now() - RETAIN_DAYS * 24 * 3600e3).toISOString().slice(0, 10);
   const store = getStore(ERRORS_STORE);
 
