@@ -305,18 +305,25 @@ function preRegistration({ rel, values, firstDay, git }) {
 
 const VOTE_TAIL = /^[0-9a-f]{32}$/;
 
-/* `cap` is the daily cap the site ran with (lib/b2b-votes.js, dailyCap()): B2B_VOTE_DAILY_CAP, else 100. A day holding that many
-   votes is named. Before 2026-12-14 this compared with the default 100 whatever the site's variable said. */
+/* A day is named when the site recorded that it reached its cap (a key votes/<slug>/capped/<day>/<cap>, lib/b2b-votes.js: it holds
+   the cap that was in force, and it shows a day that lost votes yet ended below the cap), or, with no record, when it holds as many
+   votes as `cap` - the cap this report was given (dailyCap(): B2B_VOTE_DAILY_CAP, else 100). Before 2026-12-14 the report compared
+   with the default 100 whatever the site had run with, and could not see a day below its cap. */
 async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.dailyCap() } = {}) {
   const prefix = b2bVotes.storePrefix(slug);
   const keys = await b2bVotes.storeVoteKeys(store, slug);
   const counts = Object.fromEntries(b2bVotes.BANDS.map(b => [b, { up: 0, down: 0 }]));
   const perDay = Object.create(null);
+  const recorded = Object.create(null);
   let outside = 0;
   let unread = 0;
   for (const key of keys) {
     const parts = key.startsWith(prefix) ? key.slice(prefix.length).split('/') : [];
     const [band, vote, day, tail] = parts;
+    if (parts.length === 3 && band === b2bVotes.CAPPED && isDay(vote) && /^\d{1,6}$/.test(day)) {
+      if (vote >= firstDay && vote <= lastDay) (recorded[vote] = recorded[vote] || []).push(Number(day));
+      continue;
+    }
     if (parts.length !== 4 || !b2bVotes.BANDS.includes(band) || !b2bVotes.VOTES.includes(vote) || !isDay(day) || !VOTE_TAIL.test(tail)) {
       unread++;
       continue;
@@ -325,8 +332,8 @@ async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.da
     counts[band][vote]++;
     perDay[day] = (perDay[day] || 0) + 1;
   }
-  const capped = Object.keys(perDay).filter(d => perDay[d] >= cap).sort();
-  return { counts, outside, unread, capped, cap, listed: keys.length };
+  const capped = [...new Set([...Object.keys(recorded), ...Object.keys(perDay).filter(d => perDay[d] >= cap)])].sort();
+  return { counts, outside, unread, capped, cap, recorded, perDay, listed: keys.length };
 }
 
 /* ======================================================== the statistics */
@@ -688,8 +695,10 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   log(voted.length === b2bVotes.BANDS.length
     ? `  As read, the up share falls from ${top} to ${bottom}, band by band: ${falls ? 'yes' : 'no'} (shown, not tested).`
     : '  As read: not every band has votes, so the order of the four is not shown.');
-  log(`  Days that reached the daily cap of ${thousands(voteData.cap)} votes: ${voteData.capped.length ? `${voteData.capped.join(', ')} - votes past the cap are refused, so a day like that may be undercounted` : 'none'}.`);
-  log(`  ${voteData.cap === b2bVotes.DEFAULT_DAILY_CAP ? `The cap compared against is the default, ${b2bVotes.DEFAULT_DAILY_CAP}` : 'The cap compared against is B2B_VOTE_DAILY_CAP as set where this report ran'}: it must be the cap the site ran with on those days, which NOSE does not record.`);
+  const reached = d => (voteData.recorded[d]
+    ? `${d} (cap ${[...new Set(voteData.recorded[d])].sort((x, y) => x - y).join(' and ')}, recorded by the site)`
+    : `${d} (holds ${thousands(voteData.perDay[d])} votes, the cap given to this report, ${thousands(voteData.cap)}; the site kept no record of it)`);
+  log(`  Days that reached the daily cap: ${voteData.capped.length ? `${voteData.capped.map(reached).join(', ')} - votes past the cap are refused, so a day like that may be undercounted` : 'none'}.`);
   if (voteData.outside) log(`  Votes on days outside the pilot, not counted: ${thousands(voteData.outside)}.`);
   if (voteData.unread) log(`  Keys not in the vote layout, not counted: ${thousands(voteData.unread)}.`);
   log('');

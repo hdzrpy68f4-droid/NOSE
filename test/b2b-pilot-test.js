@@ -548,7 +548,7 @@ async function main() {
     [{ Strong: { up: 40, down: 10 }, Good: { up: 130, down: 20 }, Moderate: { up: 25, down: 35 }, Low: { up: 20, down: 60 } },
       '  Votes on days outside the pilot, not counted: 16.', '  Keys not in the vote layout, not counted: 1.']);
   check('...a day that reached the cap of 100 is named: votes past it are refused, so it may be undercounted',
-    line(vm.lines, '  Days that reached'), '  Days that reached the daily cap of 100 votes: 2026-08-20 - votes past the cap are refused, so a day like that may be undercounted.');
+    line(vm.lines, '  Days that reached'), '  Days that reached the daily cap: 2026-08-20 (holds 100 votes, the cap given to this report, 100; the site kept no record of it) - votes past the cap are refused, so a day like that may be undercounted.');
   /* The cap in force, not the default (the fault in the report, found 2026-12-14): a day is named when it holds as
      many votes as the cap the function was run with - B2B_VOTE_DAILY_CAP, whole numbers up to 100000, else 100. */
   const capDays = async (cap, n) => (await run({ text: known, repo, cap, store: voteStore(votes([['Good', 'up', '2026-08-20', n]])) }));
@@ -562,7 +562,27 @@ async function main() {
   check('a cap set above the default: a day of 100 votes is not named at a cap of 200, a day of 200 is; the default stays 100',
     [c200.out.bands.capped, c200full.out.bands.capped, c100.out.bands.capped], [[], ['2026-08-20'], ['2026-08-20']]);
   check('...and the line says which cap it compared against',
-    [line(c50.lines, '  Days that reached'), line(c200.lines, '  Days that reached')].map(l => /^ {2}Days that reached the daily cap of (50|200) votes: /.test(l) ? l.match(/cap of (\d+)/)[1] : l), ['50', '200']);
+    [line(c50.lines, '  Days that reached'), line(c200.lines, '  Days that reached')],
+    ['  Days that reached the daily cap: 2026-08-20 (holds 50 votes, the cap given to this report, 50; the site kept no record of it) - votes past the cap are refused, so a day like that may be undercounted.',
+      '  Days that reached the daily cap: none.']);
+  /* A record the site leaves when a day reaches its cap (lib/b2b-votes.js): it names the day and the cap in force. Votes
+     taking themselves back together can leave a day below its cap, and a day at its cap may have lost nothing - keys of
+     votes cannot tell; the record can. */
+  const marked = async (extra, count = 99, over = {}) => run({ text: known, repo, store: voteStore([...votes([['Good', 'up', '2026-08-20', count]]), ...extra]), ...over });
+  const m99 = await marked([b2bVotes.cappedKey('test-shop', '2026-08-20', 100)]);
+  check('a day the site recorded as at its cap is named though it holds fewer votes - 99 of a cap of 100, as votes taking themselves back can leave it',
+    [m99.out.bands.capped, m99.out.bands.unread, line(m99.lines, '  Days that reached')],
+    [['2026-08-20'], 0, '  Days that reached the daily cap: 2026-08-20 (cap 100, recorded by the site) - votes past the cap are refused, so a day like that may be undercounted.']);
+  check('...a day of 99 with no record is not named, and the record is not a vote: not counted among them, nor among the keys of another layout',
+    [(await marked([])).out.bands.capped, m99.out.bands.counts.Good.up, m99.out.voteTotals.Good], [[], 99, 99]);
+  const mOther = await marked([b2bVotes.cappedKey('test-shop', '2026-07-01', 100), b2bVotes.cappedKey('test-shop', '2026-10-01', 100), b2bVotes.cappedKey('other-shop', '2026-08-20', 100)]);
+  check('...a record of another store, or of a day outside the pilot, names nothing and is not counted anywhere',
+    [mOther.out.bands.capped, mOther.out.bands.unread, mOther.out.bands.outside], [[], 0, 0]);
+  const mTwo = await marked([b2bVotes.cappedKey('test-shop', '2026-08-20', 100), b2bVotes.cappedKey('test-shop', '2026-08-20', 50)]);
+  check('...a day recorded under two caps says both', line(mTwo.lines, '  Days that reached'),
+    '  Days that reached the daily cap: 2026-08-20 (cap 50 and 100, recorded by the site) - votes past the cap are refused, so a day like that may be undercounted.');
+  check('...and a malformed record is a key of another layout, counted apart',
+    [(await marked(['votes/test-shop/capped/2026-08-20/abc', 'votes/test-shop/capped/2026-08-20'])).out.bands.unread], [2]);
   check('...and the up share no longer falls band by band: said as read', line(vm.lines, '  As read'), '  As read, the up share falls from Strong to Low, band by band: no (shown, not tested).');
   const few = await run({ text: known, repo, store: voteStore(votes([['Strong', 'up', '2026-08-10', 30], ['Low', 'down', '2026-08-10', 5]])) });
   check('too few votes: the table shown, no result, and how many there are of how many',
@@ -649,7 +669,7 @@ exports.getStore = o => {
   check('the report\'s code writes nothing: no file call that writes, no Blobs write or delete, no SQL',
     /writeFile|appendFile|mkdir|unlink|rmSync|renameSync|copyFile|createWriteStream|\.set(JSON)?\(|\.delete\(|removeStoreVotes|record\(|\b(insert|update|delete)\s+(into|from)\b/i.test(code), false);
   check('...and asks Blobs for one thing: the store\'s vote keys', (code.match(/b2bVotes\.\w+/g) || []).filter((v, i, all) => all.indexOf(v) === i).sort(),
-    ['b2bVotes.BANDS', 'b2bVotes.DEFAULT_DAILY_CAP', 'b2bVotes.VOTES', 'b2bVotes.dailyCap', 'b2bVotes.open', 'b2bVotes.storePrefix', 'b2bVotes.storeVoteKeys']);
+    ['b2bVotes.BANDS', 'b2bVotes.CAPPED', 'b2bVotes.VOTES', 'b2bVotes.dailyCap', 'b2bVotes.open', 'b2bVotes.storePrefix', 'b2bVotes.storeVoteKeys']);
 
   for (const d of [before.dir, lateRepo.dir, small.dir, repo.dir, loose.dir, origin.dir, shallow, nogit, tree]) fs.rmSync(d, { recursive: true, force: true });
 

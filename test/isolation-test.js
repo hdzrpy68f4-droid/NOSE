@@ -366,8 +366,11 @@ async function main() {
   await sendVote(A.public, ORIGIN_A, 'SKU-A');
   await sendVote(B.public, ORIGIN_B, 'SKU-B');
   delete process.env.B2B_VOTE_DAILY_CAP;
+  const noRecord = k => !k.includes('/capped/');
   check('the daily cap is each store\'s own: B full at 3 does not count against A, though A\'s slug begins B\'s',
-    [under(SLUG_A).length, under(SLUG_B).length], [2, 3]);
+    [under(SLUG_A).filter(noRecord).length, under(SLUG_B).filter(noRecord).length], [2, 3]);
+  check('...and B\'s day is the one recorded as at its cap, under B\'s own slug only',
+    [under(SLUG_A).filter(k => !noRecord(k)), under(SLUG_B).filter(k => !noRecord(k)).length], [[], 1]);
   check('a slug cannot be written so as to reach outside its folder', ['', 'rose/', 'rose/..', 'rose%', 'Rose'].map(s => {
     try { return votesLib.storePrefix(s); } catch (e) { return 'refused'; }
   }), Array(5).fill('refused'));
@@ -529,7 +532,7 @@ async function main() {
   const dry = await adminCmd(['delete-store', SLUG_A]);
   check('delete-store without --yes changes nothing', [dry.r.deleted, await everything()], [false, before]);
   const bVotesBefore = votesOf(SLUG_B);
-  check('control: both stores hold votes to delete or keep', [under(SLUG_A).length > 0, bVotesBefore.length], [true, 3]);
+  check('control: both stores hold votes to delete or keep - B\'s three and the record of its day at its cap', [under(SLUG_A).length > 0, bVotesBefore.length], [true, 4]);
   const gone = await adminCmd(['delete-store', SLUG_A, '--yes']);
   check('delete-store rose --yes removes rose: its rows and its votes',
     [gone.r.deleted, Object.values(await snapshot(idA)).map(v => v.length), under(SLUG_A)], [true, [0, 0, 0, 0], []]);

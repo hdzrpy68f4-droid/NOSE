@@ -42,6 +42,19 @@
  * listing the day's keys, so votes arriving at the same moment can pass it by
  * the number arriving together: it bounds a day, it does not count exactly.
  *
+ * A DAY THAT REACHES ITS CAP leaves one more key, written once and holding
+ * nothing:
+ *
+ *   votes/<store slug>/capped/<UTC day>/<the cap in force>
+ *
+ * It is written when a vote makes the day hold the cap, or when one is
+ * refused or taken back at it. It says that the day reached its cap and what
+ * the cap was - which the votes' own keys cannot say: a day at exactly its
+ * cap may have lost nothing, and votes taking themselves back together can
+ * leave a day below it. It names a store and a day, as the vote keys do, and
+ * nothing about anyone. The scripts that count votes read it (the pilot
+ * report); countDay() never does, and delete-store deletes it with the votes.
+ *
  * Only this module touches @netlify/blobs for the votes, and only when
  * called, so a run without the package never loads it. Nothing here logs.
  */
@@ -52,6 +65,8 @@ const STORE_NAME = 'b2b-votes';
 const BANDS = Object.freeze(['Strong', 'Good', 'Moderate', 'Low']);
 const VOTES = Object.freeze(['up', 'down']);
 const VALUE_FIELDS = Object.freeze(['candidate', 'score', 'palateSize']);
+const CAPPED = 'capped';
+const CAP_NOTE_MS = 1500;
 const DEFAULT_DAILY_CAP = 100;
 const MAX_DAILY_CAP = 100000;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -94,6 +109,13 @@ function voteKey(slug, band, vote, day) {
   return dayPrefix(slug, band, vote, day) + crypto.randomBytes(16).toString('hex');
 }
 
+/* The cap record of one store's day. */
+function cappedKey(slug, day, cap) {
+  if (typeof day !== 'string' || !DAY.test(day)) throw new TypeError('b2b-votes: a day is YYYY-MM-DD');
+  if (!Number.isInteger(cap) || cap < 0 || cap > MAX_DAILY_CAP) throw new TypeError('b2b-votes: a cap is a whole number up to 100000');
+  return `${storePrefix(slug)}${CAPPED}/${day}/${cap}`;
+}
+
 function dailyCap(env = process.env) {
   const raw = env.B2B_VOTE_DAILY_CAP;
   if (typeof raw !== 'string' || !/^\d{1,6}$/.test(raw)) return DEFAULT_DAILY_CAP;
@@ -116,18 +138,40 @@ async function countDay(store, slug, day) {
   return lists.reduce((n, keys) => n + keys.length, 0);
 }
 
+/* Run fn, and wait for it at most ms. Whatever it does - answer late, fail -
+   never reaches the caller. */
+function bestEffort(fn, ms) {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, ms);
+    Promise.resolve().then(fn).then(() => {}, () => {}).then(() => { clearTimeout(timer); resolve(); });
+  });
+}
+
+/* A day has reached its cap: leave the cap record, and tell onCap(slug, day,
+   cap) if the caller gave one (the function raises its alert there). Both at
+   once, each given CAP_NOTE_MS and no more, and neither can fail the vote. */
+async function noteCap(store, { slug, day, cap, onCap }) {
+  await Promise.all([
+    bestEffort(() => store.setJSON(cappedKey(slug, day, cap), {}, { onlyIfNew: true }), CAP_NOTE_MS),
+    onCap ? bestEffort(() => onCap(slug, day, cap), CAP_NOTE_MS) : null
+  ]);
+}
+
 /* Keep one vote, unless the store's day is at its cap: 'kept' or 'capped'.
    A write counts only with an ETag. For a conditional write @netlify/blobs
    10.x answers { modified: true } on any status but 412 - a 401, 403 or 503
    included - without throwing (lib/pdf-store.js, put), so `modified` alone
    proves nothing. */
-async function record(store, { slug, day, band, vote, candidate, score, palateSize }, { cap = dailyCap() } = {}) {
+async function record(store, { slug, day, band, vote, candidate, score, palateSize }, { cap = dailyCap(), onCap } = {}) {
   const key = voteKey(slug, band, vote, day);
   if (typeof candidate !== 'string' || candidate === '' || Array.from(candidate).length > 200 ||
       !Number.isInteger(score) || score < 0 || score > 100 || !Number.isInteger(palateSize) || palateSize < 1) {
     throw new TypeError('b2b-votes: a vote is a product id, a score from 0 to 100 and a palate size');
   }
-  if (await countDay(store, slug, day) >= cap) return 'capped';
+  if (await countDay(store, slug, day) >= cap) {
+    await noteCap(store, { slug, day, cap, onCap });
+    return 'capped';
+  }
   const value = { candidate, score, palateSize };
   const res = await store.setJSON(key, value, { onlyIfNew: true });
   if (!(res && res.modified === true && typeof res.etag === 'string' && res.etag))
@@ -138,7 +182,9 @@ async function record(store, { slug, day, band, vote, candidate, score, palateSi
      the most kept. A vote that finds the day over its cap takes itself back
      out. Two that land together may both go, leaving the day one short;
      never over. */
-  if (await countDay(store, slug, day) > cap) {
+  const after = await countDay(store, slug, day);
+  if (after >= cap) await noteCap(store, { slug, day, cap, onCap });
+  if (after > cap) {
     await store.delete(key);
     return 'capped';
   }
@@ -172,6 +218,6 @@ async function removeStoreVotes(store, slug) {
 }
 
 module.exports = {
-  STORE_NAME, BANDS, VOTES, VALUE_FIELDS, DEFAULT_DAILY_CAP, MAX_DAILY_CAP,
-  open, storePrefix, dayPrefix, voteKey, dailyCap, countDay, record, storeVoteKeys, removeStoreVotes
+  STORE_NAME, BANDS, VOTES, VALUE_FIELDS, CAPPED, DEFAULT_DAILY_CAP, MAX_DAILY_CAP,
+  open, storePrefix, dayPrefix, voteKey, cappedKey, dailyCap, countDay, record, storeVoteKeys, removeStoreVotes
 };
