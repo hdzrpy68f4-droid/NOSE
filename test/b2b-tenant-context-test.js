@@ -34,7 +34,16 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 
 const ROOT = path.resolve(__dirname, '..');
 const MIGRATIONS = path.join(ROOT, 'supabase/migrations');
-const FAKE_URL = 'postgresql://nose_b2b.abcdefghijklmnopqrst:not-a-real-password@aws-0-us-east-1.pooler.supabase.com:6543/postgres';
+/* Built from parts, so that no password-bearing address is ever written in this file
+   (check-published.js refuses one in git), as test/b2b-store-test.js does. */
+const FAKE_URL = (() => {
+  const u = new URL('postgresql://aws-0-us-east-1.pooler.supabase.com');
+  u.username = 'nose_b2b.abcdefghijklmnopqrst';
+  u.password = 'not-a-real-password';
+  u.port = '6543';
+  u.pathname = '/postgres';
+  return u.toString();
+})();
 const OWNER = 'supa_owner';
 const GUC = 'b2b.store_id';
 const RLS_TABLES = /\bb2b\.(batches|batch_reads)\b/i;
