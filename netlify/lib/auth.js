@@ -25,6 +25,7 @@
 import { getStore } from '@netlify/blobs';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readJsonBody as readBody, json } from './http.js';
+import { raiseAlert } from '../functions/lib/ops-alerts.js';
 
 export const SESSIONS_STORE = 'auth-sessions';
 export const RATELIMIT_STORE = 'auth-ratelimit';
@@ -365,6 +366,11 @@ export async function rateLimit(bucket, identity, { limit, windowSeconds, strict
     }
   }
 
+  return (await tick(store, key, windowSeconds, now)) <= limit;
+}
+
+/* Non-strict count: read, add one, write. Returns the new count. A store that fails lets the try through. */
+async function tick(store, key, windowSeconds, now) {
   let rec = null;
   try { rec = await store.get(key, { type: 'json' }); } catch { rec = null; }
   if (!rec || typeof rec.start !== 'number' || now - rec.start > windowSeconds * 1000) {
@@ -373,7 +379,7 @@ export async function rateLimit(bucket, identity, { limit, windowSeconds, strict
   rec.count += 1;
 
   try { await store.setJSON(key, rec); } catch { /* fail open, never 500 a login */ }
-  return rec.count <= limit;
+  return rec.count;
 }
 
 /** Delete one address's throttle records, in every bucket. Throws if one
@@ -388,18 +394,34 @@ export async function deleteThrottles(email) {
       if (bucket !== SITE_BUCKET) await store.delete(`rl/${bucket}/${digest}`);
 }
 
+/* The whole-site count of code tries. Five tries an hour per address is the
+   guard; the longer code (8 digits or more) bounds guessing across many
+   addresses. So this count warns first and stops only as a safety valve.
+   ALERT 100 an hour: about 3 times the busiest hour expected at pilot size
+   and 20 times a normal one, a number nobody reaches by accident.
+   STOP 2000 an hour: 20 times the alert; reaching it takes 400 addresses at
+   five tries each, and at 8 digits the most it can guess in a month
+   (1.44 million tries) is about 1.4%, at 10 digits 0.014%. Past it every
+   code is refused until the hour ends: that blocks real people too, which is
+   why the alert, not the stop, is the control. The count is not strict, so a
+   burst of parallel tries cannot refuse a real person on a lost write, and a
+   failing store lets the try through. */
+export const SITE_ALERT_AT = 100;
+export const SITE_STOP_AT = 2000;
+
 /**
- * May this code try go to Supabase? Five an hour per address, then
- * a brake for the whole site: 300 tries an hour from all addresses together.
- * The per-address count alone lets someone guess across many addresses at
- * once; past the brake every code is refused until the hour ends. The email's
- * link carries the same code and goes through this same count, one try each:
- * there is no count of links. Both counts are strict (fail closed). The site
- * count is asked only once the address's own count allows the try.
+ * May this code try go to Supabase? Five an hour per address (strict, fails
+ * closed), then the site count above. The email's link carries the same code
+ * and goes through this same count. The site count is asked only once the
+ * address's own count allows the try.
  */
-export const codeTryAllowed = async (email) =>
-  (await rateLimit('code', email, { limit: 5, windowSeconds: 3600, strict: true }))
-  && rateLimit(SITE_BUCKET, 'all', { limit: 300, windowSeconds: 3600, strict: true });
+export async function codeTryAllowed(email) {
+  if (!(await rateLimit('code', email, { limit: 5, windowSeconds: 3600, strict: true }))) return false;
+  const n = await tick(strongStore(RATELIMIT_STORE), `rl/${SITE_BUCKET}/${throttleDigest('all')}`, 3600, Date.now());
+  if (n === SITE_ALERT_AT) await raiseAlert('auth-spike', 'codes');
+  if (n === SITE_STOP_AT) await raiseAlert('auth-spike', 'codes-stop');
+  return n <= SITE_STOP_AT;
+}
 
 /**
  * Delete every throttle record whose window has ended, and every record that
