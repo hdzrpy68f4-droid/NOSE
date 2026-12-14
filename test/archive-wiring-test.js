@@ -48,6 +48,7 @@ const FN = path.join(ROOT, 'netlify/functions');
 const STORE = path.join(FN, 'lib/store.js');
 const PDF_STORE = path.join(FN, 'lib/pdf-store.js');
 const EXTRACT = path.join(FN, 'lib/extract-text.js');
+const EXTRACT_GUARD = path.join(FN, 'lib/extract-guard.js');   // the reading read-report.js makes by default
 const PARSE = path.join(FN, 'lib/parse-coa.js');
 
 /* Swap a module for a stand-in before anything requires it. */
@@ -144,6 +145,7 @@ let parseResult = USABLE;
 let textResult = TEXT;
 let fetchUrl = null;
 install(EXTRACT, { extractCoaText: async () => ({ text: textResult, pages: 1 }) });
+install(EXTRACT_GUARD, { extractCoaTextGuarded: async () => ({ text: textResult, pages: 1 }) });
 install(PARSE, { parseCoa: () => parseResult });
 globalThis.fetch = async (url) => { fetchUrl = url; return new Response(PDF, { status: 200, headers: { 'content-type': 'application/pdf' } }); };
 
