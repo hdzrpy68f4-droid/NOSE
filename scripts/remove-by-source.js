@@ -59,6 +59,16 @@ const { LIB } = rerun;
 const USAGE = `usage: node scripts/remove-by-source.js --sources [--days N]
        node scripts/remove-by-source.js --host <host> [--day YYYY-MM-DD]... --reason ${REASONS.join('|')} [--limit N] [--apply]`;
 const SECRETS = ['NOSE_DB_ADMIN_URL', 'NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'];
+/* A wildcard names a domain and its subdomains, so its domain must be a whole registered one: at least two labels (so not *.com), not an
+   address, and not a shared second-level suffix such as co.uk. Anything wider takes real reports with it. */
+const SHARED_SUFFIX = /^(co|com|org|net|gov|edu|ac)\.[a-z]{2}$/;
+function wildcardTooWide(host) {
+  if (!String(host).startsWith('*.')) return false;
+  const base = String(host).slice(2).replace(/:\d{1,5}$/, '');
+  const labels = base.split('.');
+  return base.startsWith('[') || labels.length < 2 || labels.every(l => /^\d+$/.test(l)) || SHARED_SUFFIX.test(base);
+}
+const WIDE_MESSAGE = '--host *.<domain> needs a whole domain such as *.example.com: not a bare ending (*.com), a shared one (*.co.uk) or an address';
 const HOST = /^(\*\.)?(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?)(:\d{1,5})?$/;
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DEFAULT_LIMIT = 200;
@@ -85,6 +95,7 @@ function parseArgs(argv) {
     } else if (a === '--host') {
       const h = value(++i, a).toLowerCase();
       if (!HOST.test(h)) throw new UsageError(`--host is a host name such as lab.example.com, or *.example.com - not an address with a path\n${USAGE}`);
+      if (wildcardTooWide(h)) throw new UsageError(`${WIDE_MESSAGE}\n${USAGE}`);
       o.host = h;
     } else if (a === '--day') {
       const d = value(++i, a);
@@ -197,6 +208,7 @@ async function listSources({ db, days = DEFAULT_DAYS, log = console.log, now = n
 /* --host: list, and with apply remove. */
 async function removeBySource({ db, blobs, host, day = [], reason, apply = false, limit = DEFAULT_LIMIT, extract = null, log = console.log }) {
   if (!HOST.test(String(host))) throw new UsageError(`--host is a host name such as lab.example.com, or *.example.com\n${USAGE}`);
+  if (wildcardTooWide(host)) throw new UsageError(`${WIDE_MESSAGE}\n${USAGE}`);
   if (!REASONS.includes(reason)) throw new UsageError(`--reason must be one of: ${REASONS.join(', ')}\n${USAGE}`);
   const wild = host.startsWith('*.');
   const params = [hostParam(host), day.length ? day : null];

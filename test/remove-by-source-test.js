@@ -133,6 +133,9 @@ async function run(db, log = console.log) {
       '--host forger.example --reason notreport --day 2026-13-01', '--host forger.example --reason notreport --limit 0', '--sources --host forger.example',
       '--sources --apply', '--force', '--days 7', '--host a b --reason notreport'].map(parse),
     ['usage', 'usage', 'usage', 'usage', 'usage', 'usage', 'usage', 'usage', 'usage', 'usage', 'usage', 'usage']);
+  check('a wildcard must name a whole domain: *.com, *.localhost, *.co.uk, *.com.au, *.127.0.0.1, *.[::1] and *.com:443 are refused; *.example.com and *.example.co.uk are not',
+    ['*.com', '*.localhost', '*.co.uk', '*.com.au', '*.127.0.0.1', '*.com:443', '*.[::1]', '*.example.com', '*.example.co.uk', 'localhost'].map(h => parse(`--host ${h} --reason notreport`) === 'usage'),
+    [true, true, true, true, true, true, true, false, false, false]);
   check('...and reads a good line, the host in lower case, days given twice, no --apply unless said',
     [parseArgs(['--host', 'Forger.Example', '--day', '2026-12-14', '--day', '2026-12-13', '--reason', 'notreport']),
      parseArgs(['--host', '*.forger.example', '--reason', 'notreport', '--apply']).apply, parseArgs(['--sources', '--days', '3'])],
@@ -178,6 +181,9 @@ async function run(db, log = console.log) {
   const none = await run1({ host: 'nobody.example' });
   check('a host nothing came from: says so, changes nothing', [none.res.matched, /nothing to do/.test(none.text)], [0, true]);
   const before = await counts();
+
+  const tooWide = await Promise.all(['*.com', '*.co.uk'].map(h => rejects(() => run1({ host: h, day: [], apply: true }))));
+  check('the function itself refuses a wildcard that is too wide, too, before anything is touched', [tooWide.map(e => !!e && e instanceof UsageError), await counts()], [[true, true], before]);
 
   /* --- the limit --------------------------------------------------------------- */
   const tooMany = await rejects(() => run1({ apply: true, limit: 50 }));
