@@ -42,7 +42,11 @@
 // votes/<store slug>/<band>/<vote>/<UTC day>/<random>, holding { candidate,
 // score, palateSize }. The day is the database's; no time of day is kept in
 // the key or the value. Over the store's daily cap (B2B_VOTE_DAILY_CAP,
-// default 100) the vote is dropped and the reply is the same.
+// default 100) the vote is dropped and the reply is the same. A day that
+// reaches its cap, or has a vote refused at it, is recorded (lib/b2b-votes.js)
+// and raises an operations alert named by the store's slug and nothing else
+// (lib/ops-alerts.js, raiseAlert('vote-cap', slug)): best effort, bounded, and
+// no part of the reply.
 //
 // It reads nothing about the caller beyond the Origin header and the body: no
 // address, user agent, cookie, context, geography or time. No cookie is sent
@@ -63,6 +67,7 @@
 import flag from './lib/b2b-flag.js';
 import b2b from './lib/b2b-store.js';
 import votes from './lib/b2b-votes.js';
+import { raiseAlert } from './lib/ops-alerts.js';
 import { isInt, noContent, rejected } from '../lib/beacon.js';
 import { readJsonBody, json, notFound, within, JSON_UTF8 } from '../lib/http.js';
 
@@ -73,6 +78,7 @@ const DB_TIMEOUT_MS = 4000;
 const BLOBS_TIMEOUT_MS = 4000;
 const FIELDS = Object.freeze(['key', 'candidate', 'score', 'band', 'palateSize', 'vote']);
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+const ALERT_KIND = 'vote-cap';
 
 
 const SAYS = Object.freeze({
@@ -151,7 +157,7 @@ export default async (request) => {
     outcome = await within(votes.record(votes.open(), {
       slug: target.slug, day: target.day, band: v.band, vote: v.vote,
       candidate: v.candidate, score: v.score, palateSize: v.palateSize
-    }), BLOBS_TIMEOUT_MS);
+    }, { onCap: slug => raiseAlert(ALERT_KIND, slug) }), BLOBS_TIMEOUT_MS);
   } catch {
     console.error(LOG.blobsFailed);
     return unavailable();
