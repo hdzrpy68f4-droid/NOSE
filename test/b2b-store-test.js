@@ -148,8 +148,8 @@ async function run(db, log = console.log) {
     union all
     select 'schema', n.nspname, coalesce(n.nspacl::text, '') from pg_namespace n where n.nspname = 'nose'
     union all
-    select 'default', coalesce(n.nspname, '(all)') || ' ' || d.defaclobjtype::text, d.defaclacl::text
-      from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace
+    select 'default', n.nspname || ' ' || d.defaclobjtype::text, d.defaclacl::text
+      from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace where n.nspname = 'nose'
     union all
     select 'role', r.rolname, concat_ws(',', r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolcanlogin, r.rolreplication, r.rolbypassrls)
       from pg_roles r where r.rolname = 'nose_writer'
@@ -160,6 +160,11 @@ async function run(db, log = console.log) {
   check(`${files.length} migrations applied, in filename order`, files.length >= 6, true);
   check('nose_writer\'s grants - and every grant and default privilege in schema nose - are exactly as before the b2b migration',
     await rows(SNAPSHOT_SQL), before);
+  check('outside schema nose, the only default privilege is the default-privileges migration\'s own global row: new functions of postgres are executable by postgres alone',
+    await rows(`select coalesce(n.nspname, '(all)') || ' ' || d.defaclobjtype::text || ' ' || pg_get_userbyid(d.defaclrole) as row, d.defaclacl::text as acl
+                  from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace
+                 where n.nspname is distinct from 'nose' order by 1`),
+    [{ row: '(all) f postgres', acl: '{postgres=X/postgres}' }]);
 
   /* ========================================================= the schema */
 
@@ -383,6 +388,10 @@ async function run(db, log = console.log) {
     const out = [...await probe.b2bAdminChecks(client), ...await asRole('nose_b2b', () => probe.b2bRoleChecks(client))];
     return { failed: out.filter(r => !r.pass).map(r => r.label), n: out.length };
   };
+  const probeLabels = async () => (await probe.b2bAdminChecks(client)).map(x => x.label);
+  const pick = async re => (await probeLabels()).find(l => re.test(l));
+  const SCHED_LABEL = await pick(/^b2b\.schedule_stores\(\) exists/), RLSALL_LABEL = await pick(/all or nothing/), FORCE_LABEL = await pick(/^FORCE ROW LEVEL SECURITY/);
+  check('...its row level security and schedule_stores() checks exist', [!!SCHED_LABEL, !!RLSALL_LABEL, !!FORCE_LABEL], [true, true, true]);
   const clean0 = await audit();
   check(`probe-db.js's b2b audit passes on a freshly migrated database (${clean0.n} checks, as admin and as nose_b2b)`, clean0.failed, []);
   const readsNow = await count('select count(*)::int as n from b2b.batch_reads');
@@ -399,7 +408,20 @@ async function run(db, log = console.log) {
     ['PUBLIC given a b2b function', 'grant execute on function b2b.https_origins(text[]) to public',
      'revoke execute on function b2b.https_origins(text[]) from public',
      ['only postgres and nose_b2b hold any grant in schema b2b', 'PUBLIC cannot execute any b2b function',
-      'nose_b2b executes b2b.holds_no_person(jsonb) and b2b.terps_ok(jsonb), and not b2b.https_origins(text[]) or b2b.refuse_personal_fields()']],
+      `nose_b2b executes ${probe.B2B_EXECUTE.join(' and ')}, and not b2b.https_origins(text[]) or b2b.refuse_personal_fields()`]],
+    ['schedule_stores() given to PUBLIC', 'grant execute on function b2b.schedule_stores() to public',
+     'revoke execute on function b2b.schedule_stores() from public',
+     ['only postgres and nose_b2b hold any grant in schema b2b', 'PUBLIC cannot execute any b2b function']],
+    ['schedule_stores() made a SECURITY INVOKER', 'alter function b2b.schedule_stores() security invoker',
+     'alter function b2b.schedule_stores() security definer', ['SCHED']],
+    ['schedule_stores() left with a search_path', 'alter function b2b.schedule_stores() reset search_path',
+     "alter function b2b.schedule_stores() set search_path = ''", ['SCHED']],
+    ['schedule_stores() owned by another role', 'create role probe_other nologin; alter function b2b.schedule_stores() owner to probe_other',
+     'alter function b2b.schedule_stores() owner to postgres; drop role probe_other', ['only postgres and nose_b2b hold any grant in schema b2b', 'SCHED']],
+    ['row level security on batches alone', 'alter table b2b.batches enable row level security',
+     'alter table b2b.batches disable row level security', ['RLSALL']],
+    ['FORCE ROW LEVEL SECURITY on batches', 'alter table b2b.batches force row level security',
+     'alter table b2b.batches no force row level security', ['FORCE']],
     ['USAGE on schema nose', 'grant usage on schema nose to nose_b2b', 'revoke usage on schema nose from nose_b2b',
      ['nose_b2b holds nothing in schema nose', 'nose_b2b cannot read schema nose', 'nose_b2b cannot call nose.save_scan']],
     ['nose_b2b made a member of nose_writer', 'grant nose_writer to nose_b2b', 'revoke nose_writer from nose_b2b',
@@ -415,7 +437,8 @@ async function run(db, log = console.log) {
     await db.exec(grant);
     const broken = await audit();
     await db.exec(revoke);
-    check(`...and fails on ${what}`, broken.failed, expect);
+    const L = { SCHED: SCHED_LABEL, RLSALL: RLSALL_LABEL, FORCE: FORCE_LABEL };
+    check(`...and fails on ${what}`, broken.failed, expect.map(x => L[x] || x));
   }
   check('...a wrongly granted TRUNCATE ran inside a transaction the probe rolled back: no reading was lost',
     [readsNow > 0, await count('select count(*)::int as n from b2b.batch_reads')], [true, readsNow]);
@@ -718,9 +741,9 @@ async function offline(log = console.log) {
 
   /* --- the bounded connection, against a stand-in Client ----------------- */
   class FakeClient extends EventEmitter {
-    constructor(config) { super(); this.config = config; this.ended = 0; FakeClient.made.push(this); }
+    constructor(config) { super(); this.config = config; this.statements = []; this.ended = 0; FakeClient.made.push(this); }
     connect() { return FakeClient.behaviour.connect(this); }
-    query(sql, params) { this.sql = sql; this.params = params; return FakeClient.behaviour.query(this); }
+    query(sql, params) { this.statements.push({ sql, params }); this.sql = sql; this.params = params; return FakeClient.behaviour.query(this); }
     end() { this.ended++; return Promise.resolve(); }
   }
   FakeClient.made = [];
@@ -735,13 +758,18 @@ async function offline(log = console.log) {
   const res = await b2b.upsertBatches('5', [stray], { timeoutMs: 200, _Client: FakeClient });
   const c = FakeClient.made[FakeClient.made.length - 1];
   await tick();
-  check('upsertBatches: one connection, TLS verified against the embedded CA, bounded, one statement, closed',
+  /* Since the store's turn (row level security): BEGIN, the store's set_config, the statement, COMMIT - on that one connection. */
+  const turn = c.statements.map(x => x.sql);
+  const upsert = c.statements.find(x => x.sql === b2b.UPSERT_BATCHES_SQL) || { params: [] };
+  check('upsertBatches: one connection, TLS verified against the embedded CA, bounded, the one statement inside the store\'s own transaction, closed',
     [res, c.config.connectionString === process.env.NOSE_B2B_DB_URL, /BEGIN CERTIFICATE/.test(c.config.ssl && c.config.ssl.ca),
-     c.config.connectionTimeoutMillis, c.config.query_timeout, c.sql === b2b.UPSERT_BATCHES_SQL, c.listenerCount('error') >= 1, c.ended],
+     c.config.connectionTimeoutMillis, c.config.query_timeout, JSON.stringify([turn[0], turn[2], turn[3], turn.length]) === JSON.stringify(['begin', b2b.UPSERT_BATCHES_SQL, 'commit', 4]), c.listenerCount('error') >= 1, c.ended],
     [{ inserted: 1, updated: 0 }, true, true, 200, 200, true, true, 1]);
   check('...the store id from the argument; of the row, BATCH_FIELDS alone - nothing else a caller attached',
-    [c.params[0], Object.keys(JSON.parse(c.params[1])[0])], ['5', [...b2b.BATCH_FIELDS]]);
-  check('...a plain query, never a named one: the transaction pooler cannot run prepared statements', typeof c.sql, 'string');
+    [upsert.params[0], Object.keys(JSON.parse(upsert.params[1])[0])], ['5', [...b2b.BATCH_FIELDS]]);
+  check('...a plain query, never a named one: the transaction pooler cannot run prepared statements', c.statements.map(x => typeof x.sql), ['string', 'string', 'string', 'string']);
+  check('...the second statement names the store, transaction-local, as a bound parameter: set_config(..., $1, true)',
+    [c.statements[1].sql, c.statements[1].params], ["select set_config('b2b.store_id', $1, true)", ['5']]);
   for (const [what, connect, query] of [['connect', hang, counted], ['query', ok, hang]]) {
     behave(connect, query);
     const t0 = Date.now();

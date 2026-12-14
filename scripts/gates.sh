@@ -167,6 +167,12 @@ gate 'b2b catalog'    'b2b-catalog clean'        '^b2b-catalog clean$' \
   node test/b2b-catalog-test.js
 gate 'b2b endpoints'  'b2b-endpoints clean'      '^b2b-endpoints clean$' \
   node test/b2b-endpoints-test.js
+# Every statement on the two store-owned tables runs inside a transaction that
+# names the authenticated store, transaction-local: through an emulated
+# transaction pooler, two stores at once, with the row level security policies
+# off and on, and negative controls.
+gate 'b2b tenant context' 'b2b-tenant-context clean' '^b2b-tenant-context clean$' \
+  node test/b2b-tenant-context-test.js
 # One store, or one account, never reaches another's: the real handlers on
 # PGlite, two stores sharing ids, two accounts, the two database roles.
 gate 'isolation'      'isolation clean'          '^isolation clean$' \

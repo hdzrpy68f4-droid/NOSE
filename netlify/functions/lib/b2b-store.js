@@ -317,6 +317,10 @@ const SCHEDULE_STORES_SQL = `
    group by s.id, s.slug
    order by s.id`;
 
+/* The same rows through b2b.schedule_stores() (migration 20261209121000), a
+   function that runs as the table's owner: the one read that crosses stores. */
+const SCHEDULE_STORES_FN_SQL = 'select store_id, slug, last_listed_on, today from b2b.schedule_stores()';
+
 /* An upload, as a whole snapshot, in one statement - so it lands whole or not
    at all. The listed batches are added or updated as upsertBatches does it;
    every other batch of the store still in stock is marked out of stock and
@@ -433,15 +437,21 @@ const FEED_SQL = `
    where b.store_id = $1::bigint and ${IN_WINDOW_SQL}
    order by b.list_position, b.batch_id collate "C"`;
 
-/* A vote's store: its slug (the vote's Blobs key names it), its origins,
-   whether the voted product is one it listed within its window - the feed's
-   batches - and today as the database's UTC day, the day the vote is kept
-   under. */
-const VOTE_TARGET_SQL = `
-  select s.slug, to_json(s.allowed_origins) as allowed_origins, (now() at time zone 'UTC')::date::text as today,
-         exists (select 1 from b2b.batches b where b.store_id = s.id and b.product_id = $2 and ${IN_WINDOW_SQL}) as listed
+/* A vote's store: its slug (the vote's Blobs key names it), its origins and
+   today as the database's UTC day, the day the vote is kept under - then
+   whether the voted product is one it listed within its window (the feed's
+   batches). Two halves because b2b.batches carries a policy: the store comes
+   from the key's row (no policy on b2b.stores / b2b.store_keys); whether the
+   product is listed is then asked inside the store's turn (inStore), where
+   b2b.batches can answer. */
+const VOTE_STORE_SQL = `
+  select s.id::text as store_id, s.slug, to_json(s.allowed_origins) as allowed_origins,
+         (now() at time zone 'UTC')::date::text as today
     from b2b.store_keys k join b2b.stores s on s.id = k.store_id
    where k.key_sha256 = $1 and k.kind = 'public' and k.revoked_on is null`;
+const VOTE_LISTED_SQL = `
+  select exists (select 1 from b2b.batches b join b2b.stores s on s.id = b.store_id
+                  where b.store_id = $1::bigint and b.product_id = $2 and ${IN_WINDOW_SQL}) as listed`;
 
 /* ------------------------------------------------------------ connection */
 
@@ -490,6 +500,45 @@ async function runEach(fn, { client, timeoutMs, _Client } = {}) {
   }
 }
 
+/* ---------------------------------------- row level security: the store's turn
+
+   b2b.batches and b2b.batch_reads carry a row level security policy
+   (the owner applies it last, after this code is live): a row is visible and writable to nose_b2b only when its store_id is the
+   transaction's own b2b.store_id. NOTHING outside a transaction can satisfy it:
+   the transaction pooler (6543) lends a server connection for one transaction,
+   so a setting must live exactly as long as one - set_config(..., TRUE).
+   Never FALSE (it would stay on the pooled connection for the next caller) and
+   never SET: inStore() is the only place the setting is made.
+
+   The id is the one the caller authenticated (a key's store, a slug's store):
+   storeIdOf() has already refused anything that is not digits. */
+const inTurn = new WeakSet();
+async function inStore(c, storeId, fn) {
+  const id = storeIdOf(storeId);
+  /* Never inside a turn already: a second BEGIN only warns, and its COMMIT would end the
+     first. Our own calls cannot nest (no fn calls another); a caller's own transaction on
+     a client it passes in is the caller's to avoid: none of the scripts opens one. */
+  if (inTurn.has(c)) throw new Error("b2b-store: a store's turn is already open on this connection");
+  inTurn.add(c);
+  try {
+    await c.query('begin');
+    await c.query("select set_config('b2b.store_id', $1, true)", [id]);
+    const out = await fn(c, id);
+    /* COMMIT of a transaction that failed answers ROLLBACK, without an error. */
+    const done = await c.query('commit');
+    if (done && done.command && done.command !== 'COMMIT') throw new Error("b2b-store: the store's transaction was rolled back");
+    return out;
+  } catch (e) {
+    /* A failed commit is rolled back too: a no-op if it is already over. */
+    await c.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    inTurn.delete(c);
+  }
+}
+/* One statement of one store, as run() runs one: its own connection. */
+const runFor = (storeId, sql, params, opts) => runEach(c => inStore(c, storeId, cc => cc.query(sql, params)), opts);
+
 /* ------------------------------------------------------------- the calls */
 
 async function upsertBatches(storeId, rows, opts = {}) {
@@ -497,7 +546,7 @@ async function upsertBatches(storeId, rows, opts = {}) {
   const body = buildBatchRows(rows);
   if (!opts.client && !configured()) return NOT_CONFIGURED;
   if (!body.length) return { inserted: 0, updated: 0 };
-  const res = await run(UPSERT_BATCHES_SQL, [id, JSON.stringify(body)], opts);
+  const res = await runFor(id, UPSERT_BATCHES_SQL, [id, JSON.stringify(body)], opts);
   const r = res.rows[0];
   return { inserted: Number(r.inserted), updated: Number(r.updated) };
 }
@@ -511,7 +560,7 @@ async function upsertRead(storeId, batchId, output, opts = {}) {
   const body = buildRead(output);
   const readUrl = coaLink(opts.readUrl ?? null);
   if (!opts.client && !configured()) return NOT_CONFIGURED;
-  const res = await run(UPSERT_READ_SQL, [id, clean(batchId), JSON.stringify(body), readUrl], opts);
+  const res = await runFor(id, UPSERT_READ_SQL, [id, clean(batchId), JSON.stringify(body), readUrl], opts);
   return res.rows.length ? { written: true, readOn: res.rows[0].read_on } : { written: false, kept: true };
 }
 
@@ -527,14 +576,26 @@ async function upsertUnfetched(storeId, batchId, readUrl, reason, opts = {}) {
   if (!link) throw new TypeError('upsertUnfetched: the link that gave no report is required');
   if (typeof reason !== 'string' || !reason.trim()) throw new TypeError('upsertUnfetched: the fetcher\'s words are required');
   if (!opts.client && !configured()) return NOT_CONFIGURED;
-  const res = await run(UPSERT_UNFETCHED_SQL, [id, clean(batchId), link, clean(reason).trim()], opts);
+  const res = await runFor(id, UPSERT_UNFETCHED_SQL, [id, clean(batchId), link, clean(reason).trim()], opts);
   return res.rows.length ? { written: true, readOn: res.rows[0].read_on } : { written: false, kept: true };
 }
 
-/* { today, stores: [{ storeId, slug, lastListedOn }] }. */
+/* { today, stores: [{ storeId, slug, lastListedOn }] }.
+   Through b2b.schedule_stores() - migration 20261209121000 - and, only while
+   that function does not exist yet (42883 undefined_function), through the
+   plain join as before: a deploy that outruns the migration then still finds
+   the stores, as it did. Once the policies are on, that join would see no
+   batch at all (every store "never listed"), which is why the policies' own
+   script refuses to run without the function, and its owner. */
 async function storesForSchedule(opts = {}) {
   if (!opts.client && !configured()) return NOT_CONFIGURED;
-  const rows = (await run(SCHEDULE_STORES_SQL, [], opts)).rows;
+  let res;
+  try { res = await run(SCHEDULE_STORES_FN_SQL, [], opts); }
+  catch (e) {
+    if (e.code !== '42883') throw e;
+    res = await run(SCHEDULE_STORES_SQL, [], opts);
+  }
+  const rows = res.rows;
   return {
     today: rows.length ? rows[0].today : null,
     stores: rows.map(r => ({ storeId: String(r.store_id), slug: r.slug, lastListedOn: r.last_listed_on }))
@@ -609,7 +670,7 @@ async function applyCatalog(storeId, batches, listed, opts = {}) {
   const names = new Set(listed.map(clean));
   if (body.some(b => !names.has(b.batch_id))) throw new TypeError('applyCatalog: every batch sent must be among those listed');
   if (!opts.client && !configured()) return NOT_CONFIGURED;
-  const res = await run(APPLY_CATALOG_SQL, [id, JSON.stringify(body), JSON.stringify([...names])], opts);
+  const res = await runFor(id, APPLY_CATALOG_SQL, [id, JSON.stringify(body), JSON.stringify([...names])], opts);
   const r = res.rows[0];
   return { inserted: Number(r.inserted), updated: Number(r.updated), markedOutOfStock: Number(r.marked_out_of_stock) };
 }
@@ -661,7 +722,7 @@ const numberOrNullText = v => (v == null ? null : Number(v));
 async function listedInWindow(storeId, opts = {}) {
   const id = storeIdOf(storeId);
   if (!opts.client && !configured()) return NOT_CONFIGURED;
-  const res = await run(LISTED_SQL, [id], opts);
+  const res = await runFor(id, LISTED_SQL, [id], opts);
   return res.rows.map(r => ({
     batchId: r.batch_id, productId: r.product_id, listPosition: Number(r.list_position), category: r.category,
     route: r.route, name: r.name, brand: r.brand, coaUrl: r.coa_url, productUrl: r.product_url,
@@ -711,7 +772,8 @@ function feedBatch(r) {
 /* The feed for a key and the Origin a request came with: { feed } - the same
    for every visitor of the store - or { refused: 'key' } for a key that is
    not a working public key, { refused: 'origin' } for an origin the store
-   does not allow, before a batch is read. One connection, two statements. */
+   does not allow, before a batch is read. One connection: the store's row, then
+   the batches in the store's own transaction (inStore). */
 async function feedFor(key, origin, opts = {}) {
   if (keyKind(key) !== 'public') return { refused: 'key' };
   if (!opts.client && !configured()) return NOT_CONFIGURED;
@@ -719,7 +781,7 @@ async function feedFor(key, origin, opts = {}) {
     const s = (await c.query(FEED_STORE_SQL, [keyHash(key)])).rows[0];
     if (!s) return { refused: 'key' };
     if (!originAllowed(s.allowed_origins, origin)) return { refused: 'origin' };
-    const rows = (await c.query(FEED_SQL, [storeIdOf(s.store_id)])).rows;
+    const rows = (await inStore(c, s.store_id, (cc, id) => cc.query(FEED_SQL, [id]))).rows;
     return {
       feed: {
         store: {
@@ -740,11 +802,14 @@ async function voteTarget(key, origin, productId, opts = {}) {
   if (keyKind(key) !== 'public') return { refused: 'key' };
   if (typeof productId !== 'string' || productId === '') return { refused: 'candidate' };
   if (!opts.client && !configured()) return NOT_CONFIGURED;
-  const r = (await run(VOTE_TARGET_SQL, [keyHash(key), productId], opts)).rows[0];
-  if (!r) return { refused: 'key' };
-  if (!originAllowed(r.allowed_origins, origin)) return { refused: 'origin' };
-  if (r.listed !== true) return { refused: 'candidate' };
-  return { slug: r.slug, day: r.today };
+  return runEach(async c => {
+    const r = (await c.query(VOTE_STORE_SQL, [keyHash(key)])).rows[0];
+    if (!r) return { refused: 'key' };
+    if (!originAllowed(r.allowed_origins, origin)) return { refused: 'origin' };
+    const listed = (await inStore(c, r.store_id, (cc, id) => cc.query(VOTE_LISTED_SQL, [id, productId]))).rows[0];
+    if (!listed || listed.listed !== true) return { refused: 'candidate' };
+    return { slug: r.slug, day: r.today };
+  }, opts);
 }
 
 module.exports = {
@@ -755,8 +820,8 @@ module.exports = {
   BATCH_FIELDS, OPTIONAL_BATCH_FIELDS, READ_FIELDS, KEY_PREFIX, PERSONAL_KEYS, NOT_CONFIGURED, DEFAULT_TIMEOUT_MS,
   TEXT_LIMITS, URL_LIMIT, FEED_FIELDS, FEED_STORE_FIELDS,
   scrub,
-  _buildBatchRows: buildBatchRows, _buildRead: buildRead,
+  _buildBatchRows: buildBatchRows, _inStore: inStore, _buildRead: buildRead,
   UPSERT_BATCHES_SQL, UPSERT_READ_SQL, STORE_FOR_KEY_SQL,
   UPSERT_UNFETCHED_SQL, APPLY_CATALOG_SQL, SECRET_KEY_SQL, STORE_BY_SLUG_SQL, IN_WINDOW_SQL, LISTED_SQL,
-  SCHEDULE_STORES_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL
+  SCHEDULE_STORES_SQL, SCHEDULE_STORES_FN_SQL, VOTE_STORE_SQL, VOTE_LISTED_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, FEED_SQL
 };
