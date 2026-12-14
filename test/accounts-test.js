@@ -766,6 +766,8 @@ async function main() {
     SECRETS.push('a strict-count password', '111111', '222222');
 
     /* The whole site's count of code tries (since 2026-11-25; an alert at 100 and a stop at 2000 an hour since 2026-12-14). */
+    /* The stop is 2000 only when the owner has verified the dashboard's code length (NOSE_CODE_LENGTH_VERIFIED >= 8); otherwise 300. */
+    process.env.NOSE_CODE_LENGTH_VERIFIED = '8';
     const MIA = 'mia@example.test', MIA_CODE = '135791';
     SECRETS.push(MIA, MIA_CODE);
     addUser(MIA, PASSWORD);
@@ -800,6 +802,34 @@ async function main() {
     r = await call(confirm, 'POST', { email: 'vee@example.test', code: '246802', password: PASSWORD });
     check('site count: once its hour has ended, the right code signs in again',
       [r.status, blobs.read('auth-ratelimit', siteKey).count], [200, 1]);
+    /* The stop follows the verified code length, and the alert is a threshold, not one exact count. */
+    const auth = await import(require('url').pathToFileURL(path.join(ROOT, 'netlify/lib/auth.js')).href);
+    check('site stop: 2000 only when NOSE_CODE_LENGTH_VERIFIED is a whole number of 8 or more; unset, empty, text, 7, 7.9, -8, 08x and a list are 300',
+      [undefined, '', 'abc', '6', '7', '7.9', '-8', '8x', '8,9', '8', ' 8 ', '10', '99'].map(v => auth.siteStopAt(v === undefined ? {} : { NOSE_CODE_LENGTH_VERIFIED: v })),
+      [300, 300, 300, 300, 300, 300, 300, 300, 300, 2000, 2000, 2000, 2000]);
+    process.env.NOSE_CODE_LENGTH_VERIFIED = '6';
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 299 });
+    addUser('xan@example.test', PASSWORD); supa.otp.set('signup:xan@example.test', '246804');
+    r = await call(confirm, 'POST', { email: 'xan@example.test', code: '246804', password: PASSWORD });
+    check('site stop, length not verified (6): the 300th try in the hour is still let through', r.status, 200);
+    n = verifies();
+    addUser('yul@example.test', PASSWORD); supa.otp.set('signup:yul@example.test', '246805');
+    r = await call(confirm, 'POST', { email: 'yul@example.test', code: '246805', password: PASSWORD });
+    check('site stop, length not verified: the 301st try gets the one refusal and Supabase is not asked',
+      [answer(r), verifies() - n], [answer({ status: 400, data: REFUSED, cookie: null }), 0]);
+    delete process.env.NOSE_CODE_LENGTH_VERIFIED;
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 300 });
+    n = verifies();
+    r = await call(confirm, 'POST', { email: 'yul@example.test', code: '246805', password: PASSWORD });
+    check('site stop, variable not set: the same 301st try is refused', [r.status, verifies() - n], [400, 0]);
+    process.env.NOSE_CODE_LENGTH_VERIFIED = '8';
+    /* a lost write that skips the exact count of 100 must not skip the alert */
+    blobs.stores.get('ops-alerts').clear(); ops._forgetRaised();
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 100 });   // the next try counts 101
+    addUser('zed@example.test', PASSWORD); supa.otp.set('signup:zed@example.test', '246806');
+    r = await call(confirm, 'POST', { email: 'zed@example.test', code: '246806', password: PASSWORD });
+    check('site alert: a count that passes 100 without ever being 100 (a lost write) still raises the alert',
+      [r.status, alerts()], [200, ['auth-spike/' + today + '/codes']]);
     /* alerts never break a try: a store that refuses writes costs the alert only */
     const real = blobs.getStore;
     ops._forgetRaised();   // the real module remembers a raise for a minute: forget it so the throwing store is asked

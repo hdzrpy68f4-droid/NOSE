@@ -395,19 +395,35 @@ export async function deleteThrottles(email) {
 }
 
 /* The whole-site count of code tries. Five tries an hour per address is the
-   guard; the longer code (8 digits or more) bounds guessing across many
-   addresses. So this count warns first and stops only as a safety valve.
+   guard; a longer code bounds guessing across many addresses. So this count
+   warns first and stops only as a safety valve.
    ALERT 100 an hour: about 3 times the busiest hour expected at pilot size
    and 20 times a normal one, a number nobody reaches by accident.
-   STOP 2000 an hour: 20 times the alert; reaching it takes 400 addresses at
-   five tries each, and at 8 digits the most it can guess in a month
-   (1.44 million tries) is about 1.4%, at 10 digits 0.014%. Past it every
-   code is refused until the hour ends: that blocks real people too, which is
-   why the alert, not the stop, is the control. The count is not strict, so a
-   burst of parallel tries cannot refuse a real person on a lost write, and a
-   failing store lets the try through. */
+   STOP: 300 an hour unless the owner has verified that the dashboard's code
+   is 8 digits or longer and says so in the Netlify variable
+   NOSE_CODE_LENGTH_VERIFIED (a number: the length checked live). Only then
+   is the stop 2000 an hour, 20 times the alert: at 8 digits the most that
+   can be tried in a month (1.44 million tries) is about 1.4%, at 10 digits
+   0.014%. At 6 digits that figure is far higher, so the lower stop stays
+   until the length is verified; no code, and no deploy, can check the
+   dashboard. Past the stop every code is refused until the hour ends: that
+   blocks real people too, which is why the alert, not the stop, is the
+   control. The count is not strict, so a burst of parallel tries cannot
+   refuse a real person on a lost write, and a failing store lets the try
+   through. The alert fires from the threshold on (>=), not only on the
+   exact count, so a lost write cannot skip it; one alert is kept per day. */
 export const SITE_ALERT_AT = 100;
-export const SITE_STOP_AT = 2000;
+export const SITE_STOP_AT_UNVERIFIED = 300;
+export const SITE_STOP_AT_VERIFIED = 2000;
+export const VERIFIED_LENGTH_MIN = 8;
+
+/** The stop for this hour: 2000 only when NOSE_CODE_LENGTH_VERIFIED is a
+ *  whole number of 8 or more; anything else (unset, empty, text, 7) is 300. */
+export function siteStopAt(env = process.env) {
+  const v = env && env.NOSE_CODE_LENGTH_VERIFIED;
+  return typeof v === 'string' && /^\d{1,2}$/.test(v.trim()) && Number(v) >= VERIFIED_LENGTH_MIN
+    ? SITE_STOP_AT_VERIFIED : SITE_STOP_AT_UNVERIFIED;
+}
 
 /**
  * May this code try go to Supabase? Five an hour per address (strict, fails
@@ -418,9 +434,10 @@ export const SITE_STOP_AT = 2000;
 export async function codeTryAllowed(email) {
   if (!(await rateLimit('code', email, { limit: 5, windowSeconds: 3600, strict: true }))) return false;
   const n = await tick(strongStore(RATELIMIT_STORE), `rl/${SITE_BUCKET}/${throttleDigest('all')}`, 3600, Date.now());
-  if (n === SITE_ALERT_AT) await raiseAlert('auth-spike', 'codes');
-  if (n === SITE_STOP_AT) await raiseAlert('auth-spike', 'codes-stop');
-  return n <= SITE_STOP_AT;
+  const stopAt = siteStopAt();
+  if (n >= SITE_ALERT_AT) await raiseAlert('auth-spike', 'codes');
+  if (n > stopAt) await raiseAlert('auth-spike', 'codes-stop');
+  return n <= stopAt;
 }
 
 /**
