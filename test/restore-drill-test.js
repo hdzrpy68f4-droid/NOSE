@@ -111,6 +111,11 @@ for (const [label, url] of [['sslmode in the address', `${URL_}?sslmode=disable`
   check(`refused: ${label} - nothing run, nothing echoed`, [r.code, r.calls, secret(r.out), r.left], [1, [], false, []]);
 }
 
+/* One plain sentence, naming how to type the address for this session only (scripts/lib/need-secret.js). */
+const noAddress = drill([], { NOSE_DB_ADMIN_URL: '' });
+check('no address: the sentence says how to type it for this one session, and the server was never asked',
+  [noAddress.code, noAddress.out.includes('NOSE_DB_ADMIN_URL is not set: to give it to this one session without saving it, type read -rs NOSE_DB_ADMIN_URL && export NOSE_DB_ADMIN_URL,'), noAddress.calls],
+  [1, true, []]);
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failures) { console.log(`restore-drill: ${failures} FAILED`); process.exitCode = 1; }
 else console.log('restore-drill clean');
