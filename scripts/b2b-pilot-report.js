@@ -350,7 +350,7 @@ async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.da
    up share, its bands) ever flags it: that is what the band check measures, and leaving days out for it would choose the answer.
    The limits: a sender who stays under the line is not seen; a store whose votes are mostly sent by one sender has no clean
    usual day to compare with; a store's own busy day (a promotion, a holiday) is flagged and left out all the same. */
-const BURST_MIN_VOTES = 15;   // below this a day is never a burst: the cap is 100, and a store with 1 to 3 votes a day must not be flagged on noise
+const BURST_MIN_VOTES = 20;   // below this a day is never a burst: a fifth of the cap of 100, so a store of 1 to 5 votes a day is not flagged on noise
 const BURST_RATIO = 5;        // a day this many times the usual day, and at least BURST_MIN_VOTES
 const BURST_MIN_OTHER_DAYS = 7;   // fewer other days than this and the usual day is not judged
 const MAX_WINDOW_DAYS = 4000;

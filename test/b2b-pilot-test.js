@@ -572,7 +572,7 @@ async function main() {
   check('...and the report says so, with the reasons',
     vm.lines.filter(l => /^ {4}2026-08-20 /.test(l)),
     ['    2026-08-20  108 votes - holds as many votes as the cap given to this report, 100, and the site kept no record of it, so votes past the cap may have been refused; ' +
-      `an unusual number: at least 15 votes and 5 times this store's usual day (${usual} votes)`]);
+      `an unusual number: at least 20 votes and 5 times this store's usual day (${usual} votes)`]);
   /* The cap in force, not the default (the fault in the report, found 2026-12-14): a day is named when it holds as
      many votes as the cap the function was run with - B2B_VOTE_DAILY_CAP, whole numbers up to 100000, else 100. */
   const capDays = async (cap, n) => (await run({ text: known, repo, cap, store: voteStore(votes([['Good', 'up', '2026-08-20', n]])) }));
@@ -630,10 +630,10 @@ async function main() {
   };
   const everyDay = (n, days = 56, from = '2026-08-03') => Array.from({ length: days }, (_, i) => ['Good', 'up', addDay(from, i), n]);
   const oneDay = (n, day = '2026-09-01') => ['Moderate', 'down', day, n];
-  check('the thresholds, named: at least 15 votes, 5 times the store\'s usual day, 7 other days to judge by',
-    [report.BURST_MIN_VOTES, report.BURST_RATIO, report.BURST_MIN_OTHER_DAYS], [15, 5, 7]);
-  check('a small store - no votes most days, 3 on others - is not flagged for a busy day of 14, and is for 15',
-    [await flagsOf([...everyDay(3, 20), oneDay(14)]), await flagsOf([...everyDay(3, 20), oneDay(15)])], [[], [['2026-09-01', 15, 'burst']]]);
+  check('the thresholds, named: at least 20 votes, 5 times the store\'s usual day, 7 other days to judge by',
+    [report.BURST_MIN_VOTES, report.BURST_RATIO, report.BURST_MIN_OTHER_DAYS], [20, 5, 7]);
+  check('a small store - no votes most days, 3 on others - is not flagged for a busy day of 19, and is for 20',
+    [await flagsOf([...everyDay(3, 20), oneDay(19)]), await flagsOf([...everyDay(3, 20), oneDay(20)])], [[], [['2026-09-01', 20, 'burst']]]);
   const flatDays = (n, except = '2026-09-01') => everyDay(n).filter(s => s[2] !== except);
   check('a store with 4 votes every day: usual 4, so the line is 20 - a day of 19 passes, a day of 20 is flagged',
     [await flagsOf([...flatDays(4), oneDay(19)]), await flagsOf([...flatDays(4), oneDay(20)])], [[], [['2026-09-01', 20, 'burst']]]);
@@ -644,14 +644,14 @@ async function main() {
     await flagsOf([['Good', 'up', '2026-08-05', 40]], { window: { firstDay: '2026-08-03', lastDay: '2026-08-07' } }), []);
   check('...8 days is enough: the same day is flagged', await flagsOf([['Good', 'up', '2026-08-05', 40]], { window: { firstDay: '2026-08-03', lastDay: '2026-08-10' } }),
     [['2026-08-05', 40, 'burst']]);
-  check('a pilot still running is judged by the days so far (18 days in: usual 4, the line 20), and a finished one by all of them (usual 0, the line 15)',
-    [await flagsOf([...everyDay(4, 17), oneDay(16, '2026-08-20')], { today: '2026-08-20' }), await flagsOf([...everyDay(4, 17), oneDay(16, '2026-08-20')], { today: '2026-12-01' })],
-    [[], [['2026-08-20', 16, 'burst']]]);
+  check('a pilot still running is judged by the days so far (18 days in: usual 8, the line 40), and a finished one by all of them (usual 0, the line 20)',
+    [await flagsOf([...everyDay(8, 17), oneDay(30, '2026-08-20')], { today: '2026-08-20' }), await flagsOf([...everyDay(8, 17), oneDay(30, '2026-08-20')], { today: '2026-12-01' })],
+    [[], [['2026-08-20', 30, 'burst']]]);
   /* noise: votes of a small store that wander, as a fixed list - 56 days of 0 to 9 - flag nothing */
   const wander = [3, 0, 5, 2, 7, 1, 4, 9, 0, 2, 6, 3, 8, 1, 0, 5, 4, 2, 7, 3, 1, 6, 0, 9, 2, 4, 5, 1, 3, 8, 0, 2, 6, 4, 1, 7, 3, 5, 0, 2, 9, 4, 1, 6, 3, 0, 5, 2, 8, 1, 4, 7, 3, 0, 2, 6];
   check('a small store whose days wander from 0 to 9 votes flags no day', await flagsOf(wander.slice(0, 56).map((n, i) => ['Good', 'up', addDay('2026-08-03', i), n]).filter(s => s[3])), []);
-  check('a day that is never flagged for how its votes went: all 14 of a day\'s votes up, in one band, under the line',
-    await flagsOf([...everyDay(3, 30), ['Low', 'up', '2026-09-05', 14]]), []);
+  check('a day that is never flagged for how its votes went: all 19 of a day\'s votes up, in one band, under the line',
+    await flagsOf([...everyDay(3, 30), ['Low', 'up', '2026-09-05', 19]]), []);
   check('the cap record names a day whatever it holds, with its caps; the cap given to the report only where there is no record',
     [await flagsOf([['Good', 'up', '2026-08-20', 3]], { extra: [b2bVotes.cappedKey('test-shop', '2026-08-20', 3)] }),
       await flagsOf([['Good', 'up', '2026-08-20', 3]], { cap: 3 })], [[['2026-08-20', 3, 'cap']], [['2026-08-20', 3, 'cap']]]);
