@@ -305,7 +305,9 @@ function preRegistration({ rel, values, firstDay, git }) {
 
 const VOTE_TAIL = /^[0-9a-f]{32}$/;
 
-async function readVotes(store, slug, { firstDay, lastDay }) {
+/* `cap` is the daily cap the site ran with (lib/b2b-votes.js, dailyCap()): B2B_VOTE_DAILY_CAP, else 100. A day holding that many
+   votes is named. Before 2026-12-14 this compared with the default 100 whatever the site's variable said. */
+async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.dailyCap() } = {}) {
   const prefix = b2bVotes.storePrefix(slug);
   const keys = await b2bVotes.storeVoteKeys(store, slug);
   const counts = Object.fromEntries(b2bVotes.BANDS.map(b => [b, { up: 0, down: 0 }]));
@@ -323,8 +325,8 @@ async function readVotes(store, slug, { firstDay, lastDay }) {
     counts[band][vote]++;
     perDay[day] = (perDay[day] || 0) + 1;
   }
-  const capped = Object.keys(perDay).filter(d => perDay[d] >= b2bVotes.DEFAULT_DAILY_CAP).sort();
-  return { counts, outside, unread, capped, listed: keys.length };
+  const capped = Object.keys(perDay).filter(d => perDay[d] >= cap).sort();
+  return { counts, outside, unread, capped, cap, listed: keys.length };
 }
 
 /* ======================================================== the statistics */
@@ -453,7 +455,7 @@ function buyersOf(rows, z) {
   return { x, n: rows.length, p: rows.length ? x / rows.length : null, iv: wilson(x, rows.length, z) };
 }
 
-async function pilotReport({ plan, planRel, values, exported, exportName, slug, votes, today, git, log = console.log }) {
+async function pilotReport({ plan, planRel, values, exported, exportName, slug, votes, today, git, log = console.log, cap = b2bVotes.dailyCap() }) {
   const { rows, blank } = exported;
   const g = byGroup(rows);
   const nt = g.test.length;
@@ -466,7 +468,7 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   const short = nt < plan.perGroup || nc < plan.perGroup;
   const split = splitCheck(nt, nc);
   const leaked = g.control.filter(r => r.opted_in || r.bought_matched || r.bought_matched_again).length;
-  const voteData = await readVotes(votes, slug, plan);
+  const voteData = await readVotes(votes, slug, plan, { cap });
 
   const out = { state: running ? 'running' : short ? 'short' : 'complete', checks: {}, result: null, guardrail: null, bands: null };
   const stops = [];
@@ -686,7 +688,8 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   log(voted.length === b2bVotes.BANDS.length
     ? `  As read, the up share falls from ${top} to ${bottom}, band by band: ${falls ? 'yes' : 'no'} (shown, not tested).`
     : '  As read: not every band has votes, so the order of the four is not shown.');
-  log(`  Days that reached the daily cap of ${b2bVotes.DEFAULT_DAILY_CAP} votes: ${voteData.capped.length ? `${voteData.capped.join(', ')} - votes past the cap were dropped, so those days are undercounted` : 'none'}.`);
+  log(`  Days that reached the daily cap of ${thousands(voteData.cap)} votes: ${voteData.capped.length ? `${voteData.capped.join(', ')} - votes past the cap are refused, so a day like that may be undercounted` : 'none'}.`);
+  log(`  ${voteData.cap === b2bVotes.DEFAULT_DAILY_CAP ? `The cap compared against is the default, ${b2bVotes.DEFAULT_DAILY_CAP}` : 'The cap compared against is B2B_VOTE_DAILY_CAP as set where this report ran'}: it must be the cap the site ran with on those days, which NOSE does not record.`);
   if (voteData.outside) log(`  Votes on days outside the pilot, not counted: ${thousands(voteData.outside)}.`);
   if (voteData.unread) log(`  Keys not in the vote layout, not counted: ${thousands(voteData.unread)}.`);
   log('');
@@ -754,7 +757,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     const votes = b2bVotes.open({ siteID: env.NETLIFY_SITE_ID, token: env.NETLIFY_AUTH_TOKEN });
     const lines = [];
     await pilotReport({ plan: loaded.plan, planRel: loaded.rel, values: loaded.values, exported, exportName: path.basename(opts.file),
-      slug: opts.store, votes, today: new Date().toISOString().slice(0, 10), git: gitIn(ROOT), log: l => lines.push(l) });
+      slug: opts.store, votes, today: new Date().toISOString().slice(0, 10), git: gitIn(ROOT), log: l => lines.push(l), cap: b2bVotes.dailyCap(env) });
     console.log(lines.join('\n'));
   } catch (e) {
     console.error(`pilot report failed: ${rerun.explain(e)}`);

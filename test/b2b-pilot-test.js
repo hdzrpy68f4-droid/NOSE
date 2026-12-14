@@ -194,13 +194,13 @@ const STRONG_BEATS_LOW = [['Strong', 'up', '2026-08-10', 40], ['Strong', 'down',
   ['Good', 'down', '2026-08-12', 20], ['Moderate', 'up', '2026-08-13', 25], ['Moderate', 'down', '2026-08-13', 35],
   ['Low', 'up', '2026-08-14', 20], ['Low', 'down', '2026-08-14', 60]];
 
-async function run({ text, repo, store = voteStore(votes(STRONG_BEATS_LOW)), today = '2026-12-01', slug = 'test-shop' }) {
+async function run({ text, repo, store = voteStore(votes(STRONG_BEATS_LOW)), today = '2026-12-01', slug = 'test-shop', cap }) {
   const loaded = report.loadPlan(repo.dir, slug);
   const exported = read(text);
   if (exported.refusal) throw new Error(exported.refusal);
   const lines = [];
   const out = await report.pilotReport({ plan: loaded.plan, planRel: loaded.rel, values: loaded.values, exported, exportName: 'export.csv',
-    slug, votes: store, today, git: repo.run, log: l => lines.push(l) });
+    slug, votes: store, today, git: repo.run, log: l => lines.push(l), ...(cap === undefined ? {} : { cap }) });
   return { out, lines, text: lines.join('\n'), store };
 }
 const line = (lines, start) => lines.find(l => l.startsWith(start)) || null;
@@ -547,8 +547,22 @@ async function main() {
     [vm.out.bands.counts, line(vm.lines, '  Votes on days outside'), line(vm.lines, '  Keys not in the vote layout')],
     [{ Strong: { up: 40, down: 10 }, Good: { up: 130, down: 20 }, Moderate: { up: 25, down: 35 }, Low: { up: 20, down: 60 } },
       '  Votes on days outside the pilot, not counted: 16.', '  Keys not in the vote layout, not counted: 1.']);
-  check('...a day that reached the cap of 100 is named: votes past it were dropped',
-    line(vm.lines, '  Days that reached'), '  Days that reached the daily cap of 100 votes: 2026-08-20 - votes past the cap were dropped, so those days are undercounted.');
+  check('...a day that reached the cap of 100 is named: votes past it are refused, so it may be undercounted',
+    line(vm.lines, '  Days that reached'), '  Days that reached the daily cap of 100 votes: 2026-08-20 - votes past the cap are refused, so a day like that may be undercounted.');
+  /* The cap in force, not the default (the fault in the report, found 2026-12-14): a day is named when it holds as
+     many votes as the cap the function was run with - B2B_VOTE_DAILY_CAP, whole numbers up to 100000, else 100. */
+  const capDays = async (cap, n) => (await run({ text: known, repo, cap, store: voteStore(votes([['Good', 'up', '2026-08-20', n]])) }));
+  const c50 = await capDays(50, 50);
+  const c49 = await capDays(50, 49);
+  const c200 = await capDays(200, 100);
+  const c200full = await capDays(200, 200);
+  const c100 = await capDays(100, 100);
+  check('a cap set below the default: a day at that cap is named - at 50, a day of 50 votes - and a day one short of it is not',
+    [c50.out.bands.capped, c49.out.bands.capped], [['2026-08-20'], []]);
+  check('a cap set above the default: a day of 100 votes is not named at a cap of 200, a day of 200 is; the default stays 100',
+    [c200.out.bands.capped, c200full.out.bands.capped, c100.out.bands.capped], [[], ['2026-08-20'], ['2026-08-20']]);
+  check('...and the line says which cap it compared against',
+    [line(c50.lines, '  Days that reached'), line(c200.lines, '  Days that reached')].map(l => /^ {2}Days that reached the daily cap of (50|200) votes: /.test(l) ? l.match(/cap of (\d+)/)[1] : l), ['50', '200']);
   check('...and the up share no longer falls band by band: said as read', line(vm.lines, '  As read'), '  As read, the up share falls from Strong to Low, band by band: no (shown, not tested).');
   const few = await run({ text: known, repo, store: voteStore(votes([['Strong', 'up', '2026-08-10', 30], ['Low', 'down', '2026-08-10', 5]])) });
   check('too few votes: the table shown, no result, and how many there are of how many',
@@ -635,7 +649,7 @@ exports.getStore = o => {
   check('the report\'s code writes nothing: no file call that writes, no Blobs write or delete, no SQL',
     /writeFile|appendFile|mkdir|unlink|rmSync|renameSync|copyFile|createWriteStream|\.set(JSON)?\(|\.delete\(|removeStoreVotes|record\(|\b(insert|update|delete)\s+(into|from)\b/i.test(code), false);
   check('...and asks Blobs for one thing: the store\'s vote keys', (code.match(/b2bVotes\.\w+/g) || []).filter((v, i, all) => all.indexOf(v) === i).sort(),
-    ['b2bVotes.BANDS', 'b2bVotes.DEFAULT_DAILY_CAP', 'b2bVotes.VOTES', 'b2bVotes.open', 'b2bVotes.storePrefix', 'b2bVotes.storeVoteKeys']);
+    ['b2bVotes.BANDS', 'b2bVotes.DEFAULT_DAILY_CAP', 'b2bVotes.VOTES', 'b2bVotes.dailyCap', 'b2bVotes.open', 'b2bVotes.storePrefix', 'b2bVotes.storeVoteKeys']);
 
   for (const d of [before.dir, lateRepo.dir, small.dir, repo.dir, loose.dir, origin.dir, shallow, nogit, tree]) fs.rmSync(d, { recursive: true, force: true });
 
