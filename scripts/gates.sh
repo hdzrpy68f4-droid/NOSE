@@ -173,6 +173,11 @@ gate 'b2b endpoints'  'b2b-endpoints clean'      '^b2b-endpoints clean$' \
 # off and on, and negative controls.
 gate 'b2b tenant context' 'b2b-tenant-context clean' '^b2b-tenant-context clean$' \
   node test/b2b-tenant-context-test.js
+# The rehearsal script for a throwaway Supabase project (scripts/rls-rehearsal.js): its refusals,
+# its checks and their negative controls, PGlite behind a mini transaction pooler over a real
+# socket. The script, not Supavisor.
+gate 'rls rehearsal'  'rls-rehearsal clean'      '^rls-rehearsal clean$' \
+  node test/rls-rehearsal-test.js
 # One store, or one account, never reaches another's: the real handlers on
 # PGlite, two stores sharing ids, two accounts, the two database roles.
 gate 'isolation'      'isolation clean'          '^isolation clean$' \
