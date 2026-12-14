@@ -632,6 +632,16 @@ async function main() {
   const oneDay = (n, day = '2026-09-01') => ['Moderate', 'down', day, n];
   check('the thresholds, named: at least 20 votes, 5 times the store\'s usual day, 7 other days to judge by',
     [report.BURST_MIN_VOTES, report.BURST_RATIO, report.BURST_MIN_OTHER_DAYS], [20, 5, 7]);
+  /* The plan and the store guide state the rule the report applies: a number changed in one place and not the other is caught here. */
+  const planProse = fs.readFileSync(PLAN_DOC, 'utf8').replace(/\s+/g, ' ');
+  const guideProse = fs.readFileSync(path.join(ROOT, 'docs/B2B-INTEGRATION.md'), 'utf8').replace(/\s+/g, ' ');
+  check('the plan states the day rule with the report\'s own numbers, and that votes are not verified',
+    [planProse.includes(`it holds at least ${report.BURST_MIN_VOTES} votes and at least ${report.BURST_RATIO} times the store's usual day`),
+      planProse.includes(`once more than ${report.BURST_MIN_OTHER_DAYS} other days are known`), planProse.includes('**Votes are not verified.**'),
+      planProse.includes('Only trusted votes feed the band check'), planProse.includes('At most 100 votes a store a day are kept')],
+    [true, true, true, true, true]);
+  check('the plan no longer says a capped day\'s votes "were dropped" as a fact, and the store guide says a vote is not verified',
+    [/votes past it were dropped/.test(planProse), guideProse.includes('**A vote is not verified.**')], [false, true]);
   check('a small store - no votes most days, 3 on others - is not flagged for a busy day of 19, and is for 20',
     [await flagsOf([...everyDay(3, 20), oneDay(19)]), await flagsOf([...everyDay(3, 20), oneDay(20)])], [[], [['2026-09-01', 20, 'burst']]]);
   const flatDays = (n, except = '2026-09-01') => everyDay(n).filter(s => s[2] !== except);
