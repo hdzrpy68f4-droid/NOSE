@@ -568,11 +568,11 @@ async function main() {
   /* the store's usual day, by hand: the other 55 days of the window - 29 of the spread's days, and 26 with none */
   const spreadDays = Array.from({ length: 30 }, (_, i) => STRONG_BEATS_LOW.filter(s => s[2] === addDay('2026-08-05', i)).reduce((a, s) => a + s[3], 0));
   const others = [...spreadDays.filter((_, i) => i !== 15), ...Array(26).fill(0)].sort((a, b) => a - b);
-  const usual = others[others.length >> 1];
+  const busy = others[Math.min(others.length - 1, Math.ceil(0.9 * others.length) - 1)];
   check('...and the report says so, with the reasons',
     vm.lines.filter(l => /^ {4}2026-08-20 /.test(l)),
     ['    2026-08-20  108 votes - holds as many votes as the cap given to this report, 100, and the site kept no record of it, so votes past the cap may have been refused; ' +
-      `an unusual number: at least 20 votes and 5 times this store's usual day (${usual} votes)`]);
+      `an unusual number: at least 20 votes and 5 times this store's busy day (${busy} votes, the 90th percentile of its other days)`]);
   /* The cap in force, not the default (the fault in the report, found 2026-12-14): a day is named when it holds as
      many votes as the cap the function was run with - B2B_VOTE_DAILY_CAP, whole numbers up to 100000, else 100. */
   const capDays = async (cap, n) => (await run({ text: known, repo, cap, store: voteStore(votes([['Good', 'up', '2026-08-20', n]])) }));
@@ -630,13 +630,13 @@ async function main() {
   };
   const everyDay = (n, days = 56, from = '2026-08-03') => Array.from({ length: days }, (_, i) => ['Good', 'up', addDay(from, i), n]);
   const oneDay = (n, day = '2026-09-01') => ['Moderate', 'down', day, n];
-  check('the thresholds, named: at least 20 votes, 5 times the store\'s usual day, 7 other days to judge by',
-    [report.BURST_MIN_VOTES, report.BURST_RATIO, report.BURST_MIN_OTHER_DAYS], [20, 5, 7]);
+  check('the thresholds, named: at least 20 votes, 5 times the store\'s busy day (the 90th percentile of its other days), 7 other days to judge by',
+    [report.BURST_MIN_VOTES, report.BURST_RATIO, report.BURST_QUANTILE, report.BURST_MIN_OTHER_DAYS], [20, 5, 0.9, 7]);
   /* The plan and the store guide state the rule the report applies: a number changed in one place and not the other is caught here. */
   const planProse = fs.readFileSync(PLAN_DOC, 'utf8').replace(/\s+/g, ' ');
   const guideProse = fs.readFileSync(path.join(ROOT, 'docs/B2B-INTEGRATION.md'), 'utf8').replace(/\s+/g, ' ');
   check('the plan states the day rule with the report\'s own numbers, and that votes are not verified',
-    [planProse.includes(`it holds at least ${report.BURST_MIN_VOTES} votes and at least ${report.BURST_RATIO} times the store's usual day`),
+    [planProse.includes(`it holds at least ${report.BURST_MIN_VOTES} votes and at least ${report.BURST_RATIO} times the store's busy day`),
       planProse.includes(`once more than ${report.BURST_MIN_OTHER_DAYS} other days are known`), planProse.includes('**Votes are not verified.**'),
       planProse.includes('Only trusted votes feed the band check'), planProse.includes('At most 100 votes a store a day are kept')],
     [true, true, true, true, true]);
@@ -645,7 +645,7 @@ async function main() {
   check('a small store - no votes most days, 3 on others - is not flagged for a busy day of 19, and is for 20',
     [await flagsOf([...everyDay(3, 20), oneDay(19)]), await flagsOf([...everyDay(3, 20), oneDay(20)])], [[], [['2026-09-01', 20, 'burst']]]);
   const flatDays = (n, except = '2026-09-01') => everyDay(n).filter(s => s[2] !== except);
-  check('a store with 4 votes every day: usual 4, so the line is 20 - a day of 19 passes, a day of 20 is flagged',
+  check('a store with 4 votes every day: busy day 4, so the line is 20 - a day of 19 passes, a day of 20 is flagged',
     [await flagsOf([...flatDays(4), oneDay(19)]), await flagsOf([...flatDays(4), oneDay(20)])], [[], [['2026-09-01', 20, 'burst']]]);
   check('a busy store, 25 votes every day: nothing under the cap is unusual - a day of 99 is not flagged, a day of 100 is, by the cap alone',
     [await flagsOf([...flatDays(25), oneDay(99)]), await flagsOf([...flatDays(25), oneDay(100)])],
@@ -654,9 +654,16 @@ async function main() {
     await flagsOf([['Good', 'up', '2026-08-05', 40]], { window: { firstDay: '2026-08-03', lastDay: '2026-08-07' } }), []);
   check('...8 days is enough: the same day is flagged', await flagsOf([['Good', 'up', '2026-08-05', 40]], { window: { firstDay: '2026-08-03', lastDay: '2026-08-10' } }),
     [['2026-08-05', 40, 'burst']]);
-  check('a pilot still running is judged by the days so far (18 days in: usual 8, the line 40), and a finished one by all of them (usual 0, the line 20)',
-    [await flagsOf([...everyDay(8, 17), oneDay(30, '2026-08-20')], { today: '2026-08-20' }), await flagsOf([...everyDay(8, 17), oneDay(30, '2026-08-20')], { today: '2026-12-01' })],
+  check('a pilot still running is judged by the days so far (18 days in: busy day 8, the line 40), and a finished one by all of them (busy day 0, the line 20)',
+    [await flagsOf([...everyDay(8, 4), oneDay(30, '2026-08-20')], { today: '2026-08-20' }), await flagsOf([...everyDay(8, 4), oneDay(30, '2026-08-20')], { today: '2026-12-01' })],
     [[], [['2026-08-20', 30, 'burst']]]);
+  /* An honest store whose days are uneven (2026-12-14): a spike 5 times the MEDIAN day is common from honest shoppers - a weekend, a
+     promotion - and must not be dropped. 56 days of 0 to 8 (median 3, 90th percentile 8), then a day of 25: the median rule flagged it. */
+  const uneven = [3, 0, 6, 2, 8, 1, 4, 7, 0, 2, 6, 3, 8, 1, 0, 5, 4, 2, 7, 3, 1, 6, 0, 8, 2, 4, 5, 1, 3, 8, 0, 2, 6, 4, 1, 7, 3, 5, 0, 2, 8, 4, 1, 6, 3, 0, 5, 2, 8, 1, 4, 7, 3, 0, 2];
+  const unevenVotes = uneven.map((n, i) => ['Good', 'up', addDay('2026-08-03', i), n]).filter(s => s[3]);
+  check('an honest store with uneven days (0 to 8, median 3): a day of 25 - over 5 times the median, under 5 times the busy day (8) - is not flagged; a day of 45 is',
+    [await flagsOf([...unevenVotes, oneDay(25, '2026-09-28')], { window: { firstDay: '2026-08-03', lastDay: '2026-09-28' } }), await flagsOf([...unevenVotes, oneDay(45, '2026-09-28')], { window: { firstDay: '2026-08-03', lastDay: '2026-09-28' } })],
+    [[], [['2026-09-28', 45, 'burst']]]);
   /* noise: votes of a small store that wander, as a fixed list - 56 days of 0 to 9 - flag nothing */
   const wander = [3, 0, 5, 2, 7, 1, 4, 9, 0, 2, 6, 3, 8, 1, 0, 5, 4, 2, 7, 3, 1, 6, 0, 9, 2, 4, 5, 1, 3, 8, 0, 2, 6, 4, 1, 7, 3, 5, 0, 2, 9, 4, 1, 6, 3, 0, 5, 2, 8, 1, 4, 7, 3, 0, 2, 6];
   check('a small store whose days wander from 0 to 9 votes flags no day', await flagsOf(wander.slice(0, 56).map((n, i) => ['Good', 'up', addDay('2026-08-03', i), n]).filter(s => s[3])), []);

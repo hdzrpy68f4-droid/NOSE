@@ -343,22 +343,29 @@ async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.da
    holds. A day is flagged when
 
      - the site recorded it at its cap (or, with no record, it holds as many votes as the cap this report was given), or
-     - it holds at least BURST_MIN_VOTES and at least BURST_RATIO times the store's usual day - the median of the pilot's
-       other days, empty days counted.
+     - it holds at least BURST_MIN_VOTES and at least BURST_RATIO times the store's BUSY day - the 90th percentile of the pilot's
+       other days (nearest rank), empty days counted.
+
+   Why the busy day and not the median (2026-12-14): votes arrive unevenly even from honest shoppers - a weekend, a promotion, a
+   quiet week. Simulated offline (60-day pilots, 2000 each), 5 times the MEDIAN
+   flagged a day in 17% to 92% of honest pilots whose days vary the way a real shop's do, and left out up to 20% of their votes;
+   5 times the 90th percentile flags a day in 0.1% to 1.1% of them, at most 0.2% of votes. The price: a sender needs to add more to
+   be seen on a busy bursty store, so there the cap flag is the main control. The rule remains a flag on counts, never a proof.
 
    A flagged day is left out of the TRUSTED figures, whole; the RAW figures keep it. Nothing about how a day's votes went (its
    up share, its bands) ever flags it: that is what the band check measures, and leaving days out for it would choose the answer.
    The limits: a sender who stays under the line is not seen; a store whose votes are mostly sent by one sender has no clean
    usual day to compare with; a store's own busy day (a promotion, a holiday) is flagged and left out all the same. */
 const BURST_MIN_VOTES = 20;   // below this a day is never a burst: a fifth of the cap of 100, so a store of 1 to 5 votes a day is not flagged on noise
-const BURST_RATIO = 5;        // a day this many times the usual day, and at least BURST_MIN_VOTES
+const BURST_RATIO = 5;        // a day this many times the busy day (BURST_QUANTILE of the other days), and at least BURST_MIN_VOTES
+const BURST_QUANTILE = 0.9;   // the busy day: this share of the other days are at or below it
 const BURST_MIN_OTHER_DAYS = 7;   // fewer other days than this and the usual day is not judged
 const MAX_WINDOW_DAYS = 4000;
 
-const medianOf = values => {
+/* Nearest-rank quantile of the given counts. */
+const quantileOf = (values, q) => {
   const s = [...values].sort((a, b) => a - b);
-  const mid = s.length >> 1;
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))];
 };
 const usualFigure = v => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
@@ -378,9 +385,9 @@ function flagDays(voteData, { firstDay, lastDay }, today) {
     }
     const n = count(day);
     if (judged && n >= BURST_MIN_VOTES && days.includes(day)) {
-      const usual = medianOf(days.filter(d => d !== day).map(count));
-      if (n >= BURST_RATIO * usual) {
-        reasons.push({ kind: 'burst', usual, text: `an unusual number: at least ${BURST_MIN_VOTES} votes and ${BURST_RATIO} times this store's usual day (${usualFigure(usual)} votes)` });
+      const busy = quantileOf(days.filter(d => d !== day).map(count), BURST_QUANTILE);
+      if (n >= BURST_RATIO * busy) {
+        reasons.push({ kind: 'burst', busy, text: `an unusual number: at least ${BURST_MIN_VOTES} votes and ${BURST_RATIO} times this store's busy day (${usualFigure(busy)} votes, the 90th percentile of its other days)` });
       }
     }
     if (reasons.length) flagged.push({ day, votes: n, reasons });
@@ -746,7 +753,7 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
     log('  Flagged days: none - the raw and the trusted votes are the same.');
   }
   log(`  A day is flagged when the site recorded it at its daily cap (without a record: when it holds as many votes as the cap this report was given, ${thousands(voteData.cap)}), or when it holds at least ${BURST_MIN_VOTES} votes ` +
-      `and at least ${BURST_RATIO} times this store's usual day - the median of the pilot's other days, empty ones counted. A sender who stays under these limits is not seen.`);
+      `and at least ${BURST_RATIO} times this store's busy day - the 90th percentile of the pilot's other days, empty ones counted. A sender who stays under these limits is not seen.`);
   const table = (heading, tally, totalOf) => {
     log(heading);
     log(`  ${col('band')}${'up of votes'.padEnd(18)}up share   95% interval`);
@@ -869,7 +876,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
 module.exports = {
   COLUMNS, COUNTS, FLAGS, GROUPS, IDENTITY_WORDS, PLAN_KEYS, EXPORT_DOC, PLAN_DOC, PLANS_DIR, USAGE,
   looksIdentifying, checkExportHeader, readExport, readPlanBlock, checkPlan, preRegistration, gitIn, readVotes,
-  BURST_MIN_VOTES, BURST_RATIO, BURST_MIN_OTHER_DAYS, flagDays, trustedCounts, UNVERIFIED, addDays,
+  BURST_MIN_VOTES, BURST_RATIO, BURST_QUANTILE, BURST_MIN_OTHER_DAYS, flagDays, trustedCounts, UNVERIFIED, addDays,
   SECRETS, wilson, newcombe, ratio, mean, difference, splitCheck, figure, signed, pct, points, money, thousands, pilotReport, parseArgs, loadPlan, main, UsageError, Refusal
 };
 if (require.main === module) {

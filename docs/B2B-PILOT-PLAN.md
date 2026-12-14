@@ -173,14 +173,15 @@ shopper was shown, up or down, and the day — nothing about who voted.
   has looked. A day is flagged when:
   - it reached the daily cap: the site recorded it, or, where it left no
     record, the day holds as many votes as the cap the report is given; or
-  - it holds at least 20 votes and at least 5 times the store's usual day -
-    the middle value of the pilot's other days, a day with no vote counting
-    as 0 - judged only once more than 7 other days are known.
+  - it holds at least 20 votes and at least 5 times the store's busy day -
+    the 90th percentile of the pilot's other days (the day that nine in ten
+    of them do not exceed), a day with no vote counting as 0 - judged only
+    once more than 7 other days are known.
 
   A day is never flagged for how its votes went (up or down, which band):
   that would pick days by the very result the check measures.
 - **What the rule does not do.** A sender who stays under these lines is not
-  seen. A store whose days are mostly sent by someone else has no usual day to
+  seen. A store whose days are mostly sent by someone else has no busy day to
   compare with; only the cap flags it. A busy genuine day, a store promotion
   say, is flagged and left out too: that costs votes, not accuracy. When the
   days left out leave Strong or Low short of `votes_per_band` trusted votes,

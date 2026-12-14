@@ -113,7 +113,7 @@ function render(out, { sample = false } = {}) {
     p(report.UNVERIFIED.trim(), 'note'),
     table(votesHead, votesRows),
     ...flaggedPart,
-    p(`A day is flagged when the site recorded it at its daily cap (without a record: when it holds as many votes as the cap the report was given, ${n(out.votes.cap)}), or when it holds at least ${out.votes.rule.minVotes} votes and at least ${out.votes.rule.ratio} times this store's usual day - the median of the pilot's other days, empty ones counted. A sender who stays under these limits is not seen.`, 'note'),
+    p(`A day is flagged when the site recorded it at its daily cap (without a record: when it holds as many votes as the cap the report was given, ${n(out.votes.cap)}), or when it holds at least ${out.votes.rule.minVotes} votes and at least ${out.votes.rule.ratio} times this store's busy day - the 90th percentile of the pilot's other days, empty ones counted. A sender who stays under these limits is not seen.`, 'note'),
     done ? verdict(`Band check (${top} against ${bottom})`, out.bandText) : p(`The band check needs ${n(plan.votesPerBand)} votes each in ${top} and ${bottom}.`, 'note'),
     p('The match score is a hypothesis about aroma and flavor similarity that these votes exist to test.', 'note'),
     '<h3>Not collected today</h3>',
