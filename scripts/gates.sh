@@ -142,6 +142,10 @@ gate 'remove copies'  'remove-copies clean'      '^remove-copies clean$' \
   node test/remove-copies-test.js
 gate 'remove document' 'remove-document clean'  '^remove-document clean$' \
   node test/remove-document-test.js
+# Taking a flood back out: every report first fetched from one host, through
+# remove-document's one path (PGlite, Blobs stood in for).
+gate 'remove by source' 'remove-by-source clean' '^remove-by-source clean$' \
+  node test/remove-by-source-test.js
 gate 'b2b coverage'   'b2b-coverage clean'       '^b2b-coverage clean$' \
   node test/b2b-coverage-test.js
 gate 'b2b store'      'b2b-store clean'          '^b2b-store clean$' \
