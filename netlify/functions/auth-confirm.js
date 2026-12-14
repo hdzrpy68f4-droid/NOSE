@@ -1,5 +1,5 @@
 // Confirm a new account's email address: the code from the confirmation link,
-// or (since 2026-11-25) the six-digit code from the same email, typed on
+// or (since 2026-11-25) the code from the same email (6 to 10 digits), typed on
 // /account/.
 //
 // Since 2026-11-16 (PARSER-HANDOFF s13, "Email links that come to NOSE").

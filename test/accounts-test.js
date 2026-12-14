@@ -26,7 +26,7 @@
  *   - palate-sync: 401 without a session; the limits; one user never reads
  *     another's
  *   - reset: one reply whether or not the address exists
- *   - six-digit codes (since 2026-11-25): a right one confirms and signs in,
+ *   - codes of 6 to 10 digits (since 2026-11-25; the length since 2026-12-14): a right one confirms and signs in,
  *     or sets a new password; wrong, unknown address, wrong shape and the
  *     sixth try in an hour get one answer, and the sixth never reaches
  *     Supabase; a short password uses no try
@@ -228,7 +228,7 @@ async function main() {
   check('signup: refused for a body that is not an object', [r.status, r.data], [400, { error: 'rejected', reason: 'not-an-object' }]);
   check('signup: none of those reached Supabase', supa.calls.length, 0);
 
-  const NEUTRAL = { status: 'submitted', message: 'Check your email for a six-digit code, or use the link in it.' };
+  const NEUTRAL = { status: 'submitted', message: 'Check your email for a code, or use the link in it.' };
   const fresh = await call(signup, 'POST', { email: ' New@Example.test ', password: PASSWORD, ageAttested: true });
   const sent = supa.calls.at(-1);
   check('signup: the call to Supabase is POST /auth/v1/signup with the address trimmed and lower-cased',
@@ -630,6 +630,69 @@ async function main() {
     SECRETS.push('yet another password', 'nobody-else@example.test');
   }
 
+  /* ---- codes of 6 to 10 digits (since 2026-12-14) ---- */
+  {
+    /* The accounts project's "Email OTP Length" is 6 today and may be raised
+       to 8 or 10 without another deploy, and lowered again as the rollback:
+       so the functions take 6 to 10 digits, in confirm and in reset, and
+       nothing else. */
+    const clear = () => { if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear(); };
+    const REFUSED = { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email, or use the link in it. After five tries, wait an hour.' };
+    const answer = x => JSON.stringify([x.status, x.data, x.cookie]);
+    const verifies = () => supa.calls.filter(c => c.path === '/auth/v1/verify' && c.body && c.body.token !== undefined).length;
+    const codeRecords = () => blobs.keys('auth-ratelimit').filter(k => k.startsWith('rl/code/') || k.startsWith('rl/codesite/')).length;
+    clear();
+    /* a leading zero is part of the code: 0 then digits, of each length */
+    const codeOf = len => ('0' + '4827139506').slice(0, len);
+    const outcomes = [];
+    for (const len of [6, 8, 10]) {
+      const who = `len${len}@example.test`, code = codeOf(len);
+      SECRETS.push(who, code);
+      addUser(who, PASSWORD).unconfirmed = true;
+      supa.otp.set(`signup:${who}`, code);
+      const c = await call(confirm, 'POST', { email: who, code, password: PASSWORD });
+      supa.otp.set(`recovery:${who}`, code);
+      const f = await call(resetFinish, 'POST', { email: who, code, password: `a password for ${len} digits` });
+      outcomes.push([len, code.length, c.status, c.data.status, f.status, f.data.status]);
+      SECRETS.push(`a password for ${len} digits`);
+    }
+    check('codes of 6, 8 and 10 digits (a leading zero kept) confirm a sign-up and reset a password',
+      outcomes, [[6, 6, 200, 'signed-in', 200, 'password-set'], [8, 8, 200, 'signed-in', 200, 'password-set'], [10, 10, 200, 'signed-in', 200, 'password-set']]);
+
+    /* the wrong shape never reaches Supabase and uses no try: nothing is counted */
+    const NINA = 'nina-shapes@example.test';
+    SECRETS.push(NINA);
+    addUser(NINA, PASSWORD).unconfirmed = true;
+    supa.otp.set(`signup:${NINA}`, '0482713950');
+    supa.otp.set(`recovery:${NINA}`, '0482713950');
+    clear();
+    const n0 = verifies();
+    const shapes = [];
+    for (const code of ['04827', '04827139506', '0482 713950', '0482-713950', '04827a3950', '', '0482713950\n0']) {
+      shapes.push(answer(await call(confirm, 'POST', { email: NINA, code, password: PASSWORD })));
+      shapes.push(answer(await call(resetFinish, 'POST', { email: NINA, code, password: 'a password for shapes' })));
+    }
+    check('codes of 5 or 11 digits, or with a space, a dash, a letter or a line break inside, get the one refusal in confirm and in reset',
+      [[...new Set(shapes)], shapes.length], [[answer({ status: 400, data: REFUSED, cookie: null })], 14]);
+    check('...reach no Supabase, spend no try (no count of either kind is written) and leave the real code unused',
+      [verifies() - n0, codeRecords(), supa.otp.has(`signup:${NINA}`), supa.otp.has(`recovery:${NINA}`)], [0, 0, true, true]);
+
+    /* a code of 7 or 9 digits has a good shape: the functions do not know which length the dashboard is set to, so it is tried (and counted) */
+    const n1 = verifies();
+    const odd = [answer(await call(confirm, 'POST', { email: NINA, code: '0482713', password: PASSWORD })), answer(await call(resetFinish, 'POST', { email: NINA, code: '048271395', password: 'a password for shapes' }))];
+    check('...but a code of 7 or 9 digits has a good shape: it is tried at Supabase and counted, and refused only because it is wrong',
+      [[...new Set(odd)], verifies() - n1, blobs.read('auth-ratelimit', `rl/code/${crypto.createHash('sha256').update(NINA).digest('hex').slice(0, 32)}`).count],
+      [[answer({ status: 400, data: REFUSED, cookie: null })], 2, 2]);
+    /* a spaced paste is the page's to clean up: the server takes the trimmed code only */
+    const NICO = 'nico-trim@example.test';
+    SECRETS.push(NICO);
+    addUser(NICO, PASSWORD).unconfirmed = true;
+    supa.otp.set(`signup:${NICO}`, '0482713950');
+    const trimmed = await call(confirm, 'POST', { email: NICO, code: '  0482713950 \t', password: PASSWORD });
+    check('...and a code with spaces only around it is trimmed and works', [trimmed.status, trimmed.data.status], [200, 'signed-in']);
+    clear();
+  }
+
   /* ---- the code count is strict (since 2026-11-25): it fails closed ---- */
   {
     const LEO = 'leo@example.test', LEO_CODE = '246810';
@@ -805,7 +868,7 @@ async function main() {
   }
 
   /* ---- auth-reset ---- */
-  const RESET = { status: 'submitted', message: 'If that address has an account, an email with a six-digit code is on its way.' };
+  const RESET = { status: 'submitted', message: 'If that address has an account, an email with a code is on its way.' };
   const known = await call(reset, 'POST', { email: ALICE });
   const unknown = await call(reset, 'POST', { email: 'nobody@example.test' });
   const malformed = await call(reset, 'POST', { email: 'not-an-address' });

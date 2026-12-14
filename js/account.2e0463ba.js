@@ -122,12 +122,14 @@
     $('tab-login').addEventListener('click', function () { selectTab('login'); });
     $('tab-signup').addEventListener('click', function () { selectTab('signup'); });
 
-    /* The six-digit codes in the confirmation and reset emails, typed here
-       (since 2026-11-25; 13-records, "Six-digit email codes on /account/").
-       The email's link still works as before. Spaces in a pasted code are
-       dropped; anything but six digits is not sent. */
+    /* The codes in the confirmation and reset emails, typed here (since
+       2026-11-25; 13-records, "Six-digit email codes on /account/"). The
+       email's link still works as before. Spaces in a pasted code are
+       dropped; anything but 6 to 10 digits is not sent (the accounts
+       project's "Email OTP Length" decides how many; the server takes the
+       same range, so the dashboard setting can change without a deploy). */
     function codeIn(id) { return $(id).value.replace(/\s+/g, ''); }
-    var SIX = /^\d{6}$/;
+    var CODE = /^\d{6,10}$/;
     var codeEmail = '';    // the address a sign-up code is for
     var codePassword = ''; // the password typed with it; sent with the code, held nowhere else
     var resetEmail = '';   // the address a reset code is for
@@ -249,7 +251,7 @@
             // resistance the endpoint was written to provide.
             message($('signup-message'), '', null);
             showSignupCode(email, password,
-              (res.data && res.data.message) || 'Check your email for a six-digit code, or use the link in it.',
+              (res.data && res.data.message) || 'Check your email for a code, or use the link in it.',
               'ok');
             // If confirmation is disabled server-side a session already exists.
             setTimeout(refresh, 600);
@@ -266,8 +268,8 @@
       var btn = $('signup-code-submit');
       if (btn.disabled) return;
       var code = codeIn('signup-code-input');
-      if (!SIX.test(code)) {
-        message($('signup-code-message'), 'Enter the six-digit code from the email.', 'error');
+      if (!CODE.test(code)) {
+        message($('signup-code-message'), 'Enter the code from the email.', 'error');
         return;
       }
       message($('signup-code-message'), '', null);
@@ -317,7 +319,7 @@
         show($('reset-code'), true);
         $('reset-code-sent').textContent = 'Enter the code from the email to ' + email + ', and a new password.';
         message($('reset-code-message'),
-          (res.data && res.data.message) || 'If that address has an account, an email with a six-digit code is on its way.',
+          (res.data && res.data.message) || 'If that address has an account, an email with a code is on its way.',
           'ok');
         $('reset-code-input').focus();
       });
@@ -329,8 +331,8 @@
       if (btn.disabled) return;
       var code = codeIn('reset-code-input');
       var password = $('reset-password').value;
-      if (!SIX.test(code)) {
-        message($('reset-code-message'), 'Enter the six-digit code from the email.', 'error');
+      if (!CODE.test(code)) {
+        message($('reset-code-message'), 'Enter the code from the email.', 'error');
         return;
       }
       if (password.length < 10) {

@@ -1432,7 +1432,7 @@ try {
     check('confirmed page: opened without a link, it says the email\'s link is needed',
       [await vis(), confirmCalls.length], [[false, false, true], 0]);
 
-    /* /account/: the six-digit codes from the confirmation and reset emails
+    /* /account/: the codes (6 to 10 digits) from the confirmation and reset emails
        (since 2026-11-25, "Six-digit email codes on /account/"). Every
        account function is stood in for; what the page sends is recorded. */
     await p.unroute('**/.netlify/functions/auth-reset-finish');
@@ -1446,13 +1446,13 @@ try {
     });
     await p.route('**/.netlify/functions/auth-me', route => route.fulfill({ status: 200, contentType: 'application/json',
       body: JSON.stringify(signedIn ? { signedIn: true, email: 'new@example.test', subscription: 'free' } : { signedIn: false, subscription: 'none' }) }));
-    await stub('api/auth-signup', () => [200, { status: 'submitted', message: 'Check your email for a six-digit code, or use the link in it.' }]);
+    await stub('api/auth-signup', () => [200, { status: 'submitted', message: 'Check your email for a code, or use the link in it.' }]);
     await stub('api/auth-login', () => [403, { error: 'email-not-confirmed', message: 'Confirm your email address first — check your inbox.' }]);
     await stub('.netlify/functions/auth-confirm', () => {
       if (codeOk) signedIn = true;
       return codeOk ? [200, { status: 'signed-in' }] : [400, { error: 'code-refused', message: REFUSED_TEXT }];
     });
-    await stub('.netlify/functions/auth-reset', () => [200, { status: 'submitted', message: 'If that address has an account, an email with a six-digit code is on its way.' }]);
+    await stub('.netlify/functions/auth-reset', () => [200, { status: 'submitted', message: 'If that address has an account, an email with a code is on its way.' }]);
     await stub('.netlify/functions/auth-reset-finish', () => [200, { status: 'password-set', message: 'Your password is changed, and every device was signed out. Sign in with the new one.' }]);
     const focused = () => p.evaluate(() => document.activeElement && document.activeElement.id);
     const val = sel => p.inputValue(sel);
@@ -1467,12 +1467,19 @@ try {
     check('account page: after sign-up, the form gives way to the code step, focus on the code, the address and the message shown',
       [await p.isVisible('#signup-form'), await focused(), await t('#signup-code-sent'), await t('#signup-code-message'),
         await p.getAttribute('#signup-code-input', 'autocomplete'), await p.getAttribute('#signup-code-input', 'inputmode'), await t('label[for="signup-code-input"]')],
-      [false, 'signup-code-input', 'Enter the code from the email to new@example.test.', 'Check your email for a six-digit code, or use the link in it.',
-        'one-time-code', 'numeric', 'Six-digit code']);
-    await p.fill('#signup-code-input', '12345');
-    await p.click('#signup-code-submit');
-    check('account page: a code that is not six digits is refused on the page, and nothing is sent',
-      [await t('#signup-code-message'), (posted['.netlify/functions/auth-confirm'] || []).length], ['Enter the six-digit code from the email.', 0]);
+      [false, 'signup-code-input', 'Enter the code from the email to new@example.test.', 'Check your email for a code, or use the link in it.',
+        'one-time-code', 'numeric', 'Code from the email']);
+    check('account page: the code boxes take 6 to 10 digits (the dashboard setting decides) and room for spaces in a pasted one',
+      [await p.getAttribute('#signup-code-input', 'pattern'), await p.getAttribute('#signup-code-input', 'maxlength'), await p.getAttribute('#reset-code-input', 'pattern'), await p.getAttribute('#reset-code-input', 'maxlength')],
+      ['\\d{6,10}', '14', '\\d{6,10}', '14']);
+    const refusedOnPage = [];
+    for (const bad of ['12345', '12345678901', '12a456', '']) {
+      await p.fill('#signup-code-input', bad);
+      await p.click('#signup-code-submit');
+      refusedOnPage.push([await t('#signup-code-message'), (posted['.netlify/functions/auth-confirm'] || []).length]);
+    }
+    check('account page: a code of 5 or 11 digits, with a letter, or empty is refused on the page, and nothing is sent',
+      refusedOnPage, Array(4).fill(['Enter the code from the email.', 0]));
     await p.fill('#signup-code-input', '000000');
     await p.press('#signup-code-input', 'Enter');
     await p.waitForFunction(t => document.getElementById('signup-code-message').textContent === t, REFUSED_TEXT);
@@ -1515,8 +1522,8 @@ try {
     await p.waitForSelector('#reset-code', { state: 'visible' });
     check('account page: after a reset request, a code and a new password are asked for, focus on the code',
       [await p.isVisible('#reset-request'), await focused(), await t('#reset-code-message'), await p.getAttribute('#reset-password', 'autocomplete'), await p.getAttribute('#reset-password', 'minlength')],
-      [false, 'reset-code-input', 'If that address has an account, an email with a six-digit code is on its way.', 'new-password', '10']);
-    await p.fill('#reset-code-input', '305518');
+      [false, 'reset-code-input', 'If that address has an account, an email with a code is on its way.', 'new-password', '10']);
+    await p.fill('#reset-code-input', '3055184271');   // ten digits: the dashboard may be set to 10
     await p.fill('#reset-password', 'short');
     await p.click('#reset-code-submit');
     check('account page: a new password under 10 characters is refused on the page, and nothing is sent',
@@ -1526,7 +1533,7 @@ try {
     await p.waitForSelector('#panel-login', { state: 'visible' });
     check('account page: the code, the address and the password are sent once; then sign-in shows with the address and the server\'s sentence',
       [posted['.netlify/functions/auth-reset-finish'], await p.isVisible('#panel-reset'), await val('#login-email'), await t('#login-message'), await focused()],
-      [[{ email: 'kim@example.test', code: '305518', password: 'a brand new password' }], false, 'kim@example.test',
+      [[{ email: 'kim@example.test', code: '3055184271', password: 'a brand new password' }], false, 'kim@example.test',
         'Your password is changed, and every device was signed out. Sign in with the new one.', 'login-password']);
     check('account page: none of it sent a token_hash, and the reset went to auth-reset once',
       [JSON.stringify(posted).includes('token_hash'), posted['.netlify/functions/auth-reset']], [false, [{ email: 'kim@example.test' }]]);

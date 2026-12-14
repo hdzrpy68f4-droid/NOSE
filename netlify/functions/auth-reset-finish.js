@@ -18,13 +18,13 @@
 // the typed code still does.
 //
 // And one way without the link, since 2026-11-25 (13-records, "Six-digit
-// email codes on /account/"): the six-digit code from the same email, typed on
+// email codes on /account/"): the code from the same email (6 to 10 digits), typed on
 // /account/ with the address and the new password - { email, code, password }.
 // Here:
 //   1. A token_hash is counted, 20 an hour for the whole site
 //      (linkTryAllowed), then checked by Supabase (POST /verify, type
 //      recovery). A used, expired or made-up one is refused with one plain
-//      sentence. A six-digit code is checked only
+//      sentence. A code is checked only
 //      after the password passes isPassword (a short one uses no try), and
 //      only inside the 'code' count, five tries an hour per address, shared
 //      with auth-confirm and strict (a lost race or a failing store refuses

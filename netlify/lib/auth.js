@@ -120,10 +120,15 @@ export const normaliseEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCa
    One of the wrong shape never reaches Supabase. */
 export const TOKEN_HASH = /^[A-Za-z0-9_-]{16,256}$/;
 
-/* The six-digit code in the same emails (Supabase's {{ .Token }}, since
-   2026-11-25), typed on /account/. Typed codes and email links are counted
-   (the 'code', 'codesite' and 'linksite' buckets). */
-export const OTP_CODE = /^\d{6}$/;
+/* The code in the same emails (Supabase's {{ .Token }}, since 2026-11-25),
+   typed on /account/: 6 to 10 digits, since 2026-12-14. The accounts project's
+   "Email OTP Length" setting (Authentication -> Sign In / Providers -> Email)
+   decides how many, and Supabase allows 6 to 10 (its configuration.go, an
+   out-of-range value becomes 6). Accepting the whole range here lets the
+   owner raise that setting - or lower it again, which is the whole rollback -
+   without another deploy. A code of another shape never reaches Supabase and
+   uses no try. Typed codes are counted (the 'code' and 'codesite' buckets). */
+export const OTP_CODE = /^\d{6,10}$/;
 
 // An auth request's body: a JSON object of at most 4096 characters, read by
 // http.js's readJsonBody - the beacons' reader too, each with its own limit.
@@ -323,7 +328,7 @@ export async function purgeExpiredSessions(now = Date.now()) {
  * (purgeExpiredThrottles, run by sessions-purge.js), and deleting an account
  * deletes its address's records (deleteThrottles). Security audit item 14.
  */
-/* 'code' (since 2026-11-25) counts tries of an email's six-digit code, in
+/* 'code' (since 2026-11-25) counts tries of an email's code, in
    auth-confirm and auth-reset-finish together. Every call to Supabase comes
    from Netlify, so Supabase's own per-IP limit does not slow a guesser; this
    count is what does. */
@@ -388,7 +393,7 @@ export async function deleteThrottles(email) {
 }
 
 /**
- * May this six-digit code try go to Supabase? Five an hour per address, then
+ * May this code try go to Supabase? Five an hour per address, then
  * a brake for the whole site: 300 tries an hour from all addresses together.
  * The per-address count alone lets someone guess across many addresses at
  * once; past the brake every code is refused until the hour ends. The email's
@@ -442,7 +447,7 @@ export const palateStore = () => strongStore(PALATES_STORE);
 export const tooMany = () =>
   json({ error: 'rate-limited', message: 'Too many attempts. Wait a few minutes and try again.' }, 429);
 
-/* One answer for a six-digit code that is wrong, expired, of the wrong shape,
+/* One answer for a code that is wrong, expired, of the wrong shape,
    for an address with no account, or past the 'code' throttle (since
    2026-11-25): none of them may tell a caller which it was. */
 export const codeRefused = () =>
