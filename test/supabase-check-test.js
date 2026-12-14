@@ -43,12 +43,12 @@ const ACCOUNT = 'tester@example.test';
 const PASSWORD = 'CANARY-PASSWORD-correct-horse';
 
 /* run main() in this process with the fake's address and keys in an env object */
-async function run(fake, argv, extraEnv = {}, answers = {}, pauseMs = null) {
+async function run(fake, argv, extraEnv = {}, answers = {}, pauseFn = null, opts = {}) {
   const out = [], err = [];
   const env = { SBCHECK_URL: fake.url, SBCHECK_KEY: fake.cfg.publishableKey, ...extraEnv };
   const io = {
     out: l => out.push(l), err: l => err.push(l),
-    pause: async ms => { fake.advance(ms); },
+    pause: pauseFn || (async ms => { fake.advance(ms); }),
     fetch: (...a) => fetch(...a),
     ask: async (spec, e) => {
       if (spec.env && typeof e[spec.env] === 'string' && e[spec.env].length) return e[spec.env];
@@ -57,7 +57,7 @@ async function run(fake, argv, extraEnv = {}, answers = {}, pauseMs = null) {
     },
   };
   const before = fake.calls.length;
-  const code = await sc.main(argv, env, io);
+  const code = await sc.main(argv, env, io, opts);
   return { code, out, err, text: [...out, ...err].join('\n'), sent: fake.calls.length - before };
 }
 const lineOf = (r, needle) => r.out.find(l => l.includes(needle)) || '';
@@ -234,6 +234,104 @@ async function main() {
   check('verify-keyless: if the gateway wants a key for /verify that is reported, not guessed', r.text.includes('key required') && r.text.includes('OBSERVED (the gateway wants a key)'));
   fake.cfg.keylessVerify = true;
 
+  /* ------------------------------------------------- staging-only guard */
+  fake.cfg.otpLength = 6;
+  const SERVICE = fake.cfg.secretKey;
+  const stg = { SBCHECK_EMAIL: 'owner@example.test', SBCHECK_SERVICE_KEY: SERVICE, SBCHECK_CONFIRM_WORD: 'staging', SBCHECK_CONFIRM_HOST: '127.0.0.1' };
+  const mailAnswers = { code: () => fake.mailbox[fake.mailbox.length - 1].code, hash: () => fake.mailbox[fake.mailbox.length - 1].hash };
+  for (const [what, env, opts] of [
+    ['a wrong word', { ...stg, SBCHECK_CONFIRM_WORD: 'stagin' }, {}],
+    ['a wrong host', { ...stg, SBCHECK_CONFIRM_HOST: 'localhost' }, {}],
+    ['no word at all', { ...stg, SBCHECK_CONFIRM_WORD: undefined }, {}],
+    ['a production host (its reference hashed in the deny list)', stg, { denyRefSha256: [crypto.createHash('sha256').update('127').digest('hex')] }],
+  ]) {
+    for (const mode of ['lifecycle', 'disable-check']) {
+      r = await run(fake, [mode], env, {}, null, opts);
+      check(`staging guard: ${mode} refuses ${what} and sends nothing`, r.code === 2 && r.sent === 0 && /REFUSED/.test(r.text), `${r.code} sent=${r.sent} ${r.text}`);
+    }
+  }
+  check('staging guard: the host\'s first six characters are printed for the eye', (await run(fake, ['lifecycle', '--only', 'verify-direct'], { ...stg, SBCHECK_CONFIRM_WORD: 'x' })).text.includes('staging host starts: 127.0.'));
+  check('staging guard: the deny list holds two SHA-256 hashes and no reference', sc.PRODUCTION_REF_SHA256.length === 2 && sc.PRODUCTION_REF_SHA256.every(h => /^[0-9a-f]{64}$/.test(h)));
+  r = await run(fake, ['lifecycle', '--only', 'verify-direct'], { ...stg, SBCHECK_SERVICE_KEY: fake.cfg.publishableKey });
+  check('lifecycle: a key that is not a secret key is refused before any request', r.code === 2 && r.sent === 0 || /not a secret key/.test(r.text), r.text);
+
+  /* ------------------------------------------------------------ lifecycle */
+  const lifeEnv = { ...stg };
+  r = await run(fake, ['lifecycle', '--digits', '6', '--only', 'verify-direct,signup-code,signup-hash,recovery-code,recovery-hash,supersede'], lifeEnv, mailAnswers);
+  check('lifecycle (emailed codes, 6 digits): every step PASS, exit 0', r.code === 0 && !/FAIL/.test(r.text) && !/INCONCLUSIVE/.test(r.text), r.text);
+  check('lifecycle: the expectation is printed next to the actual', /wrong code of the right length +HTTP 403 +expect REFUSED, got REFUSED otp_expired +=> PASS/.test(r.text));
+  check('lifecycle: the emailed code has the stated number of digits and the hash is SHA-224(address + code)', /emailed code has 6 digits \(as stated\).*PASS/.test(r.text) && /link hash = SHA-224\(address \+ code\) .*MATCH +=> PASS/.test(r.text));
+  check('lifecycle: the password change without an apikey is refused, the control with the key goes through', /PUT \/user with the recovery session as Bearer and NO apikey +HTTP 401 +expect REFUSED, got REFUSED +=> PASS/.test(r.text) && /PUT \/user with the publishable key and the session \(control\) +HTTP 200 +expect ACCEPTED, got ACCEPTED +=> PASS/.test(r.text));
+  check('lifecycle: reuse of a code and of a hash is refused; an older code is refused after a newer one', r.out.filter(l => !l.startsWith('|') && /(again \(reuse\)|after the hash was used|FIRST code after a second)/.test(l) && l.includes('=> PASS')).length >= 6, r.text);
+  check('lifecycle: emails are counted (6) and the test users are deleted', r.text.includes('emails this run: 6') && r.text.includes('emails sent this run: 6') && /test users created: (\d+), deleted: \1/.test(r.text) && !r.text.includes('deleted: 0'), r.text);
+  check('lifecycle: no test user is left behind on the project', [...fake.users.keys()].every(e => !e.includes('nosestg')), [...fake.users.keys()].join(','));
+
+  fake.cfg.otpExp = 60;
+  r = await run(fake, ['lifecycle', '--digits', '6', '--only', 'expired', '--expiry-seconds', '60'], lifeEnv, mailAnswers);
+  check('lifecycle expired (emailed code): the code and the hash are refused after the stated expiry', r.code === 0 && /the code, 65 seconds after it was sent .*PASS/.test(r.text) && /its link hash, 65 seconds after it was sent .*PASS/.test(r.text) && /link hash = SHA-224.*MATCH/.test(r.text), r.text);
+  fake.cfg.otpExp = 3600;
+  fake.cfg.otpLength = 10;
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--digits', '10', '--only', 'verify-direct,signup-code,signup-hash,recovery-code,recovery-hash,supersede'], lifeEnv, {});
+  check('lifecycle (codes minted with the secret key, 10 digits): every step PASS, no email counted, and it says what it does not test', r.code === 0 && !/FAIL/.test(r.text) && r.text.includes('emails this run: 0') && /does NOT test what the project actually emails/.test(r.text), r.text);
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--digits', '6', '--only', 'signup-code'], lifeEnv, {});
+  check('NEGATIVE: the owner states 6 digits, the project sends 10: FAIL', r.code === 1 && /emailed code has 6 digits \(as stated\).*FAIL \(the code has 10 digits, not 6\)/.test(r.text), r.text);
+  fake.cfg.otpLength = 8;
+  r = await run(fake, ['lifecycle', '--digits', '8', '--only', 'signup-code,recovery-hash'], lifeEnv, mailAnswers);
+  check('lifecycle (emailed codes, 8 digits): PASS', r.code === 0 && /emailed code has 8 digits/.test(r.text) && !/FAIL/.test(r.text), r.text);
+  fake.cfg.otpLength = 6;
+
+  fake.cfg.acceptTokenAsBearerNoKey = true;
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--only', 'recovery-code'], lifeEnv, {});
+  check('NEGATIVE: a password set with the session and no apikey is FAIL', r.code === 1 && /NO apikey +HTTP 200.*FAIL \(it was accepted: a password was set without the project key\)/.test(r.text), r.text);
+  fake.cfg.acceptTokenAsBearerNoKey = false;
+  fake.cfg.acceptTokenAsKey = true;
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--only', 'recovery-code'], lifeEnv, {});
+  check('NEGATIVE: a password set with the session as the apikey is FAIL', r.code === 1 && /as the apikey and as Bearer.*FAIL/.test(r.text), r.text);
+  fake.cfg.acceptTokenAsKey = false;
+  fake.cfg.reusable = true;
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--only', 'signup-code,recovery-hash'], lifeEnv, {});
+  check('NEGATIVE: a code or hash that works twice is FAIL', r.code === 1 && r.out.filter(l => !l.startsWith('|') && /reuse|after the hash was used/.test(l) && l.includes('FAIL')).length >= 2, r.text);
+  fake.cfg.reusable = false;
+  fake.cfg.oneTokenOnly = false;
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--only', 'supersede'], lifeEnv, {});
+  check('NEGATIVE: an older code that still works after a newer one is FAIL', r.code === 1 && /FIRST code after a second was issued.*FAIL/.test(r.text), r.text);
+  fake.cfg.oneTokenOnly = true;
+  fake.cfg.otpExp = 3600;
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--only', 'expired', '--expiry-seconds', '60'], lifeEnv, {});
+  check('NEGATIVE: the owner states 60 seconds but the project allows an hour: the late code works, FAIL', r.code === 1 && /65 seconds after it was sent .*FAIL/.test(r.text) && /control: a fresh code, used at once.*PASS/.test(r.text), r.text);
+  fake.cfg.otpExp = 60;
+  r = await run(fake, ['lifecycle', '--source', 'admin', '--only', 'expired'], lifeEnv, {});
+  check('lifecycle expired: without --expiry-seconds it says so and tests nothing', r.code === 3 && /INCONCLUSIVE \(pass --expiry-seconds/.test(r.text));
+  fake.cfg.otpExp = 3600;
+  r = await run(fake, ['lifecycle', '--only', 'supersede'], lifeEnv, mailAnswers, async () => {});
+  check('NEGATIVE: a rate-limited request (429) is INCONCLUSIVE, never a PASS, and the step stops', r.code === 3 && /recovery request .*HTTP 429.*INCONCLUSIVE \(rate limited/.test(r.text) && !/the SECOND code/.test(r.text), r.text);
+  r = await run(fake, ['lifecycle', '--only', 'nonsense'], lifeEnv, {});
+  check('lifecycle: an unknown step is refused', r.code === 2 && /no such step/.test(r.text));
+
+  /* ---------------------------------------------------------- disable-check */
+  fake.addUser('dc@example.test', 'a-long-password-for-dc', true);
+  const dcEnv = { ...stg, SBCHECK_EMAIL: 'dc@example.test', SBCHECK_PASSWORD: 'a-long-password-for-dc' };
+  r = await run(fake, ['disable-check'], dcEnv, {});
+  check('NEGATIVE: with the Data API still on, disable-check says it still answers (FAIL)', r.code === 1 && r.out.filter(l => !l.startsWith('|') && l.includes('FAIL (the Data API still answers)')).length >= 2, r.text);
+  fake.cfg.dataApi = false;
+  fake.advance(61000);
+  r = await run(fake, ['disable-check'], dcEnv, {});
+  check('disable-check, Data API off (404 JSON): refused, sign-in, /verify and recovery work: exit 0', r.code === 0 && /sign in with the test account .*PASS/.test(r.text) && /POST \/recover for the test account.*PASS/.test(r.text) && /POST \/verify, all-zero hash, no key .*PASS/.test(r.text) && !/FAIL/.test(r.text), r.text);
+  fake.cfg.dataApiOffStyle = '503-text';
+  fake.advance(61000);
+  r = await run(fake, ['disable-check'], dcEnv, {});
+  check('disable-check, Data API off (503, not JSON): the same', r.code === 0, r.text);
+  fake.cfg.authNeedsDataApi = true;
+  fake.advance(61000);
+  r = await run(fake, ['disable-check'], dcEnv, {});
+  check('NEGATIVE: if switching the Data API off breaks sign-in, that is FAIL', r.code === 1 && /sign in with the test account .*FAIL \(sign-in does not work\)/.test(r.text), r.text);
+  fake.cfg.authNeedsDataApi = false; fake.cfg.dataApiOffStyle = '404-json';
+  fake.cfg.dataApi = false;
+  fake.advance(61000);
+  r = await run(fake, ['disable-check'], { ...dcEnv, SBCHECK_PASSWORD: 'not-the-password-0' }, {});
+  check('disable-check: wrong test credentials are INCONCLUSIVE, not a sign-in failure', r.code === 3 && /sign in with the test account .*INCONCLUSIVE/.test(r.text), r.text);
+  fake.cfg.dataApi = true;
+
   await fake.stop();
 
   /* ---------------------------------------------- no secret in any output */
@@ -274,6 +372,20 @@ async function main() {
   {
     const c = await child(['data-api', 'sb_publishable_CANARYKEY0000000000001'], envBase);
     check('canary: a key typed as an argument is refused without being printed', c.code === 2 && !c.all.includes('CANARYKEY'), c.all);
+  }
+  {
+    const stgChild = { ...envBase, SBCHECK_EMAIL: 'owner@example.test', SBCHECK_SERVICE_KEY: fake2.cfg.secretKey, SBCHECK_CONFIRM_WORD: 'staging', SBCHECK_CONFIRM_HOST: '127.0.0.1' };
+    const c = await child(['lifecycle', '--source', 'admin', '--only', 'verify-direct,signup-code,signup-hash,recovery-code,recovery-hash,supersede'], stgChild);
+    const minted = fake2.minted.flatMap(m => [m.code, m.hash]);
+    const hits = [...SECRETS(), fake2.cfg.secretKey, 'owner@', 'nosestg', 'example.test', ...minted].filter(x => c.all.includes(x));
+    check('canary: lifecycle prints none of the keys, addresses, codes, hashes, tokens or passwords', c.code === 0 && minted.length >= 8 && hits.length === 0 && c.all.length > 500, `leaked: ${hits.map(h => h.slice(0, 6)).join(',')} (exit ${c.code}, minted ${minted.length})\n${c.all.slice(0, 500)}`);
+    fake2.cfg.dataApi = false;
+    fake2.advance(61000);
+    const d = await child(['disable-check'], { ...envBase, SBCHECK_CONFIRM_WORD: 'staging', SBCHECK_CONFIRM_HOST: '127.0.0.1' });
+    const dh = [...SECRETS(), fake2.cfg.secretKey, 'tester', 'example.test'].filter(x => d.all.includes(x));
+    check('canary: disable-check prints none of the key, address, password or token', d.code === 0 && dh.length === 0 && d.all.length > 300, `leaked: ${dh.map(h => h.slice(0, 6)).join(',')} (exit ${d.code})\n${d.all.slice(0, 500)}`);
+    const g = await child(['lifecycle', '--source', 'admin'], { ...stgChild, SBCHECK_CONFIRM_HOST: 'not-this-host' });
+    check('canary: a lifecycle run with the wrong host typed stops before sending anything', g.code === 2 && /REFUSED/.test(g.all) && !g.all.includes('CANARY'), g.all);
   }
   await fake2.stop();
 

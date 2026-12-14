@@ -88,7 +88,7 @@ const VERIFY_TYPES = ['signup', 'recovery', 'magiclink', 'email_change', 'invite
 
 /* ----------------------------------------------------------- safe printing */
 
-const st = n => (Number.isInteger(n) && n >= 0 && n <= 999 ? String(n) : '0');
+const st = n => (n === null ? '-' : Number.isInteger(n) && n >= 0 && n <= 999 ? String(n) : '0');
 const cnt = n => (Number.isInteger(n) && n >= 0 && n <= 1e6 ? String(n) : '?');
 const word = s => (typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : '-');
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -577,9 +577,299 @@ async function modeVerifyKeyless(ctx) {
   }
 }
 
+/* --------------------------------------------------- staging: shared parts */
+
+const sha224 = s => crypto.createHash('sha224').update(s).digest('hex');
+const randDigits = n => Array.from({ length: n }, () => crypto.randomInt(0, 10)).join('');
+const newPassword = () => crypto.randomBytes(18).toString('base64url');
+const adminHeaders = ctx => ({ apikey: ctx.serviceKey, authorization: `Bearer ${ctx.serviceKey}` });
+const sessionOf = res => (isObj(res.body) && typeof res.body.access_token === 'string' && /^[A-Za-z0-9._-]{20,4000}$/.test(res.body.access_token) ? res.body.access_token : null);
+
+/* A verdict against a stated expectation. REFUSED is met by any refusal that
+   is not a rate limit: a 429 says nothing about the token. ACCEPTED is met by a
+   2xx (and, for a verify, a session). The expectation is printed next to what
+   was seen. */
+function judge(rep, check, res, want, { session = false, why = '' } = {}) {
+  const got = res.status === 0 ? 'NO-ANSWER' : accepted(res) && (!session || sessionOf(res)) ? 'ACCEPTED' : accepted(res) ? 'OTHER' : refusal(res) ? 'REFUSED' : 'OTHER';
+  const code = authCodeOf(res.body);
+  const cls = `expect ${want}, got ${got}${code !== '-' ? ` ${code}` : ''}`;
+  let verdict;
+  if (res.status === 0) verdict = 'INCONCLUSIVE (no answer)';
+  else if (res.status === 429) verdict = 'INCONCLUSIVE (rate limited: proves nothing about the token)';
+  else if (got === want) verdict = 'PASS';
+  else verdict = `FAIL (${want === 'REFUSED' ? 'it was accepted' : 'it was not accepted'}${why ? `: ${why}` : ''})`;
+  rep.add(check, res.status, cls, verdict);
+  return verdict === 'PASS';
+}
+const verifyCall = (ctx, payload, { key = true } = {}) => call(ctx, 'POST', '/auth/v1/verify', { headers: key ? { apikey: ctx.key } : {}, json: payload });
+
+function aliasEmail(ctx) {
+  ctx.aliasN++;
+  const [local, domain] = ctx.baseEmail.split('@');
+  return `${local.split('+')[0]}+nosestg${ctx.run}x${ctx.aliasN}@${domain}`.toLowerCase();
+}
+
+/* A confirmed test user, made with the staging secret key: no email. */
+async function ensureUser(ctx, email) {
+  const password = newPassword();
+  const r = await call(ctx, 'POST', '/auth/v1/admin/users', { headers: adminHeaders(ctx), json: { email, password, email_confirm: true } });
+  const id = isObj(r.body) && typeof r.body.id === 'string' && /^[0-9a-f-]{36}$/i.test(r.body.id) ? r.body.id : null;
+  if (!id) { ctx.rep.add('create a confirmed test user (secret key)', r.status, r.neterr || authCodeOf(r.body), 'INCONCLUSIVE (could not create the test user; the steps that need it did not run)'); return null; }
+  ctx.userIds.push(id);
+  return { email, password, id };
+}
+
+/* A code and its link hash for a user. 'admin': minted by the secret key, no
+   email. 'email': sent by the project, and typed by the owner at hidden
+   prompts. Returns { code, hash } (hash may be '' when the owner has none). */
+async function obtain(ctx, kind, email, { password, needHash = false, label }) {
+  const { rep, flags, io } = ctx;
+  let got;
+  if (flags.source === 'admin') {
+    const r = await call(ctx, 'POST', '/auth/v1/admin/generate_link', { headers: adminHeaders(ctx), json: kind === 'signup' ? { type: 'signup', email, password } : { type: 'recovery', email } });
+    const code = isObj(r.body) && typeof r.body.email_otp === 'string' && /^\d{4,12}$/.test(r.body.email_otp) ? r.body.email_otp : null;
+    const hash = isObj(r.body) && typeof r.body.hashed_token === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(r.body.hashed_token) ? r.body.hashed_token : '';
+    if (!code) { rep.add(`mint a ${kind} code (secret key)`, r.status, r.neterr || authCodeOf(r.body), 'INCONCLUSIVE (no code was minted)'); return null; }
+    if (kind === 'signup' && typeof r.body.id === 'string' && /^[0-9a-f-]{36}$/i.test(r.body.id)) ctx.userIds.push(r.body.id);
+    got = { code, hash };
+  } else {
+    const r = kind === 'signup'
+      ? await call(ctx, 'POST', '/auth/v1/signup', { headers: { apikey: ctx.key }, json: { email, password } })
+      : await call(ctx, 'POST', '/auth/v1/recover', { headers: { apikey: ctx.key }, json: { email } });
+    if (!judge(rep, `${kind === 'signup' ? 'sign-up' : 'recovery request'} (sends 1 email)`, r, 'ACCEPTED')) return null;
+    if (sessionOf(r)) { rep.add('sign-up returned a session', r.status, 'confirmation is OFF', 'FAIL (a sign-up should wait for the confirmation; turn "Confirm email" on)'); return null; }
+    ctx.emails++;
+    if (kind === 'signup' && isObj(r.body) && typeof r.body.id === 'string' && /^[0-9a-f-]{36}$/i.test(r.body.id)) ctx.userIds.push(r.body.id);
+    const code = await ctx.input('code', { label: `Type the code from the newest email (${label}) (hidden): `, hidden: true, clean: v => (/^\d{4,12}$/.test(String(v).trim()) ? String(v).trim() : null) });
+    if (!code) return null;
+    const hash = await ctx.input('hash', { label: `Paste the link's token hash from the same email${needHash ? '' : ', or press Enter to skip'} (hidden): `, hidden: true, optional: !needHash, clean: v => (/^[A-Za-z0-9_-]{16,256}$/.test(String(v).trim()) ? String(v).trim() : null) });
+    if (hash === null) return null;
+    got = { code, hash };
+  }
+  const want = flags.digits;
+  rep.add(`emailed code has ${cnt(want)} digits (as stated)`, null, `${flags.source}: ${cnt(got.code.length)} digits`, got.code.length === want ? 'PASS' : `FAIL (the code has ${cnt(got.code.length)} digits, not ${cnt(want)})`);
+  if (got.hash) {
+    const rel = sha224(email + got.code) === got.hash.toLowerCase();
+    rep.add('link hash = SHA-224(address + code)', null, rel ? 'MATCH' : 'NO MATCH', rel ? 'PASS' : 'FAIL (the hash is not SHA-224 of the address and the code: a typing slip, or another scheme)');
+  }
+  return got;
+}
+
+const wrongCodeLike = real => { let c; do { c = randDigits(real.length); } while (c === real); return c; };
+
+async function lifeVerifyDirect(ctx) {
+  const { rep } = ctx;
+  rep.head('verify-direct: the keyless /verify, on staging');
+  await modeVerifyKeyless(ctx);
+  rep.head('verify-direct: with an address and a made-up code');
+  const u = await ensureUser(ctx, aliasEmail(ctx));
+  const ghost = `nobody-${ctx.run}@example.invalid`;
+  for (const type of ['signup', 'recovery', 'email']) {
+    const a = await verifyCall(ctx, { type, email: u ? u.email : ghost, token: randDigits(ctx.flags.digits) }, { key: false });
+    const b = await verifyCall(ctx, { type, email: ghost, token: randDigits(ctx.flags.digits) }, { key: false });
+    judge(rep, `POST verify type=${type} email+code, existing address, no key`, a, 'REFUSED');
+    judge(rep, `POST verify type=${type} email+code, unknown address, no key`, b, 'REFUSED');
+    const same = a.status === b.status && authCodeOf(a.body) === authCodeOf(b.body);
+    rep.add(`  same answer for an existing and an unknown address (${type})`, a.status, same ? 'identical' : `differs (${st(a.status)} vs ${st(b.status)})`, same ? 'PASS' : 'FAIL (the answer tells whether the address has an account)');
+  }
+}
+
+async function lifeSignupCode(ctx) {
+  const { rep } = ctx;
+  rep.head('signup-code: sign-up, confirmation by the typed code');
+  const email = aliasEmail(ctx);
+  const pw = newPassword();
+  const weak = await call(ctx, 'POST', '/auth/v1/signup', { headers: { apikey: ctx.key }, json: { email, password: 'a1b2' } });
+  judge(rep, 'sign-up with a 4-character password', weak, 'REFUSED', { why: 'the minimum length is below 4' });
+  const t = await obtain(ctx, 'signup', email, { password: pw, label: 'sign-up' });
+  if (!t) return;
+  judge(rep, 'sign-in before confirming', await call(ctx, 'POST', '/auth/v1/token?grant_type=password', { headers: { apikey: ctx.key }, json: { email, password: pw } }), 'REFUSED');
+  judge(rep, 'wrong code of the right length', await verifyCall(ctx, { type: 'signup', email, token: wrongCodeLike(t.code) }), 'REFUSED', { session: true });
+  for (const n of [t.code.length - 1, t.code.length + 1]) {
+    judge(rep, `code of ${cnt(n)} digits (wrong length)`, await verifyCall(ctx, { type: 'signup', email, token: randDigits(n) }), 'REFUSED', { session: true });
+  }
+  judge(rep, 'the right code, type=recovery (wrong purpose)', await verifyCall(ctx, { type: 'recovery', email, token: t.code }), 'REFUSED', { session: true });
+  const good = await verifyCall(ctx, { type: 'signup', email, token: t.code });
+  judge(rep, 'the right code, type=signup', good, 'ACCEPTED', { session: true });
+  judge(rep, 'the same code again (reuse)', await verifyCall(ctx, { type: 'signup', email, token: t.code }), 'REFUSED', { session: true });
+  judge(rep, 'sign-in after confirming', await call(ctx, 'POST', '/auth/v1/token?grant_type=password', { headers: { apikey: ctx.key }, json: { email, password: pw } }), 'ACCEPTED', { session: true });
+}
+
+async function lifeSignupHash(ctx) {
+  const { rep } = ctx;
+  rep.head('signup-hash: sign-up, confirmation by the link hash');
+  const email = aliasEmail(ctx);
+  const t = await obtain(ctx, 'signup', email, { password: newPassword(), needHash: true, label: 'sign-up' });
+  if (!t || !t.hash) return;
+  judge(rep, 'a made-up hash, type=signup', await verifyCall(ctx, { type: 'signup', token_hash: '1'.repeat(56) }), 'REFUSED', { session: true });
+  judge(rep, 'the right hash, type=recovery (wrong purpose)', await verifyCall(ctx, { type: 'recovery', token_hash: t.hash }), 'REFUSED', { session: true });
+  judge(rep, 'the right hash, type=signup, no key', await verifyCall(ctx, { type: 'signup', token_hash: t.hash }, { key: false }), 'ACCEPTED', { session: true });
+  judge(rep, 'the same hash again (reuse)', await verifyCall(ctx, { type: 'signup', token_hash: t.hash }), 'REFUSED', { session: true });
+  judge(rep, 'the code from the same email after the hash was used', await verifyCall(ctx, { type: 'signup', email, token: t.code }), 'REFUSED', { session: true });
+}
+
+async function lifeRecoveryCode(ctx) {
+  const { rep } = ctx;
+  rep.head('recovery-code: password recovery by the typed code, and the password change');
+  const u = await ensureUser(ctx, aliasEmail(ctx));
+  if (!u) return;
+  const t = await obtain(ctx, 'recovery', u.email, { label: 'password reset' });
+  if (!t) return;
+  judge(rep, 'wrong code of the right length', await verifyCall(ctx, { type: 'recovery', email: u.email, token: wrongCodeLike(t.code) }), 'REFUSED', { session: true });
+  judge(rep, 'the right code, type=signup (wrong purpose)', await verifyCall(ctx, { type: 'signup', email: u.email, token: t.code }), 'REFUSED', { session: true });
+  const good = await verifyCall(ctx, { type: 'recovery', email: u.email, token: t.code });
+  if (!judge(rep, 'the right code, type=recovery', good, 'ACCEPTED', { session: true })) return;
+  const T = sessionOf(good);
+  const put = (headers, pw) => call(ctx, 'PUT', '/auth/v1/user', { headers, json: { password: pw } });
+  const p1 = newPassword(), p2 = newPassword(), p3 = newPassword();
+  judge(rep, 'PUT /user with the recovery session as Bearer and NO apikey', await put({ authorization: `Bearer ${T}` }, p1), 'REFUSED', { why: 'a password was set without the project key' });
+  judge(rep, 'PUT /user with the session as the apikey and as Bearer', await put({ apikey: T, authorization: `Bearer ${T}` }, p2), 'REFUSED', { why: 'a password was set with the session standing in for the key' });
+  judge(rep, 'PUT /user with the publishable key and the session (control)', await put({ apikey: ctx.key, authorization: `Bearer ${T}` }, p3), 'ACCEPTED');
+  judge(rep, 'the same code again (reuse)', await verifyCall(ctx, { type: 'recovery', email: u.email, token: t.code }), 'REFUSED', { session: true });
+  const signIn = pw => call(ctx, 'POST', '/auth/v1/token?grant_type=password', { headers: { apikey: ctx.key }, json: { email: u.email, password: pw } });
+  judge(rep, 'sign-in with the old password', await signIn(u.password), 'REFUSED', { session: true });
+  judge(rep, 'sign-in with the new password', await signIn(p3), 'ACCEPTED', { session: true });
+  const out = await call(ctx, 'POST', '/auth/v1/logout?scope=global', { headers: { apikey: ctx.key, authorization: `Bearer ${T}` } });
+  rep.add('sign out everywhere with the recovery session', out.status, outcome(out), 'OBSERVED');
+  const after = await call(ctx, 'GET', '/auth/v1/user', { headers: { apikey: ctx.key, authorization: `Bearer ${T}` } });
+  rep.add('the recovery session after sign-out', after.status, `${outcome(after)} ${authCodeOf(after.body)}`, 'OBSERVED');
+}
+
+async function lifeRecoveryHash(ctx) {
+  const { rep } = ctx;
+  rep.head('recovery-hash: password recovery by the link hash');
+  const u = await ensureUser(ctx, aliasEmail(ctx));
+  if (!u) return;
+  const t = await obtain(ctx, 'recovery', u.email, { needHash: true, label: 'password reset' });
+  if (!t || !t.hash) return;
+  judge(rep, 'the right hash, type=signup (wrong purpose)', await verifyCall(ctx, { type: 'signup', token_hash: t.hash }), 'REFUSED', { session: true });
+  judge(rep, 'a made-up hash, type=recovery', await verifyCall(ctx, { type: 'recovery', token_hash: '1'.repeat(56) }), 'REFUSED', { session: true });
+  judge(rep, 'the right hash, type=recovery, no key', await verifyCall(ctx, { type: 'recovery', token_hash: t.hash }, { key: false }), 'ACCEPTED', { session: true });
+  judge(rep, 'the same hash again (reuse)', await verifyCall(ctx, { type: 'recovery', token_hash: t.hash }), 'REFUSED', { session: true });
+  judge(rep, 'the code from the same email after the hash was used', await verifyCall(ctx, { type: 'recovery', email: u.email, token: t.code }), 'REFUSED', { session: true });
+}
+
+async function lifeSupersede(ctx) {
+  const { rep, io } = ctx;
+  rep.head('supersede: a second recovery request replaces the first code');
+  const u = await ensureUser(ctx, aliasEmail(ctx));
+  if (!u) return;
+  const first = await obtain(ctx, 'recovery', u.email, { label: 'the FIRST email' });
+  if (!first) return;
+  if (ctx.flags.source !== 'admin') { io.out('   waiting 61 seconds (the per-user email interval)'); await io.pause(61000); }
+  const second = await obtain(ctx, 'recovery', u.email, { label: 'the SECOND, newer email' });
+  if (!second) return;
+  judge(rep, 'the FIRST code after a second was issued', await verifyCall(ctx, { type: 'recovery', email: u.email, token: first.code }), 'REFUSED', { session: true, why: 'an older code still works: more than one live code per user' });
+  judge(rep, 'the SECOND code', await verifyCall(ctx, { type: 'recovery', email: u.email, token: second.code }), 'ACCEPTED', { session: true });
+  if (ctx.flags.expirySeconds > 0 && ctx.flags.expirySeconds < 125) rep.note('the expiry you stated is shorter than the gap between the two codes: the first may have expired instead of being replaced');
+}
+
+async function lifeExpired(ctx) {
+  const { rep, io, flags } = ctx;
+  rep.head('expired: a code used after the dashboard expiry');
+  const secs = flags.expirySeconds;
+  if (!secs || secs > 7200) {
+    rep.add('expiry seconds given', null, 'missing or over 7200', 'INCONCLUSIVE (pass --expiry-seconds N, the dashboard value, at most 7200; a longer one needs a day, rerun then)');
+    return;
+  }
+  const u = await ensureUser(ctx, aliasEmail(ctx));
+  if (!u) return;
+  if (flags.source === 'admin') {
+    const a = await obtain(ctx, 'recovery', u.email, { label: 'control' });
+    if (!a) return;
+    judge(rep, 'control: a fresh code, used at once', await verifyCall(ctx, { type: 'recovery', email: u.email, token: a.code }), 'ACCEPTED', { session: true });
+  }
+  const b = await obtain(ctx, 'recovery', u.email, { needHash: true, label: 'the code to let expire' });
+  if (!b) return;
+  io.out(`   waiting ${cnt(secs + 5)} seconds, then asking nothing more: leave this window open`);
+  await io.pause((secs + 5) * 1000);
+  judge(rep, `the code, ${cnt(secs + 5)} seconds after it was sent`, await verifyCall(ctx, { type: 'recovery', email: u.email, token: b.code }), 'REFUSED', { session: true, why: 'a code worked after the stated expiry' });
+  if (b.hash) judge(rep, `its link hash, ${cnt(secs + 5)} seconds after it was sent`, await verifyCall(ctx, { type: 'recovery', token_hash: b.hash }), 'REFUSED', { session: true, why: 'a hash worked after the stated expiry' });
+}
+
+const LIFE_STEPS = {
+  'verify-direct': { run: lifeVerifyDirect, emails: 0 }, 'signup-code': { run: lifeSignupCode, emails: 1 }, 'signup-hash': { run: lifeSignupHash, emails: 1 },
+  'recovery-code': { run: lifeRecoveryCode, emails: 1 }, 'recovery-hash': { run: lifeRecoveryHash, emails: 1 }, supersede: { run: lifeSupersede, emails: 2 }, expired: { run: lifeExpired, emails: 1 },
+};
+
+async function modeLifecycle(ctx) {
+  const { rep, flags, io } = ctx;
+  const only = flags.only.length ? flags.only : Object.keys(LIFE_STEPS);
+  const bad = only.filter(s => !LIFE_STEPS[s]);
+  if (bad.length) { io.err(`REFUSED: no such step (steps: ${Object.keys(LIFE_STEPS).join(', ')})`); ctx.refused = true; return; }
+  const emails = flags.source === 'admin' ? 0 : only.reduce((n, s) => n + LIFE_STEPS[s].emails, 0);
+  io.out(`steps: ${only.join(', ')}`);
+  io.out(`emails this run: ${cnt(emails)} (the built-in sender allows 2 an hour and only to your team's addresses; custom SMTP allows 30 by default)${flags.source === 'admin' ? ' - codes are minted with the secret key, so this run does NOT test what the project actually emails' : ''}`);
+  ctx.baseEmail = await ctx.input('test mailbox address', { env: 'SBCHECK_EMAIL', label: 'Your own mailbox address, for the test accounts (hidden): ', hidden: true, clean: cleanEmail });
+  if (!ctx.baseEmail) return;
+  const sk = await ctx.input('staging secret key', { env: 'SBCHECK_SERVICE_KEY', label: 'The STAGING project secret key (hidden): ', hidden: true, clean: cleanKey });
+  if (!sk) return;
+  if (keyKind(sk) !== 'secret') { io.err('REFUSED: that is not a secret key (nothing was sent)'); ctx.refused = true; return; }
+  ctx.serviceKey = sk;
+  ctx.run = crypto.randomBytes(3).toString('hex');
+  ctx.aliasN = 0; ctx.emails = 0; ctx.userIds = [];
+  if (!only.includes('verify-direct')) await settingsReport(ctx, rep);
+  try {
+    for (const s of only) await LIFE_STEPS[s].run(ctx);
+  } finally {
+    if (!flags.keepUsers) {
+      let gone = 0;
+      for (const id of ctx.userIds) { const r = await call(ctx, 'DELETE', `/auth/v1/admin/users/${encodeURIComponent(id)}`, { headers: adminHeaders(ctx) }); if (accepted(r)) gone++; }
+      rep.note(`test users created: ${cnt(ctx.userIds.length)}, deleted: ${cnt(gone)}`);
+    } else rep.note(`test users created: ${cnt(ctx.userIds.length)}, kept (--keep-users)`);
+    rep.note(`emails sent this run: ${cnt(ctx.emails)}`);
+  }
+}
+
+/* -------------------------------------------------------- disable-check mode */
+
+async function modeDisableCheck(ctx) {
+  const { rep } = ctx;
+  const hk = { apikey: ctx.key };
+  rep.head('the project still knows the key');
+  const auth = await call(ctx, 'GET', '/auth/v1/settings', { headers: hk });
+  if (auth.status !== 200) { rep.add('control: /auth/v1/settings with the key', auth.status, auth.neterr || 'key not accepted', 'INCONCLUSIVE (nothing below counts)'); return; }
+  rep.add('control: /auth/v1/settings with the key', auth.status, 'key accepted', 'CONTROL-OK');
+
+  rep.head('the Data API must give no database answer');
+  const probes = [
+    ['GET', '/rest/v1/zz_probe_none', undefined, 'GET made-up table'],
+    ['POST', '/rest/v1/rpc/zz_probe_none', {}, 'POST made-up function'],
+    ['GET', '/rest/v1/', undefined, 'GET /rest/v1/ (listing)'],
+    ['POST', '/graphql/v1', { query: '{ __typename }' }, 'POST /graphql/v1'],
+  ];
+  for (const [method, path, json, label] of probes) {
+    const r = await call(ctx, method, path, { headers: hk, json });
+    const code = dbCodeOf(r.body);
+    if (r.status === 0) rep.add(label, 0, r.neterr || 'no answer', 'INCONCLUSIVE');
+    else if (code || r.status === 200) rep.add(label, r.status, code ? `db=${code}` : 'answered', 'FAIL (the Data API still answers)');
+    else rep.add(label, r.status, 'no database answer', 'PASS (no database answer)');
+  }
+  rep.note('a PASS here means the Data API gave no database answer. It means "switched off" only if the data-api run made BEFORE the switch showed CONTROL-OK');
+  const st1 = await call(ctx, 'GET', '/storage/v1/bucket', { headers: hk });
+  rep.add('GET /storage/v1/bucket (not a Data API route)', st1.status, st1.neterr || outcome(st1), 'OBSERVED');
+
+  rep.head('sign-in, recovery and /verify must still work');
+  const v = await verifyCall(ctx, { type: 'recovery', token_hash: ZERO_HASH }, { key: false });
+  judge(rep, 'POST /verify, all-zero hash, no key', v, 'REFUSED', { session: true });
+  const email = await ctx.input('test account address', { env: 'SBCHECK_EMAIL', label: 'Test account address (hidden): ', hidden: true, clean: cleanEmail });
+  if (!email) return;
+  const password = await ctx.input('test account password', { env: 'SBCHECK_PASSWORD', label: 'Test account password (hidden): ', hidden: true, clean: p => (typeof p === 'string' && p.length >= 6 && p.length <= 200 ? p : null) });
+  if (!password) return;
+  const si = await call(ctx, 'POST', '/auth/v1/token?grant_type=password', { headers: hk, json: { email, password } });
+  if (sessionOf(si)) {
+    rep.add('sign in with the test account', si.status, 'ACCEPTED', 'PASS (sign-in works with the Data API off)');
+    await call(ctx, 'POST', '/auth/v1/logout', { headers: { ...hk, authorization: `Bearer ${sessionOf(si)}` } });
+  } else if (si.status === 400 && authCodeOf(si.body) === 'invalid_credentials') rep.add('sign in with the test account', si.status, 'invalid_credentials', 'INCONCLUSIVE (the address or password is not this project\'s test account)');
+  else rep.add('sign in with the test account', si.status, si.neterr || `${outcome(si)} ${authCodeOf(si.body)}`, si.status === 0 || si.status === 429 ? 'INCONCLUSIVE' : 'FAIL (sign-in does not work)');
+  const rc = await call(ctx, 'POST', '/auth/v1/recover', { headers: hk, json: { email } });
+  judge(rep, 'POST /recover for the test account (sends 1 email)', rc, 'ACCEPTED');
+  rep.note('now rerun: lifecycle --only signup-code,recovery-code with the Data API still off: the codes and the password change are the full proof');
+}
+
 /* -------------------------------------------------------------- the runner */
 
-const HANDLERS = { 'data-api': modeDataApi, 'auth-headers': modeAuthHeaders, 'verify-keyless': modeVerifyKeyless };
+const HANDLERS = { 'data-api': modeDataApi, 'auth-headers': modeAuthHeaders, 'verify-keyless': modeVerifyKeyless, lifecycle: modeLifecycle, 'disable-check': modeDisableCheck };
 
 const USAGE = [
   'usage: node scripts/supabase-check.js <data-api|auth-headers|verify-keyless|lifecycle|disable-check> [flags]',
@@ -613,6 +903,7 @@ async function main(argv, env = process.env, io = defaultIo(), opts = {}) {
       ctx.refused = true;
       return null;
     }
+    if (spec.optional && String(raw).trim() === '') return '';
     const v = spec.clean ? spec.clean(raw) : raw;
     if (v === null || v === undefined || v === '') {
       io.err(`REFUSED: the ${name} is not in the expected form (nothing was sent)`);

@@ -53,6 +53,9 @@ function createFake(options = {}) {
     verifyLimit: 0,             // verify calls allowed per 5 minutes; 0 = no limit
     keyless: false,             // the gateway lets every request through with no key
     controlBlind: false,        // the made-up table with no profile gets a gateway-style 404, profile requests get the database answers
+    oneTokenOnly: true,         // false: an older code still works after a newer one is issued
+    reusable: false,            // true: a code can be used twice
+    authNeedsDataApi: false,    // true: with the Data API off, the Auth routes fail too
     restBare401: false,         // the gateway refuses every /rest/v1 request, key or no key
     acceptZeroHash: false,      // /verify accepts an all-zero token_hash (a broken service)
     siteUrl: 'https://site.example/',
@@ -96,6 +99,7 @@ function createFake(options = {}) {
     if (checkInterval && u[slot] && now() - u[slot].sentAt < cfg.maxFrequencyMs) return { limited: true };
     const code = String(crypto.randomInt(0, 10 ** cfg.otpLength)).padStart(cfg.otpLength, '0');
     const hash = sha224(u.email + code);
+    if (!cfg.oneTokenOnly && u[slot]) (u.old = u.old || []).push({ slot, ...u[slot] });
     u[slot] = { hash, sentAt: now() };
     if (emailIt) mailbox.push({ kind, email: u.email, code, hash });
     return { code, hash };
@@ -122,8 +126,10 @@ function createFake(options = {}) {
     else for (const u of users.values()) { if ((u.confirmation && u.confirmation.hash === hash) || (u.recovery && u.recovery.hash === hash)) user = u; }
     const slot = user ? tokenSlot(user, p.type) : null;
     const tok = user && slot ? user[slot] : null;
+    const olderHit = user && slot && !cfg.oneTokenOnly && (user.old || []).find(o => o.slot === slot && o.hash === hash && now() - o.sentAt <= cfg.otpExp * 1000);
+    if (olderHit) { user.old = user.old.filter(o => o !== olderHit); if (slot === 'confirmation') user.confirmed = true; return { ok: true, user }; }
     if (!tok || tok.hash !== hash || now() - tok.sentAt > cfg.otpExp * 1000) return { status: 403, code: 'otp_expired' };
-    user[slot] = null;
+    if (!cfg.reusable) user[slot] = null;
     if (slot === 'confirmation') user.confirmed = true;
     return { ok: true, user };
   }
@@ -204,6 +210,7 @@ function createFake(options = {}) {
     }
 
     /* ---- Auth ---- */
+    if (cfg.authNeedsDataApi && !cfg.dataApi && (path === '/auth/v1/token' || path === '/auth/v1/recover')) return send(res, 500, { message: 'Internal Server Error' });
     if (path === '/auth/v1/health') return send(res, 200, { version: cfg.version, name: 'GoTrue', description: 'GoTrue is a user registration and authentication API' });
     if (path === '/auth/v1/settings') {
       const external = { email: true, phone: false, google: false, apple: false };
