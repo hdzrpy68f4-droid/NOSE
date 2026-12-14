@@ -199,6 +199,13 @@ let failures = 0;
 let ENGINE = null;   // the engine running now; set by the loop below
 function check(name, ok, detail) {
   if (ENGINE) name = `${ENGINE}: ${name}`;
+  /* check(name, got, want) with two arrays compares them. Until 2026-12-14 an array in the second place
+     was always truthy, so those calls could not fail. */
+  if (Array.isArray(ok) && Array.isArray(detail)) {
+    const got = JSON.stringify(ok), want = JSON.stringify(detail);
+    ok = got === want;
+    detail = ok ? '' : `got  ${got}\n      want ${want}`;
+  }
   if (ok) { console.log(`ok    ${name}`); return; }
   failures++;
   console.log(`FAIL  ${name}${detail ? `\n      ${detail}` : ''}`);
@@ -1322,61 +1329,67 @@ try {
     check('a manual row\'s remove label follows its compound: "Remove Limonene", then "Remove Linalool"',
       was === 'Remove Limonene' && (await removeLabel()) === 'Remove Linalool', `${was} -> ${await removeLabel()}`);
 
-    /* /account/reset/ (since 2026-11-14, "A password reset that finishes"):
+    /* /account/reset/ (since 2026-11-14, "A password reset that finishes"; the
+       link carries the code since 2026-12-14, "Email links carry the code"):
        the code leaves the address at once, nothing is sent until the button,
-       then the code and the password go to auth-reset-finish. */
+       then the address, the code and the new password go to auth-reset-finish
+       - the request a code typed on /account/ makes. No token_hash and no
+       Supabase session is ever sent. */
     const finishes = [];
     await p.route('**/.netlify/functions/auth-reset-finish', async route => {
       finishes.push(route.request().postData() || '');
       await route.fulfill({ status: 200, contentType: 'application/json',
         body: JSON.stringify({ status: 'password-set', message: 'Your password is changed, and every device was signed out. Sign in with the new one.' }) });
     });
-    const CODE = 'pkce_' + 'c'.repeat(40);
-    await p.goto(`${BASE}/account/reset/?token_hash=${CODE}&type=recovery`);
-    await p.waitForFunction(() => location.search === '');
-    check('reset page: the code is taken out of the address at once, and nothing is sent before the button',
-      [new URL(p.url()).pathname, new URL(p.url()).search, finishes.length], ['/account/reset/', '', 0]);
+    const fv = sel => p.inputValue(sel);
+    const resetView = () => Promise.all(['#newpass-form', '#newpass-nolink', '#newpass-older', '#newpass-done'].map(s => p.isVisible(s)));
+    const sentBodies = () => finishes.map(b => { try { return JSON.parse(b); } catch { return b; } });
+    const here = () => { const u = new URL(p.url()); return u.pathname + u.search + u.hash; };
+    const openReset = async tail => { finishes.length = 0; await p.goto('about:blank'); await p.goto(BASE + '/account/reset/' + tail); await p.waitForFunction(() => location.hash === '' && location.search === ''); };
+
+    await openReset('#code=48291375&type=recovery');
+    check('reset page: the email link\'s code (8 digits) leaves the address at once and fills the code box; the form shows, without the older-email note; nothing is sent',
+      [here(), await fv('#newpass-code'), await fv('#newpass-email'), await resetView(), finishes.length], ['/account/reset/', '48291375', '', [true, false, false, false], 0]);
+    await p.click('#newpass-submit');
+    const noEmail = await t('#newpass-message');
+    await p.fill('#newpass-email', 'kim+nose@example.test');
     await p.fill('#newpass-password', 'short');
     await p.click('#newpass-submit');
-    check('reset page: under 10 characters is refused on the page, and nothing is sent',
-      [(await t('#newpass-message')), finishes.length], ['Use at least 10 characters.', 0]);
+    check('reset page: no address, or under 10 characters, is refused on the page, and nothing is sent',
+      [noEmail, await t('#newpass-message'), finishes.length], ['Enter the email address the code was sent to.', 'Use at least 10 characters.', 0]);
+    await p.fill('#newpass-code', ' 4829 1375 ');
     await p.fill('#newpass-password', 'a brand new password');
     await p.click('#newpass-submit');
     await p.waitForSelector('#newpass-done:not([hidden])');
-    let sentBody = null;
-    try { sentBody = JSON.parse(finishes[0]); } catch {}
-    check('reset page: the button sends the code and the password, once, and the page says to sign in',
-      [finishes.length, sentBody, await p.isVisible('#newpass-form'), (await t('#newpass-done')).startsWith('Your password is changed')],
-      [1, { token_hash: CODE, password: 'a brand new password' }, false, true]);
-    await p.goto(`${BASE}/account/reset/`);
-    check('reset page: opened without a code, it says the reset email\'s link is needed, and shows no form',
-      [await p.isVisible('#newpass-nolink'), await p.isVisible('#newpass-form')], [true, false]);
-    /* Supabase's default email comes back with its session after "#". */
-    const SESSION = 'aaa.bbb.ccc';
-    finishes.length = 0;
-    await p.goto("about:blank");   // a hash alone on the same page would not reload it
-    await p.goto(`${BASE}/account/reset/#access_token=${SESSION}&refresh_token=r&type=recovery`);
-    await p.waitForFunction(() => location.hash === '');
-    await p.fill('#newpass-password', 'a brand new password');
-    await p.click('#newpass-submit');
-    await p.waitForSelector('#newpass-done:not([hidden])');
-    let viaHash = null;
-    try { viaHash = JSON.parse(finishes[0]); } catch {}
-    check('reset page: from the default email, the session leaves the address at once and is sent with the password, the refresh token never',
-      [new URL(p.url()).hash, viaHash], ['', { access_token: SESSION, password: 'a brand new password' }]);
+    check('reset page: the button sends the address as typed (the "+" kept), the code with its spaces dropped and the password - once, nothing else - and the page says to sign in',
+      [sentBodies(), await p.isVisible('#newpass-form'), (await t('#newpass-done')).startsWith('Your password is changed')],
+      [[{ email: 'kim+nose@example.test', code: '48291375', password: 'a brand new password' }], false, true]);
 
-    /* Since 2026-11-16 the reset email's link carries the code after "#". */
-    finishes.length = 0;
-    await p.goto('about:blank');
-    await p.goto(`${BASE}/account/reset/#token_hash=${CODE}&type=recovery`);
-    await p.waitForFunction(() => location.hash === '');
-    await p.fill('#newpass-password', 'a brand new password');
-    await p.click('#newpass-submit');
-    await p.waitForSelector('#newpass-done:not([hidden])');
-    let viaFragment = null;
-    try { viaFragment = JSON.parse(finishes[0]); } catch {}
-    check('reset page: a code after "#" leaves the address at once and is sent with the password on the button',
-      [new URL(p.url()).hash, viaFragment], ['', { token_hash: CODE, password: 'a brand new password' }]);
+    for (const [name, tail, code] of [['6 digits', '#code=482913&type=recovery', '482913'], ['10 digits', '#code=4829137561&type=recovery', '4829137561']]) {
+      await openReset(tail);
+      check('reset page: a code of ' + name + ' in the link fills the box', [await fv('#newpass-code'), await resetView()], [code, [true, false, false, false]]);
+    }
+    for (const [name, tail] of [['no link at all', ''], ['a code of 5 digits', '#code=48291&type=recovery'], ['a code of 11 digits', '#code=48291375612&type=recovery'],
+      ['a code of a sign-up link', '#code=48291375&type=signup'], ['a code after "?" (never read from the query)', '?code=48291375&type=recovery'], ['letters in the code', '#code=4829abcd&type=recovery']]) {
+      await openReset(tail);
+      check('reset page: ' + name + ' - it says the reset email\'s link is needed and shows no form',
+        [await resetView(), finishes.length], [[false, true, false, false], 0]);
+    }
+    /* An email sent before 2026-12-14: its link carries a hash of the code, or Supabase's own session. Neither is sent anywhere. */
+    const HASH = 'pkce_' + 'c'.repeat(40), SESSION = 'aaa.bbb.ccc';
+    for (const [name, tail] of [['a token_hash after "#"', '#token_hash=' + HASH + '&type=recovery'], ['a token_hash after "?"', '?token_hash=' + HASH + '&type=recovery'],
+      ['Supabase\'s session after "#"', '#access_token=' + SESSION + '&refresh_token=r&type=recovery']]) {
+      await openReset(tail);
+      const view = [await resetView(), await fv('#newpass-code')];
+      await p.fill('#newpass-email', 'kim@example.test');
+      await p.fill('#newpass-code', '12345678');
+      await p.fill('#newpass-password', 'a brand new password');
+      await p.click('#newpass-submit');
+      await p.waitForSelector('#newpass-done:not([hidden])');
+      check('reset page: an older email\'s link with ' + name + ' leaves the address, shows the form with the older-email note and an empty code box; what is sent is the address, the code typed and the password - never the hash or the session',
+        [view, sentBodies(), JSON.stringify(sentBodies()).includes(HASH), JSON.stringify(sentBodies()).includes(SESSION), JSON.stringify(sentBodies()).includes('token_hash')],
+        [[[true, false, true, false], ''], [{ email: 'kim@example.test', code: '12345678', password: 'a brand new password' }], false, false, false]);
+    }
 
     /* /account/confirmed/ (since 2026-11-15, "A confirmation page"): Supabase's
        session leaves the address at once and goes nowhere. */
@@ -1384,51 +1397,75 @@ try {
     p.on('request', r => { if (/\/(\.netlify\/functions|api)\//.test(new URL(r.url()).pathname)) confirmCalls.push(r.url()); });
     const vis = () => Promise.all(['#confirmed-ok', '#confirmed-failed', '#confirmed-nolink'].map(s => p.isVisible(s)));
     await p.goto('about:blank');
-    await p.goto(`${BASE}/account/confirmed/#access_token=${SESSION}&refresh_token=r&expires_in=3600&token_type=bearer&type=signup`);
+    await p.goto(BASE + '/account/confirmed/#access_token=' + SESSION + '&refresh_token=r&expires_in=3600&token_type=bearer&type=signup');
     await p.waitForFunction(() => location.hash === '');
     check('confirmed page: from a confirmation link, the session leaves the address at once, nothing is sent, and it says the address is confirmed',
       [new URL(p.url()).pathname + new URL(p.url()).hash, await vis(), confirmCalls.length], ['/account/confirmed/', [true, false, false], 0]);
     await p.goto('about:blank');
-    await p.goto(`${BASE}/account/confirmed/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`);
+    await p.goto(BASE + '/account/confirmed/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
     await p.waitForFunction(() => location.hash === '');
     check('confirmed page: from an expired link, it says so',
       [await vis(), confirmCalls.length], [[false, true, false], 0]);
     await p.goto('about:blank');
-    await p.goto(`${BASE}/account/confirmed/?error=access_denied&error_code=otp_expired`);
+    await p.goto(BASE + '/account/confirmed/?error=access_denied&error_code=otp_expired');
     await p.waitForFunction(() => location.search === '');
     check('confirmed page: an error after "?" alone says expired too, and leaves the address',
       [await vis(), confirmCalls.length], [[false, true, false], 0]);
-    /* Since 2026-11-16 the email's link carries the code to this page. */
+
+    /* Since 2026-12-14 the email's link carries the code to this page, which asks for the address and the password. */
     const confirms = [];
+    let confirmAnswer = () => [200, { status: 'signed-in' }];
     await p.route('**/.netlify/functions/auth-confirm', async route => {
       confirms.push(route.request().postData());
-      const used = confirms.length > 1;
-      await route.fulfill({ status: used ? 400 : 200, contentType: 'application/json',
-        body: JSON.stringify(used ? { error: 'link-expired', message: 'x' } : { status: 'confirmed' }) });
+      const [status, body] = confirmAnswer();
+      await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     });
-    const CCODE = 'pkce_' + 'f'.repeat(40);
-    const ask = () => Promise.all(['#confirmed-ask', '#confirmed-ok', '#confirmed-failed', '#confirmed-nolink', '#confirmed-signin'].map(s => p.isVisible(s)));
-    await p.goto('about:blank');
-    await p.goto(`${BASE}/account/confirmed/#token_hash=${CCODE}&type=signup`);
-    await p.waitForFunction(() => location.hash === '');
-    check('confirmed page: from the new link, the code leaves the address at once and nothing is sent until the button is pressed',
-      [new URL(p.url()).pathname + new URL(p.url()).hash, await ask(), confirms.length], ['/account/confirmed/', [true, false, false, false, false], 0]);
+    const cview = () => Promise.all(['#confirmed-ask', '#confirmed-older', '#confirmed-ok', '#confirmed-failed', '#confirmed-nolink', '#confirmed-signin', '#confirmed-done'].map(s => p.isVisible(s)));
+    const openConfirmed = async tail => { confirms.length = 0; confirmCalls.length = 0; await p.goto('about:blank'); await p.goto(BASE + '/account/confirmed/' + tail); await p.waitForFunction(() => location.hash === '' && location.search === ''); };
+    const REFUSED_CONFIRM = 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.';
+    await openConfirmed('#code=73920418&type=signup');
+    check('confirmed page: from the new link, the code leaves the address at once and fills the box; the form shows (no older-email note, no sign-in button); nothing is sent until the button',
+      [here(), await fv('#confirmed-code'), await fv('#confirmed-email'), await cview(), confirms.length, confirmCalls.length], ['/account/confirmed/', '73920418', '', [true, false, false, false, false, false, false], 0, 0]);
     await p.click('#confirmed-submit');
-    await p.waitForSelector('#confirmed-ok', { state: 'visible' });
-    check('confirmed page: the button sends the code alone, and the page says the address is confirmed',
-      [confirms.map(c => JSON.parse(c)), await ask()], [[{ token_hash: CCODE }], [false, true, false, false, true]]);
-    await p.goto('about:blank');
-    await p.goto(`${BASE}/account/confirmed/?token_hash=${CCODE}&type=signup`);
-    await p.waitForFunction(() => location.search === '');
+    const cNoEmail = await t('#confirmed-message');
+    await p.fill('#confirmed-email', 'Real+Person@Example.test');
     await p.click('#confirmed-submit');
-    await p.waitForSelector('#confirmed-failed', { state: 'visible' });
-    check('confirmed page: a used code says expired, with the way to sign in', [await ask()], [[false, false, true, false, true]]);
-    await p.goto('about:blank');
-    await p.goto(`${BASE}/account/confirmed/?token_hash=${CCODE}&type=recovery`);
-    check('confirmed page: a reset link\'s code is not read here', [await ask()], [[false, false, false, true, true]]);
+    const cNoPass = await t('#confirmed-message');
+    await p.fill('#confirmed-password', 'short');
+    await p.click('#confirmed-submit');
+    check('confirmed page: no address, no password, or under 10 characters, is refused on the page, and nothing is sent',
+      [cNoEmail, cNoPass, await t('#confirmed-message'), confirms.length], ['Enter the email address you signed up with.', 'Use at least 10 characters.', 'Use at least 10 characters.', 0]);
+    await p.fill('#confirmed-password', 'the real person password');
+    confirmAnswer = () => [400, { error: 'code-refused', message: REFUSED_CONFIRM }];
+    await p.click('#confirmed-submit');
+    await p.waitForFunction(t => document.getElementById('confirmed-message').textContent === t, REFUSED_CONFIRM);
+    check('confirmed page: a refused code shows the server\'s sentence and keeps the form, with the code and the address in it, so a slip can be fixed',
+      [await cview(), await fv('#confirmed-code'), await fv('#confirmed-email')], [[true, false, false, false, false, false, false], '73920418', 'Real+Person@Example.test']);
+    confirmAnswer = () => [200, { status: 'signed-in' }];
+    await p.click('#confirmed-submit');
+    await p.waitForSelector('#confirmed-done', { state: 'visible' });
+    check('confirmed page: the button sends the address as typed (the "+" kept), the code and the password - the same three fields each time, nothing else - and the page says the address is confirmed and the person signed in',
+      [confirms.map(c => JSON.parse(c)), await cview(), await fv('#confirmed-password')],
+      [Array(2).fill({ email: 'Real+Person@Example.test', code: '73920418', password: 'the real person password' }), [false, false, false, false, false, false, true], '']);
+    for (const [name, tail] of [['a token_hash after "#"', '#token_hash=' + HASH + '&type=signup'], ['a token_hash after "?"', '?token_hash=' + HASH + '&type=signup']]) {
+      await openConfirmed(tail);
+      const before = [await cview(), await fv('#confirmed-code'), confirmCalls.length];
+      await p.fill('#confirmed-email', 'real@example.test');
+      await p.fill('#confirmed-code', '12345678');
+      await p.fill('#confirmed-password', 'the real person password');
+      await p.click('#confirmed-submit');
+      await p.waitForSelector('#confirmed-done', { state: 'visible' });
+      check('confirmed page: an older email\'s link with ' + name + ' leaves the address, shows the form with the older-email note and an empty code box; only the address, the code typed and the password are sent - never the hash',
+        [before, confirms.map(c => JSON.parse(c)), confirms.join('').includes(HASH)],
+        [[[true, true, false, false, false, false, false], '', 0], [{ email: 'real@example.test', code: '12345678', password: 'the real person password' }], false]);
+    }
+    for (const [name, tail] of [['a reset link\'s code', '#code=73920418&type=recovery'], ['a reset link\'s hash', '?token_hash=' + HASH + '&type=recovery'], ['a code of 5 digits', '#code=73920&type=signup'], ['a code after "?"', '?code=73920418&type=signup']]) {
+      await openConfirmed(tail);
+      check('confirmed page: ' + name + ' is not read here', [await cview(), confirmCalls.length], [[false, false, false, false, true, true, false], 0]);
+    }
     await p.unroute('**/.netlify/functions/auth-confirm');
     confirmCalls.length = 0;
-    await p.goto(`${BASE}/account/confirmed/`);
+    await p.goto(BASE + '/account/confirmed/');
     check('confirmed page: opened without a link, it says the email\'s link is needed',
       [await vis(), confirmCalls.length], [[false, false, true], 0]);
 
@@ -1438,7 +1475,7 @@ try {
     await p.unroute('**/.netlify/functions/auth-reset-finish');
     const posted = {};
     let signedIn = false, codeOk = false;
-    const REFUSED_TEXT = 'That code is wrong or has expired. Check the newest email, or use the link in it. After five tries, wait an hour.';
+    const REFUSED_TEXT = 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.';
     const stub = (name, reply) => p.route(`**/${name}`, async route => {
       (posted[name] = posted[name] || []).push(JSON.parse(route.request().postData() || '{}'));
       const [status, body] = reply();

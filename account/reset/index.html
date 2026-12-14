@@ -49,7 +49,7 @@
 
   <section class="page-head"><div class="wrap">
     <h1>Set a new password.</h1>
-    <p>Choose a password of at least 10 characters. Every device signed in to your account will be signed out.</p>
+    <p>Type your email address and the code from the email, and choose a password of at least 10 characters. Every device signed in to your account will be signed out.</p>
   </div></section>
 
   <section class="section-tight"><div class="wrap acct-wrap">
@@ -57,6 +57,15 @@
       <h2>New password</h2>
       <p id="newpass-nolink" hidden>This page needs the link from your reset email. If it has expired, <a href="/account/">ask for a new one</a>.</p>
       <div id="newpass-form">
+        <p id="newpass-older" hidden>This link is from an older email. Its code is written in the email itself: type that code below.</p>
+        <div class="acct-field">
+          <label for="newpass-email">Email</label>
+          <input type="email" id="newpass-email" name="email" autocomplete="email" spellcheck="false" required>
+        </div>
+        <div class="acct-field">
+          <label for="newpass-code">Code from the email</label>
+          <input type="text" id="newpass-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="14" pattern="\d{6,10}" spellcheck="false" required>
+        </div>
         <div class="acct-field">
           <label for="newpass-password">New password</label>
           <input type="password" id="newpass-password" name="new-password" autocomplete="new-password" minlength="10" required>
@@ -86,7 +95,7 @@
     </div>
   </footer>
 <!-- /nose:footer -->
-<script src="/js/account.2e0463ba.js" defer></script>
+<script src="/js/account.b50ed1f4.js" defer></script>
 <script src="/js/menu.6e9f8bdc.js" defer></script>
 </body>
 </html>
