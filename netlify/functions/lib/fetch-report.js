@@ -22,9 +22,9 @@
  * test/duplicates-test.js call resolvePdfFromPage.
  *
  * The guard does not depend on recognising anyone (coa.js's header says why):
- * https only; no private, loopback or link-local destination, re-checked after
- * every redirect; bounded time and bytes; PDF magic bytes rather than a
- * Content-Type header. What comes back is only bytes. Whether they are a lab
+ * https only, on the standard port (443) only; no private, loopback or
+ * link-local destination, re-checked after every redirect; bounded time and
+ * bytes; PDF magic bytes rather than a Content-Type header. What comes back is only bytes. Whether they are a lab
  * report is the parser's question.
  *
  * Every error is one plain sentence for the person who gave the link: coa.js
@@ -171,12 +171,23 @@ const refusedPrivate = err => {
   return false;
 };
 
+/* The standard port only. The URL parser reads "https://host:443/" as no port
+   at all, so a port that is written is a port that is not 443: refused before
+   any request, with the one sentence below whatever the port, the host or
+   whether anything listens there - nothing is requested, so nothing can be
+   learned from the answer. A lab's reports are served on 443; none in the test
+   corpus, in a viewer-page resolver or in a QR link names another port. */
+const PORT_REFUSED = 'Only ordinary https links, on the standard web port, can be fetched.';
+const portAllowed = u => u.port === '';
+
 function validateUrl(raw){
   let u;
   try { u = new URL(String(raw)); }
   catch { return { error: 'That is not a valid web address.' }; }
   if (u.protocol !== 'https:')
     return { error: 'Only secure https links can be fetched.' };
+  if (!portAllowed(u))
+    return { error: PORT_REFUSED };
   if (isBlockedHost(u.hostname))
     return { error: 'That address points to a private network, not a public lab report.' };
   return { url: u };
@@ -222,6 +233,9 @@ async function fetchOnce(startUrl, deadline, eachMs = TIMEOUT_MS){
     const controller = new AbortController();
     const left = (deadline || Infinity) - Date.now();
     if (left <= 0) return { error: 'The lab server took too long to respond.' };
+    /* Every hop, whoever the caller was: nothing is requested on another port. */
+    if (!portAllowed(current))
+      return { error: hop === 0 && current === startUrl ? PORT_REFUSED : 'That link redirects somewhere it should not.' };
     if (await resolvesPrivate(current.hostname, deadline))
       return { error: hop === 0 && current === startUrl ? 'That address points to a private network, not a public lab report.' : 'That link redirects somewhere it should not.' };
     const timer = setTimeout(() => controller.abort(), Math.min(eachMs, Math.max(1, (deadline || Infinity) - Date.now())));
@@ -248,7 +262,7 @@ async function fetchOnce(startUrl, deadline, eachMs = TIMEOUT_MS){
         let next;
         try { next = new URL(location, current); }
         catch { return { error: 'The lab server sent an invalid redirect.' }; }
-        if (next.protocol !== 'https:' || isBlockedHost(next.hostname))
+        if (next.protocol !== 'https:' || !portAllowed(next) || isBlockedHost(next.hostname))
           return { error: 'That link redirects somewhere it should not.' };
         current = next;
         continue;
@@ -365,7 +379,7 @@ function resolvePdfFromPage(buf, pageUrl){
   for (const candidate of candidates){
     let next;
     try { next = new URL(candidate, pageUrl); } catch { continue; }
-    if (next.protocol !== 'https:' || isBlockedHost(next.hostname)) continue;
+    if (next.protocol !== 'https:' || !portAllowed(next) || isBlockedHost(next.hostname)) continue;
     return next;
   }
   return null;
@@ -409,6 +423,7 @@ async function fetchPdf(startUrl){
 
 module.exports = {
   validateUrl,
+  PORT_REFUSED,
   fetchPdf,
   resolvePdfFromPage,
   /* For test/fetch-guard-test.js: stand in for the name lookup, and put it back. */

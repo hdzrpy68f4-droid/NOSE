@@ -143,6 +143,49 @@ check('a redirect to a private host is refused, as before', typeof FR.fetchPdf, 
       [[15000, 14500], [15000, 14500], [FR.LIMITS.TOTAL_BUDGET_MS, FR.LIMITS.TIMEOUT_MS], [8000, 7500], [8000, 7500]]);
   }
 
+  {
+    /* The standard port only (2026-12-14): a link on any other port is refused before a request, with one
+       sentence whatever the port or host, so nothing about what is listening there can be learned. */
+    const asked = [];
+    const real = globalThis.fetch;
+    const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(2048, 0x20), Buffer.from('\n%%EOF\n')]);
+    globalThis.fetch = async u => { asked.push(String(u)); return new Response(pdf, { status: 200 }); };
+    const was = FR._setResolver(async () => [{ address: '93.184.216.34', family: 4 }]);
+    const refusals = ['https://lab.example:22/r.pdf', 'https://lab.example:5432/', 'https://lab.example:8443/r.pdf', 'https://lab.example:80/',
+      'https://8.8.8.8:5432/', 'https://[2606:4700::1111]:22/', 'https://lab.example:1/', 'https://lab.example:65535/r',
+      'https://user@lab.example:22/r.pdf'];
+    const sentences = refusals.map(u => FR.validateUrl(u).error || null);
+    check('a link on any port but 443 is refused by validateUrl with one and the same sentence, open port or closed',
+      [new Set(sentences).size, sentences[0] === FR.PORT_REFUSED, /port/.test(sentences[0] || '')], [1, true, true]);
+    const fetched = [];
+    for (const u of refusals) fetched.push((await FR.fetchPdf(new URL(u))).error);
+    check('...fetchPdf does the same when handed such a link directly (a caller that skipped validateUrl): nothing is requested',
+      [new Set(fetched).size, fetched[0] === FR.PORT_REFUSED, asked.length], [1, true, 0]);
+    check('port 443 written out is the standard port: accepted, requested without it',
+      [FR.validateUrl('https://lab.example:443/r.pdf').error || null, (await FR.fetchPdf(new URL('https://lab.example:443/r.pdf'))).error || null, asked], [null, null, ['https://lab.example/r.pdf']]);
+    asked.length = 0;
+    globalThis.fetch = async u => { asked.push(String(u)); return new Response(null, { status: 302, headers: { location: 'https://other.example:8443/x.pdf' } }); };
+    const hop = await FR.fetchPdf(new URL('https://lab.example/r.pdf'));
+    check('a redirect to another port is refused with the redirect sentence, and not requested', [hop.error, asked], ['That link redirects somewhere it should not.', ['https://lab.example/r.pdf']]);
+    asked.length = 0;
+    globalThis.fetch = async u => { asked.push(String(u)); return new Response(null, { status: 302, headers: { location: 'https://other.example:443/x.pdf' } }); };
+    await FR.fetchPdf(new URL('https://lab.example/r.pdf'));
+    check('...a redirect that names 443 is followed', asked.length > 1, true);
+    FR._setResolver(was);
+    globalThis.fetch = real;
+
+    const page = html => FR.resolvePdfFromPage(Buffer.from(html), new URL('https://lab.example/view'));
+    check('a viewer page: a download link on another port is not taken, a later one on 443 is',
+      [String(page('<a href="https://cdn.example:8443/a.pdf">a</a> <a href="/b.pdf">b</a>')), page('<a href="https://cdn.example:8443/a.pdf">a</a>'),
+       page('<script>var v = "viewer.html?file=https%3A%2F%2Fcdn.example%3A8443%2Fa.pdf";</script>')],
+      ['https://lab.example/b.pdf', null, null]);
+    check('...and the resolvers\' own links are on 443: yourcoa, Google Drive, coaportal',
+      [String(FR.resolvePdfFromPage(Buffer.from('<html></html>'), new URL('https://yourcoa.com/coa/coa-view?sample=ABC12345'))),
+       String(FR.resolvePdfFromPage(Buffer.from('<html></html>'), new URL('https://drive.google.com/file/d/1SA91CDl_JmlGnG-tPqA0QwxPunlGwPsS/view'))),
+       String(FR.resolvePdfFromPage(Buffer.from('<a href="/sunburn/report/?search=1&amp;pdf=7">x</a>'), new URL('https://coaportal.com/sunburn/')))].map(u => new URL(u).port),
+      ['', '', '']);
+  }
+
   if (failures) { console.log(`\nfetch-guard: ${failures} failure${failures === 1 ? '' : 's'}`); process.exit(1); }
   console.log('\nfetch-guard clean');
 })().catch(e => { console.error(e); process.exit(1); });
