@@ -67,7 +67,7 @@ async function expectDenied(c, label, sql) {
     await c.query(sql);
     ok(label, false, 'the statement was allowed (rolled back)');
   } catch (e) {
-    ok(label, e.code === '42501', `${e.code} ${e.message}`);
+    ok(label, e.code === '42501', `${e.code} ${scrub(e)}`);
   } finally {
     await c.query('rollback').catch(() => {});
   }
@@ -155,7 +155,7 @@ async function dataApiChecks({ ref, key, schema = 'nose', fetchImpl = globalThis
     try {
       res = await fetchImpl(base + pathname, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      return { failed: `request failed: ${(e && e.message) || e}` };
+      return { failed: `request failed: ${scrub(e)}` };
     }
     const text = await res.text().catch(() => '');
     let code = null;
@@ -240,7 +240,7 @@ async function b2bRoleChecks(c) {
       await c.query(sql);
       check(label, false, 'the statement was allowed (rolled back)');
     } catch (e) {
-      check(label, e.code === '42501' && String(e.message).endsWith(`permission denied for ${object}`), `${e.code} ${e.message}`);
+      check(label, e.code === '42501' && String(e.message).endsWith(`permission denied for ${object}`), `${e.code} ${scrub(e)}`);
     } finally {
       await c.query('rollback').catch(() => {});
     }
@@ -465,7 +465,7 @@ async function main() {
         ok('nose_writer can record a reparse run (same transaction)', false,
           /does not exist/.test(e.message)
             ? 'nose.reparse_runs is missing - push the migration: npx supabase db push --db-url "$NOSE_DB_ADMIN_URL"'
-            : e.message);
+            : scrub(e));
       }
     } catch (e) {
       ok('nose_writer can save through save_scan (inside a transaction)', false, scrub(e));
@@ -490,7 +490,7 @@ async function main() {
       } catch (e) {
         ok(label, false, /does not exist/.test(e.message)
           ? `nose.${view} is missing - push the migration: npx supabase db push --db-url "$NOSE_DB_ADMIN_URL"`
-          : e.message);
+          : scrub(e));
       }
     }
 
@@ -522,7 +522,7 @@ async function main() {
         await w.query('select 1 from nose.withheld limit 1');
         ok('nose_writer can read nose.withheld - save_scan reads it as the caller', true);
       } catch (e) {
-        ok('nose_writer can read nose.withheld - save_scan reads it as the caller', false, e.message);
+        ok('nose_writer can read nose.withheld - save_scan reads it as the caller', false, scrub(e));
       }
       await expectDenied(w, 'nose_writer cannot INSERT into withheld', `insert into nose.withheld (kind, sha256, removal_id) values ('file', '${'0'.repeat(64)}', 1)`);
       await expectDenied(w, 'nose_writer cannot UPDATE withheld', 'update nose.withheld set kind = kind where false');

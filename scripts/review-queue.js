@@ -145,5 +145,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { reviewQueue, parseArgs, QUEUE_SQL, USAGE, UsageError };
 if (require.main === module) {
-  main().catch(e => { console.error('review-queue failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('review-queue failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

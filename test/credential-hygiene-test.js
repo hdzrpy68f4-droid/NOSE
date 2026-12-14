@@ -217,6 +217,26 @@ Client.prototype.connect = async function () { throw new Error(process.env.HYGIE
   check('probe-db.js: a malformed address throws that error - the probe prints "Invalid URL" only: exit 1, nothing of the address',
     [p2.code, /probe threw: Invalid URL/.test(p2.out), leaks(p2.out), p2.out.includes('notaport')], [1, true, CLEAN, false]);
 
+  /* ---- 5. the other database scripts: a driver message that holds the address never reaches the screen ---- */
+  const writerEnv = { NOSE_DB_URL: writerUrl, HYGIENE_MESSAGE: message };
+  for (const [script, args] of [['lab-stats', []], ['duplicates', []], ['review-queue', []], ['reparse', ['--dry-run']], ['drift', ['some-strain']]]) {
+    const r = child([`scripts/${script}.js`, ...args], writerEnv, ['--require', hook]);
+    check(`${script}.js: the driver message holds the address - the script fails in its own words (exit 1), nothing of the password, host or address printed`,
+      [r.code, /failed|stopped/.test(r.out), leaks(r.out)], [1, true, CLEAN]);
+  }
+  /* A script that prints an error's own message, raw, can print what a driver or Netlify put in it. The shared scrub() (netlify/functions/lib/db.js)
+     is the way; the few that print a message of their own making (a usage error, a refusal, a local file) are listed by name. */
+  const OWN_WORDS = /UsageError|Refusal|USAGE|REFUSED|Usage|scrub/;
+  const RAW = /e && e\.message|\$\{e\.message\}|`\$\{e\.code\} \$\{e\.message\}`/;
+  const ALLOWED = new Set(['embed-supabase-ca.js', 'stamp-chrome.js']);   // a local certificate file; a local page check: no credential in reach
+  const rawLines = [];
+  for (const name of fs.readdirSync(path.join(ROOT, 'scripts')).filter(n => n.endsWith('.js') && !ALLOWED.has(n))) {
+    fs.readFileSync(path.join(ROOT, 'scripts', name), 'utf8').split('\n').forEach((line, i) => {
+      if (RAW.test(line) && !OWN_WORDS.test(line) && /console\.|err\(|error\(|fail\(|log\(|problems\.push|return \[|ok\(|check\(|failed:/.test(line)) rawLines.push(`${name}:${i + 1}`);
+    });
+  }
+  check('no script prints a raw error message outside scrub(): the catch-all lines of the database and Netlify scripts all go through it', rawLines, []);
+
   fs.rmSync(tmp, { recursive: true, force: true });
   finished = true;
   if (failures) { console.log(`credential-hygiene: ${failures} FAILED`); process.exitCode = 1; }

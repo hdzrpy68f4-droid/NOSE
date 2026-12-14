@@ -326,5 +326,5 @@ async function main(argv = process.argv.slice(2), env = process.env) {
 
 module.exports = { BANNER, USAGE, esc, render, build, sampleInputs, parseArgs, main };
 if (require.main === module) {
-  main().catch(e => { console.error('pilot dashboard failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('pilot dashboard failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

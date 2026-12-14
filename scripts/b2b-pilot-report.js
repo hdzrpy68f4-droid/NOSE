@@ -880,5 +880,5 @@ module.exports = {
   SECRETS, wilson, newcombe, ratio, mean, difference, splitCheck, figure, signed, pct, points, money, thousands, pilotReport, parseArgs, loadPlan, main, UsageError, Refusal
 };
 if (require.main === module) {
-  main().catch(e => { console.error('pilot report failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('pilot report failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

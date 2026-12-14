@@ -170,5 +170,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { labStats, summarise, samplesOf, median, commonest, kindOf, STATS_SQL, USAGE };
 if (require.main === module) {
-  main().catch(e => { console.error('lab-stats failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('lab-stats failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

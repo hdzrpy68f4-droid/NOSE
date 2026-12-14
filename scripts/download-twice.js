@@ -223,12 +223,12 @@ async function main(argv = process.argv.slice(2)) {
                                         extract: extractCoaText, parse: parseCoa });
     if (tally.textDiffers || tally.failed) process.exitCode = 1;
   } catch (e) {
-    console.error(`download-twice failed: ${e && e.message}`);
+    console.error(`download-twice failed: ${require('../netlify/functions/lib/db.js').scrub(e)}`);
     process.exitCode = 1;
   }
 }
 
 module.exports = { downloadTwice, fetchReport, diffLines, parseArgs, USAGE, UsageError, DEFAULT_WAIT_S };
 if (require.main === module) {
-  main().catch(e => { console.error('download-twice failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('download-twice failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

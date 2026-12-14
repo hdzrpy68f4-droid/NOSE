@@ -203,5 +203,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { backfill, COPY_OF_SQL, WITHHELD_SQL, USAGE };
 if (require.main === module) {
-  main().catch(e => { console.error('backfill failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('backfill failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

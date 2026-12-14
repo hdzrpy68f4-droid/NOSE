@@ -625,7 +625,7 @@ module.exports = {
 
 if (require.main === module) {
   main().then(code => { process.exitCode = code; }, e => {
-    console.error(`b2b-coverage failed: ${e && e.message}`);
+    console.error(`b2b-coverage failed: ${require('../netlify/functions/lib/db.js').scrub(e)}`);
     process.exitCode = 1;
   });
 }

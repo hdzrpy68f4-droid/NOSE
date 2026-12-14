@@ -208,5 +208,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { exportCandidate, exportReal, namesInUse, UsageError, Refusal, USAGE };
 if (require.main === module) {
-  main().catch(e => { console.error('export failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('export failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }
