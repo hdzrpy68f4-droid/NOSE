@@ -610,9 +610,9 @@ function aliasEmail(ctx) {
 }
 
 /* A confirmed test user, made with the staging secret key: no email. */
-async function ensureUser(ctx, email) {
+async function ensureUser(ctx, email, { confirm = true } = {}) {
   const password = newPassword();
-  const r = await call(ctx, 'POST', '/auth/v1/admin/users', { headers: adminHeaders(ctx), json: { email, password, email_confirm: true } });
+  const r = await call(ctx, 'POST', '/auth/v1/admin/users', { headers: adminHeaders(ctx), json: { email, password, email_confirm: confirm } });
   const id = isObj(r.body) && typeof r.body.id === 'string' && /^[0-9a-f-]{36}$/i.test(r.body.id) ? r.body.id : null;
   if (!id) { ctx.rep.add('create a confirmed test user (secret key)', r.status, r.neterr || authCodeOf(r.body), 'INCONCLUSIVE (could not create the test user; the steps that need it did not run)'); return null; }
   ctx.userIds.push(id);
@@ -883,15 +883,9 @@ const REFUSALS = {
   'missing-value': 'REFUSED: a flag is missing its value', 'bad-value': 'REFUSED: a flag has a value that is not allowed',
 };
 
-async function main(argv, env = process.env, io = defaultIo(), opts = {}) {
-  const parsed = parseArgs(argv);
-  if (parsed.error) {
-    io.err(REFUSALS[parsed.error] || 'REFUSED');
-    for (const l of USAGE) io.err(l);
-    return 2;
-  }
-  const { mode, flags } = parsed;
-  const ctx = { mode, flags, env, io, requests: 0, rep: null, base: null, key: null };
+/* The run's context: what each mode (and the staging harness) works with. */
+function newCtx({ mode, flags, env, io }) {
+  const ctx = { mode, flags, env, io, requests: 0, rep: null, base: null, key: null, refused: false };
   ctx.input = async (name, spec) => {
     let raw;
     try {
@@ -912,29 +906,42 @@ async function main(argv, env = process.env, io = defaultIo(), opts = {}) {
     }
     return v;
   };
+  return ctx;
+}
 
-  /* the project */
+/* The project address, the staging guard when asked for, and the publishable
+   key. False when anything is refused; nothing has been sent by then. */
+async function bootCtx(ctx, opts, { staging, needsKey = true }) {
+  const { io } = ctx;
   const rawUrl = await ctx.input('project address', { env: 'SBCHECK_URL', label: 'Project address, https://<ref>.supabase.co (hidden): ', hidden: true, clean: v => (cleanUrl(v) ? v : null) });
-  if (!rawUrl) return 2;
+  if (!rawUrl) return false;
   const u = cleanUrl(rawUrl);
   ctx.base = u.base;
   ctx.host = u.host;
   ctx.hostPrefix = u.host.slice(0, 6);
-
-  if (STAGING_MODES.has(mode)) {
-    const guard = await confirmStaging(ctx, opts);
-    if (!guard) return 2;
-  }
-  const needsKey = !(mode === 'data-api' && flags.noKey);
+  if (staging && !(await confirmStaging(ctx, opts))) return false;
   if (needsKey) {
     const key = await ctx.input('publishable key', { env: 'SBCHECK_KEY', label: 'Publishable key (hidden): ', hidden: true, clean: cleanKey });
-    if (!key) return 2;
+    if (!key) return false;
     if (keyKind(key) === 'secret') {
       io.err('REFUSED: that is a secret key; give the publishable key (nothing was sent)');
-      return 2;
+      return false;
     }
     ctx.key = key;
   }
+  return true;
+}
+
+async function main(argv, env = process.env, io = defaultIo(), opts = {}) {
+  const parsed = parseArgs(argv);
+  if (parsed.error) {
+    io.err(REFUSALS[parsed.error] || 'REFUSED');
+    for (const l of USAGE) io.err(l);
+    return 2;
+  }
+  const { mode, flags } = parsed;
+  const ctx = newCtx({ mode, flags, env, io });
+  if (!(await bootCtx(ctx, opts, { staging: STAGING_MODES.has(mode), needsKey: !(mode === 'data-api' && flags.noKey) }))) return 2;
 
   ctx.rep = makeReport(io, flags.label, ctx.hostPrefix);
   io.out(`supabase-check ${mode}  label=${flags.label}  host starts ${ctx.hostPrefix}`);
@@ -976,7 +983,8 @@ async function confirmStaging(ctx, opts) {
 
 module.exports = {
   main, parseArgs, cleanUrl, cleanKey, keyKind, dbCodeOf, authCodeOf, listingCounts, exposedFrom,
-  call, makeReport, defaultIo, confirmStaging, cleanEmail, hiddenQuestion, fragmentOf,
+  call, makeReport, defaultIo, confirmStaging, cleanEmail, hiddenQuestion, fragmentOf, newCtx, bootCtx,
+  ensureUser, aliasEmail, adminHeaders, sessionOf, sha224, randDigits, newPassword, judge, verifyCall, settingsReport, modeVerifyKeyless, LIFE_STEPS,
   ZERO_HASH, NOSE_TABLES, PRODUCTION_REF_SHA256, HANDLERS, STAGING_MODES, accepted, refusal, outcome, st, cnt, word, isObj, netWord,
 };
 

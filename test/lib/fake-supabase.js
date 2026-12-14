@@ -55,6 +55,7 @@ function createFake(options = {}) {
     controlBlind: false,        // the made-up table with no profile gets a gateway-style 404, profile requests get the database answers
     oneTokenOnly: true,         // false: an older code still works after a newer one is issued
     reusable: false,            // true: a code can be used twice
+    authDown: false,            // true: sign-in and /verify answer 503
     authNeedsDataApi: false,    // true: with the Data API off, the Auth routes fail too
     restBare401: false,         // the gateway refuses every /rest/v1 request, key or no key
     acceptZeroHash: false,      // /verify accepts an all-zero token_hash (a broken service)
@@ -210,6 +211,7 @@ function createFake(options = {}) {
     }
 
     /* ---- Auth ---- */
+    if (cfg.authDown && (path === '/auth/v1/token' || path === '/auth/v1/verify')) return send(res, 503, { message: 'upstream down' });
     if (cfg.authNeedsDataApi && !cfg.dataApi && (path === '/auth/v1/token' || path === '/auth/v1/recover')) return send(res, 500, { message: 'Internal Server Error' });
     if (path === '/auth/v1/health') return send(res, 200, { version: cfg.version, name: 'GoTrue', description: 'GoTrue is a user registration and authentication API' });
     if (path === '/auth/v1/settings') {

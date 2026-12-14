@@ -115,6 +115,10 @@ gate 'probe logic'    'probe-test clean'         '^probe-test clean$' \
 # code or token reaches the output. Needs no secret.
 gate 'supabase check' 'supabase-check clean'     '^supabase-check clean$' \
   node test/supabase-check-test.js
+# scripts/staging-auth-harness.js, offline: the real account functions against a
+# stand-in sign-in service; changed copies of the tree must turn it red.
+gate 'staging harness' 'staging-harness clean'   '^staging-harness clean$' \
+  node test/staging-harness-test.js
 gate 'archive wiring' 'archive-wiring clean'     '^archive-wiring clean$' \
   node test/archive-wiring-test.js
 gate 'archive scripts' 'archive-scripts clean'   '^archive-scripts clean$' \
