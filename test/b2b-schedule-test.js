@@ -245,26 +245,29 @@ Module._resolveFilename = function (request, ...rest) { return request === 'pg' 
 
   /* ------------------------------- a file past the limits on reading a PDF */
   /* The real extractor and parser read here: only the fetch is stood in. A
-     file that asks for far more memory than a report does (lib/extract-guard.js)
-     is refused in its own turn, the run goes on to the other links, and none
-     of them is the read that runs past the run's own clock. */
+     file that asks for far more memory than a report does, and one that keeps
+     the reader busy past its limit (lib/extract-guard.js), are each refused in
+     their own turn; the run goes on to the other links, and none of them is
+     the read that runs past the run's own clock. The time limit is set short
+     for this run so that the test is. */
   const heavy = require('./lib/heavy-pdf');
   const { SCANNER } = require(path.join(LIB, 'read-report.js'));
   const bytesOf = { Z1: await heavy.bigStream(400, true), Z2: fs.readFileSync(path.join(ROOT, 'test/fixtures/pdf/KAY-CAR-001.pdf')),
-                    Z3: fs.readFileSync(path.join(ROOT, 'test/fixtures/pdf/KAY-PRR-001.pdf')) };
-  for (const id of ['Z1', 'Z2']) await addBatch(alpha, id);
+                    Z3: fs.readFileSync(path.join(ROOT, 'test/fixtures/pdf/KAY-PRR-001.pdf')), Z4: heavy.nestedForms(26) };
+  for (const id of ['Z1', 'Z2', 'Z4']) await addBatch(alpha, id);
   await addBatch(beta, 'Z3');
+  const { extractCoaTextGuarded } = require(path.join(LIB, 'extract-guard.js'));
   const logsBefore = logs.length;
   const began = Date.now();
-  const readTwice = await runOnce({ extract: undefined, parse: undefined,
+  const viaRun = await runOnce({ extract: data => extractCoaTextGuarded(data, { limits: { WALL_MS: 2500 } }), parse: undefined,
     fetch: async url => { const name = url.pathname.slice(1); asked.push(name); return { buffer: bytesOf[name] || Buffer.from(name), finalUrl: url }; } });
   const took = Date.now() - began;
-  const [z1, z2, z3] = [await row('Z1'), await row('Z2'), await row('Z3')];
-  check('a run with one link whose file is refused: every link is tried', [readTwice.includes('Z1'), readTwice.includes('Z2'), readTwice.includes('Z3')], [true, true, true]);
-  check('...the refused one is written as a PDF that could not be read, in the scanner\'s own sentence',
-    [z1.fetched, z1.usable, z1.why], [true, false, [SCANNER.unreadable]]);
+  const [z1, z2, z3, z4] = [await row('Z1'), await row('Z2'), await row('Z3'), await row('Z4')];
+  check('a run with two links whose files are refused: every link is tried', ['Z1', 'Z2', 'Z3', 'Z4'].map(n => viaRun.includes(n)), [true, true, true, true]);
+  check('...each refused one is written as a PDF that could not be read, in the scanner\'s own sentence',
+    [z1, z4].map(z => [z.fetched, z.usable, z.why]), [[true, false, [SCANNER.unreadable]], [true, false, [SCANNER.unreadable]]]);
   check('...and the other two are read and kept as usual', [z2.usable, z3.usable], [true, true]);
-  check('...the refused one cost this run a few seconds, not its time: no read ran past the run\'s clock',
+  check('...the refused ones cost this run a few seconds, not its time: no read ran past the run\'s clock',
     [took < 12000, logs.slice(logsBefore).some(l => l.includes(schedule.LOG.late))], [true, false]);
 
   /* ------------------------------------------------------------ the logs */
