@@ -14,7 +14,7 @@
 // scripts/catalog-alert.sh asks it once a day, and a red GitHub run is the
 // email.
 //
-// Public and not behind the dispensary switch (lib/b2b-flag.js): the archive's
+// Public and not behind the dispensary switch: the archive's
 // alerts are not about dispensaries. In the style of b2b-status.js, which it
 // follows: GET and HEAD only, cached for a minute, one fixed log line when the
 // record cannot be read, nothing about the caller read or logged.
