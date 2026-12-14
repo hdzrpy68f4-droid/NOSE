@@ -314,6 +314,7 @@ async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.da
   const keys = await b2bVotes.storeVoteKeys(store, slug);
   const counts = Object.fromEntries(b2bVotes.BANDS.map(b => [b, { up: 0, down: 0 }]));
   const perDay = Object.create(null);
+  const cells = Object.create(null);
   const recorded = Object.create(null);
   let outside = 0;
   let unread = 0;
@@ -331,10 +332,74 @@ async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.da
     if (day < firstDay || day > lastDay) { outside++; continue; }
     counts[band][vote]++;
     perDay[day] = (perDay[day] || 0) + 1;
+    (cells[day] = cells[day] || Object.fromEntries(b2bVotes.BANDS.map(b => [b, { up: 0, down: 0 }])))[band][vote]++;
   }
   const capped = [...new Set([...Object.keys(recorded), ...Object.keys(perDay).filter(d => perDay[d] >= cap)])].sort();
-  return { counts, outside, unread, capped, cap, recorded, perDay, listed: keys.length };
+  return { counts, outside, unread, capped, cap, recorded, perDay, cells, listed: keys.length };
 }
+
+/* ---- the flagged days. DAY-LEVEL ONLY: a vote's key names its day and no time, its value holds a product, a score and a palate
+   size, and this report reads keys alone (it asks Blobs to list and nothing else), so the only signal is how many votes a day
+   holds. A day is flagged when
+
+     - the site recorded it at its cap (or, with no record, it holds as many votes as the cap this report was given), or
+     - it holds at least BURST_MIN_VOTES and at least BURST_RATIO times the store's usual day - the median of the pilot's
+       other days, empty days counted.
+
+   A flagged day is left out of the TRUSTED figures, whole; the RAW figures keep it. Nothing about how a day's votes went (its
+   up share, its bands) ever flags it: that is what the band check measures, and leaving days out for it would choose the answer.
+   The limits: a sender who stays under the line is not seen; a store whose votes are mostly sent by one sender has no clean
+   usual day to compare with; a store's own busy day (a promotion, a holiday) is flagged and left out all the same. */
+const BURST_MIN_VOTES = 15;   // below this a day is never a burst: the cap is 100, and a store with 1 to 3 votes a day must not be flagged on noise
+const BURST_RATIO = 5;        // a day this many times the usual day, and at least BURST_MIN_VOTES
+const BURST_MIN_OTHER_DAYS = 7;   // fewer other days than this and the usual day is not judged
+const MAX_WINDOW_DAYS = 4000;
+
+const medianOf = values => {
+  const s = [...values].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
+const usualFigure = v => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+
+function flagDays(voteData, { firstDay, lastDay }, today) {
+  const end = today < lastDay ? today : lastDay;
+  const days = [];
+  for (let d = firstDay; d <= end && days.length <= MAX_WINDOW_DAYS; d = addDays(d, 1)) days.push(d);
+  const judged = days.length > BURST_MIN_OTHER_DAYS && days.length <= MAX_WINDOW_DAYS;
+  const count = d => voteData.perDay[d] || 0;
+  const flagged = [];
+  for (const day of [...new Set([...voteData.capped, ...Object.keys(voteData.perDay)])].sort()) {
+    const reasons = [];
+    if (voteData.capped.includes(day)) {
+      reasons.push({ kind: 'cap', recorded: !!voteData.recorded[day], text: voteData.recorded[day]
+        ? `at its daily cap (cap ${[...new Set(voteData.recorded[day])].sort((x, y) => x - y).join(' and ')}, recorded by the site): votes past the cap are refused, so the day may be undercounted`
+        : `holds as many votes as the cap given to this report, ${thousands(voteData.cap)}, and the site kept no record of it, so votes past the cap may have been refused` });
+    }
+    const n = count(day);
+    if (judged && n >= BURST_MIN_VOTES && days.includes(day)) {
+      const usual = medianOf(days.filter(d => d !== day).map(count));
+      if (n >= BURST_RATIO * usual) {
+        reasons.push({ kind: 'burst', usual, text: `an unusual number: at least ${BURST_MIN_VOTES} votes and ${BURST_RATIO} times this store's usual day (${usualFigure(usual)} votes)` });
+      }
+    }
+    if (reasons.length) flagged.push({ day, votes: n, reasons });
+  }
+  return { flagged, judged, days: days.length };
+}
+
+/* The votes of the days that are not flagged, by band and way. */
+function trustedCounts(voteData, flagged) {
+  const skip = new Set(flagged.map(f => f.day));
+  const trusted = Object.fromEntries(b2bVotes.BANDS.map(b => [b, { up: 0, down: 0 }]));
+  for (const day of Object.keys(voteData.cells)) {
+    if (skip.has(day)) continue;
+    for (const b of b2bVotes.BANDS) for (const v of b2bVotes.VOTES) trusted[b][v] += voteData.cells[day][b][v];
+  }
+  return trusted;
+}
+
+const UNVERIFIED = '  Votes are not verified: NOSE cannot tell a genuine vote from one sent by anyone who holds the store\'s public key, so a vote is a count and never proof of who sent it.';
 
 /* ======================================================== the statistics */
 
@@ -476,6 +541,8 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   const split = splitCheck(nt, nc);
   const leaked = g.control.filter(r => r.opted_in || r.bought_matched || r.bought_matched_again).length;
   const voteData = await readVotes(votes, slug, plan, { cap });
+  const flags = flagDays(voteData, plan, today);
+  const trustedBy = trustedCounts(voteData, flags.flagged);
 
   const out = { state: running ? 'running' : short ? 'short' : 'complete', checks: {}, result: null, guardrail: null, bands: null };
   const stops = [];
@@ -528,14 +595,25 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   log('');
 
   const voteTotal = b => voteData.counts[b].up + voteData.counts[b].down;
+  const trustedTotal = b => trustedBy[b].up + trustedBy[b].down;
+  const rawVotes = b2bVotes.BANDS.reduce((a, b) => a + voteTotal(b), 0);
+  const trustedVotes = b2bVotes.BANDS.reduce((a, b) => a + trustedTotal(b), 0);
+  const flaggedVotes = rawVotes - trustedVotes;
+  const nFlagged = flags.flagged.length;
+  const leftOut = `${plural(flaggedVotes, 'vote')} on ${plural(nFlagged, 'flagged day')} left out`;
   out.voteTotals = Object.fromEntries(b2bVotes.BANDS.map(b => [b, voteTotal(b)]));
+  /* Counts and days only - no rate, interval or result - so a run still going may carry them. */
+  out.votes = { raw: out.voteTotals, trusted: Object.fromEntries(b2bVotes.BANDS.map(b => [b, trustedTotal(b)])), rawTotal: rawVotes, trustedTotal: trustedVotes,
+    flagged: flags.flagged, flaggedVotes, cap: voteData.cap, rule: { minVotes: BURST_MIN_VOTES, ratio: BURST_RATIO, minOtherDays: BURST_MIN_OTHER_DAYS, judged: flags.judged } };
   if (running || short) {
     log(`Until the last day has passed and both groups hold ${thousands(plan.perGroup)} shoppers, this report shows only how far short the run is:`);
     for (const [name, n] of [['test', nt], ['control', nc]]) {
       log(`  ${col(name)}${thousands(n)} of ${thousands(plan.perGroup)} shoppers   (${n >= plan.perGroup ? 'reached' : `${thousands(plan.perGroup - n)} short`})`);
     }
-    log(`  ${col('votes')}${b2bVotes.BANDS.map(b => `${b} ${thousands(voteTotal(b))}`).join(', ')} - the band check needs ` +
+    const listOf = f => b2bVotes.BANDS.map(b => `${b} ${thousands(f(b))}`).join(', ');
+    log(`  ${col('votes')}raw ${listOf(voteTotal)}; trusted ${listOf(trustedTotal)}${nFlagged ? ` (${plural(nFlagged, 'flagged day')} left out)` : ''} - the band check needs ` +
         `${thousands(plan.votesPerBand)} each in ${b2bVotes.BANDS[0]} and ${b2bVotes.BANDS[b2bVotes.BANDS.length - 1]}`);
+    log(UNVERIFIED);
     log('No rate, interval or result is shown before then, whatever the figures would say.');
     out.short = { test: Math.max(0, plan.perGroup - nt), control: Math.max(0, plan.perGroup - nc) };
     return out;
@@ -657,48 +735,62 @@ async function pilotReport({ plan, planRel, values, exported, exportName, slug, 
   /* ---- the hypothesis check ---- */
   const [top, , , bottom] = b2bVotes.BANDS;
   log('Hypothesis check - "Was the flavor close?" votes by band');
-  const counted = b2bVotes.BANDS.reduce((a, b) => a + voteTotal(b), 0);
-  log(`  NOSE's votes for ${slug}, from the first day to the last (${plan.firstDay} to ${plan.lastDay}, UTC): ${plural(counted, 'vote')}`);
-  log(`  ${col('band')}${'up of votes'.padEnd(18)}up share   95% interval`);
-  for (const b of b2bVotes.BANDS) {
-    const { up } = voteData.counts[b];
-    const n = voteTotal(b);
-    const iv = wilson(up, n);
-    log(`  ${col(b)}${`${thousands(up)} of ${thousands(n)}`.padEnd(18)}${share(up, n).padEnd(11)}${iv ? `${pct(iv[0])} to ${pct(iv[1])}` : '-'}`);
+  log(UNVERIFIED);
+  log(`  NOSE's votes for ${slug}, from the first day to the last (${plan.firstDay} to ${plan.lastDay}, UTC): ${plural(rawVotes, 'raw vote')}, ${thousands(trustedVotes)} trusted` +
+      (nFlagged ? ` (${leftOut}).` : '.'));
+  if (nFlagged) {
+    log('  Flagged days - left out of the trusted figures; their votes stay in the raw ones:');
+    for (const f of flags.flagged) log(`    ${f.day}  ${plural(f.votes, 'vote')} - ${f.reasons.map(r => r.text).join('; ')}`);
+    log(`  ${thousands(flaggedVotes)} of ${thousands(rawVotes)} raw votes (${share(flaggedVotes, rawVotes)}) are on flagged days.`);
+  } else {
+    log('  Flagged days: none - the raw and the trusted votes are the same.');
   }
-  const su = voteData.counts[top].up;
-  const sn = voteTotal(top);
-  const lu = voteData.counts[bottom].up;
-  const ln = voteTotal(bottom);
+  log(`  A day is flagged when the site recorded it at its daily cap (without a record: when it holds as many votes as the cap this report was given, ${thousands(voteData.cap)}), or when it holds at least ${BURST_MIN_VOTES} votes ` +
+      `and at least ${BURST_RATIO} times this store's usual day - the median of the pilot's other days, empty ones counted. A sender who stays under these limits is not seen.`);
+  const table = (heading, tally, totalOf) => {
+    log(heading);
+    log(`  ${col('band')}${'up of votes'.padEnd(18)}up share   95% interval`);
+    for (const b of b2bVotes.BANDS) {
+      const { up } = tally[b];
+      const n = totalOf(b);
+      const iv = wilson(up, n);
+      log(`  ${col(b)}${`${thousands(up)} of ${thousands(n)}`.padEnd(18)}${share(up, n).padEnd(11)}${iv ? `${pct(iv[0])} to ${pct(iv[1])}` : '-'}`);
+    }
+  };
+  table('  Trusted votes - the band check reads these:', trustedBy, trustedTotal);
+  const su = trustedBy[top].up;
+  const sn = trustedTotal(top);
+  const lu = trustedBy[bottom].up;
+  const ln = trustedTotal(bottom);
   if (sn && ln) {
     const b95 = newcombe(su, sn, lu, ln, Z95);
     log(`  ${top} - ${bottom}   ${points(su / sn - lu / ln)} points   95% interval ${points(b95[0])} to ${points(b95[1])} points`);
   }
-  out.bands = { counts: voteData.counts,
-    shares: Object.fromEntries(b2bVotes.BANDS.map(b => [b, { p: voteTotal(b) ? voteData.counts[b].up / voteTotal(b) : null, interval: wilson(voteData.counts[b].up, voteTotal(b)) }])),
-    capped: voteData.capped, outside: voteData.outside, unread: voteData.unread };
+  if (nFlagged) table('  Raw votes, flagged days included - for comparison, deciding nothing:', voteData.counts, voteTotal);
+  else log('  Raw votes: the same as the trusted ones.');
+  out.bands = { counts: trustedBy, rawCounts: voteData.counts,
+    shares: Object.fromEntries(b2bVotes.BANDS.map(b => [b, { p: trustedTotal(b) ? trustedBy[b].up / trustedTotal(b) : null, interval: wilson(trustedBy[b].up, trustedTotal(b)) }])),
+    flagged: flags.flagged, flaggedVotes, capped: voteData.capped, cap: voteData.cap, outside: voteData.outside, unread: voteData.unread };
   if (!reg.ok) say('bandText', `none - ${reg.why}.`);
   else if (sn < plan.votesPerBand || ln < plan.votesPerBand) {
-    say('bandText', `none - ${top} has ${thousands(sn)} and ${bottom} ${thousands(ln)} of the ${thousands(plan.votesPerBand)} votes each the plan needs.`);
+    say('bandText', nFlagged
+      ? `none - ${top} has ${thousands(sn)} and ${bottom} ${thousands(ln)} trusted votes of the ${thousands(plan.votesPerBand)} each the plan needs (raw: ${thousands(voteTotal(top))} and ${thousands(voteTotal(bottom))}; ${plural(nFlagged, 'flagged day')} left out).`
+      : `none - ${top} has ${thousands(sn)} and ${bottom} ${thousands(ln)} of the ${thousands(plan.votesPerBand)} votes each the plan needs.`);
   } else {
     const bPlan = newcombe(su, sn, lu, ln, zPlan);
     const span = `the ${L} interval of the difference, ${points(bPlan[0])} to ${points(bPlan[1])} points,`;
     out.bandResult = side(bPlan) === 'above' ? 'strong' : side(bPlan) === 'below' ? 'low' : 'no difference shown';
     say('bandText', `${out.bandResult === 'strong' ? `${top} matches drew a larger share of up votes than ${bottom} ones - ${span} is wholly above zero.`
       : out.bandResult === 'low' ? `${bottom} matches drew a larger share of up votes than ${top} ones - ${span} is wholly below zero.`
-        : `no difference shown between ${top} and ${bottom} - ${span} includes zero.`}`);
+        : `no difference shown between ${top} and ${bottom} - ${span} includes zero.`}${nFlagged ? ` (${leftOut})` : ''}`);
     if (out.bandResult !== 'strong') log(`  ${top} did not beat ${bottom}: /methodology says so, and the method is revised.`);
   }
-  const voted = b2bVotes.BANDS.filter(b => voteTotal(b) > 0);
-  const shares = voted.map(b => voteData.counts[b].up / voteTotal(b));
+  const voted = b2bVotes.BANDS.filter(b => trustedTotal(b) > 0);
+  const shares = voted.map(b => trustedBy[b].up / trustedTotal(b));
   const falls = shares.every((s, i) => i === 0 || shares[i - 1] >= s);
   log(voted.length === b2bVotes.BANDS.length
     ? `  As read, the up share falls from ${top} to ${bottom}, band by band: ${falls ? 'yes' : 'no'} (shown, not tested).`
     : '  As read: not every band has votes, so the order of the four is not shown.');
-  const reached = d => (voteData.recorded[d]
-    ? `${d} (cap ${[...new Set(voteData.recorded[d])].sort((x, y) => x - y).join(' and ')}, recorded by the site)`
-    : `${d} (holds ${thousands(voteData.perDay[d])} votes, the cap given to this report, ${thousands(voteData.cap)}; the site kept no record of it)`);
-  log(`  Days that reached the daily cap: ${voteData.capped.length ? `${voteData.capped.map(reached).join(', ')} - votes past the cap are refused, so a day like that may be undercounted` : 'none'}.`);
   if (voteData.outside) log(`  Votes on days outside the pilot, not counted: ${thousands(voteData.outside)}.`);
   if (voteData.unread) log(`  Keys not in the vote layout, not counted: ${thousands(voteData.unread)}.`);
   log('');
@@ -777,6 +869,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
 module.exports = {
   COLUMNS, COUNTS, FLAGS, GROUPS, IDENTITY_WORDS, PLAN_KEYS, EXPORT_DOC, PLAN_DOC, PLANS_DIR, USAGE,
   looksIdentifying, checkExportHeader, readExport, readPlanBlock, checkPlan, preRegistration, gitIn, readVotes,
+  BURST_MIN_VOTES, BURST_RATIO, BURST_MIN_OTHER_DAYS, flagDays, trustedCounts, UNVERIFIED, addDays,
   SECRETS, wilson, newcombe, ratio, mean, difference, splitCheck, figure, signed, pct, points, money, thousands, pilotReport, parseArgs, loadPlan, main, UsageError, Refusal
 };
 if (require.main === module) {
