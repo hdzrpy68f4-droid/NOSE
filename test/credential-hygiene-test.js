@@ -66,7 +66,7 @@ check('two names: one sentence, both typed in one line',
   'NETLIFY_SITE_ID, NETLIFY_AUTH_TOKEN are not set: to give them to this one session without saving them, type read -rs NETLIFY_SITE_ID && export NETLIFY_SITE_ID && read -rs NETLIFY_AUTH_TOKEN && export NETLIFY_AUTH_TOKEN, paste each value and press Enter (nothing shows on the screen), run this command again, and close the terminal when you are done');
 check('nothing set is missing -> null; an empty value counts as not set',
   [need.missingSentence(['A'], { A: 'x' }), need.missingSentence(['A', 'B'], { A: '', B: 'y' }) === need.supplySentence(['A'])], [null, true]);
-check('the sentence never contains a value: it takes names only', need.missingSentence(['A'], { A: '' }).includes('=') , false);
+check('the sentence never contains a value: it takes names only', String(need.missingSentence(['A'], { A: '' })).includes('='), false);
 
 /* ---- 2. refuse before touching the network -------------------------------------- */
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nose-hygiene-'));
