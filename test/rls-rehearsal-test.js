@@ -105,6 +105,16 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
     check(`refuses ${name}: exit 1, says why, connects to nothing, prints no value it was given`,
       [r.code, re.test(r.err), r.out, SECRETS.filter(s => r.all.includes(s) && !(name.includes('reference') && s === REF))], [1, true, '', []]);
   }
+  /* the production variables are cleared from the process, and the one the library reads is pointed nowhere */
+  process.env.NOSE_DB_URL = 'sentinel-production-1'; process.env.NOSE_DB_ADMIN_URL = 'sentinel-production-2'; process.env.NOSE_B2B_DB_URL = 'sentinel-production-3';
+  const wiped = await run(['--dry-run'], GOOD());
+  check('the production variables are removed from the process for the whole run (library code can only reach the throwaway project by the one route the script opens)',
+    [wiped.code, process.env.NOSE_DB_URL, process.env.NOSE_DB_ADMIN_URL], [0, undefined, undefined]);
+  /* a connection error that quotes the addresses is printed without them */
+  const leaky = GOOD();
+  const quoted = await run([], leaky, { makeConfig: () => { throw new Error(`could not connect to ${leaky.RLS_REHEARSAL_ADMIN_URL} (password ${PW_ADMIN}, host ${HOST}, project ${REF}) as ${leaky.RLS_REHEARSAL_POOLER_URL}`); } });
+  check('an error that quotes the addresses, the passwords, the host and the project reference is printed with none of them',
+    [quoted.code, SECRETS.filter(s => quoted.all.includes(s)), quoted.all.includes('rls-rehearsal stopped')], [1, [], true]);
   const unrelated = GOOD(); unrelated.NOSE_DB_ADMIN_URL = url(`postgres.${OTHER_REF}`, 'another-password', 'aws-0-eu-west-2.pooler.supabase.com', 5432);
   const dry = await run(['--dry-run'], unrelated);
   check('a production variable for ANOTHER project does not stop a dry run, and the dry run connects to nothing, prints no value',
@@ -133,7 +143,8 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
     if (rogue) {
       const { Client } = require('pg');
       rogueClient = new Client(d.makeConfig('pooler')); rogueClient.on('error', () => {}); await rogueClient.connect();
-      rogueTimer = setInterval(() => { rogueClient.query("select set_config('b2b.store_id', coalesce((select id::text from b2b.stores order by id limit 1), '1'), false)").catch(() => {}); }, 15);
+      let busy = false;
+      rogueTimer = setInterval(() => { if (busy) return; busy = true; rogueClient.query("select set_config('b2b.store_id', coalesce((select id::text from b2b.stores order by id limit 1), '1'), false)").catch(() => {}).finally(() => { busy = false; }); }, 15);
     }
     const r = await run([...SMALL, '--policies', f.policies, '--rollback', f.rollback, ...(f.canary ? ['--canary', f.canary] : []), ...argsExtra], GOOD(),
       { makeConfig: d.makeConfig, runPgDump: dump || (() => ({ missing: true })) });
