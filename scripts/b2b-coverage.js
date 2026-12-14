@@ -565,8 +565,9 @@ async function mainStore(opts, { log, error, client, env }) {
   let own = false;
   try {
     if (!db) {
-      if (!env.NOSE_B2B_DB_URL) {
-        error('b2b-coverage: NOSE_B2B_DB_URL is not set - it is a Codespaces secret; add it, then restart the Codespace');
+      const missing = require('./lib/need-secret').missingSentence(['NOSE_B2B_DB_URL'], env);
+      if (missing) {
+        error(`b2b-coverage: ${missing}`);
         return 1;
       }
       const { Client } = require('pg');

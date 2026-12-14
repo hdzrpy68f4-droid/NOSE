@@ -18,10 +18,11 @@
  * scripts/b2b-store.js delete-store, run this again (or delete the file), or
  * that store's votes are still in it.
  *
- * Needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN, Codespaces secrets. */
+ * Needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN, in the environment of this session only. */
 
 const fs = require('fs');
 const path = require('path');
+const need = require('./lib/need-secret');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'b2b-out', 'votes', 'votes.jsonl');
@@ -34,7 +35,7 @@ class Refusal extends Error {}
 async function main(argv = process.argv.slice(2), { env = process.env, log = console.log, error = console.error, out = OUT, getStore } = {}) {
   if (argv.length) { error(USAGE); return 2; }
   if (!env.NETLIFY_SITE_ID || !env.NETLIFY_AUTH_TOKEN) {
-    error('REFUSED: NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN must be set - they are Codespaces secrets');
+    error(`REFUSED: ${need.missingSentence(['NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'], env)}`);
     return 1;
   }
   const dir = path.dirname(out);

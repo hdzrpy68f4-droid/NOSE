@@ -37,12 +37,10 @@ const VERSION_KEYS = ['parserVersion', 'extractorVersion'];   // nose.output_has
 
 /* ------------------------------------------------------ stamp, or refuse */
 
+/* null, or ONE sentence naming what is not set and how to give it to this
+   session only (scripts/lib/need-secret.js). */
 function missingSecrets(needs, env) {
-  const missing = needs.filter(k => !env[k]);
-  if (!missing.length) return null;
-  return `${missing.join(', ')} ${missing.length === 1
-    ? 'is not set - it is a Codespaces secret; add it'
-    : 'are not set - they are Codespaces secrets; add them'}, then restart the Codespace`;
+  return require('./need-secret').missingSentence(needs, env);
 }
 
 /* Decide the stamps, or refuse.

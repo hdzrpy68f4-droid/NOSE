@@ -31,6 +31,7 @@ const { execFileSync } = require('child_process');
 const path = require('path');
 const releases = require('../netlify/functions/lib/b2b-releases.js');
 const rel = require('./b2b-release.js');
+const need = require('./lib/need-secret');
 
 const ROOT = path.resolve(__dirname, '..');
 const USAGE = 'usage: node scripts/b2b-release-check.js [--site https://nose-app.com]';
@@ -137,7 +138,8 @@ async function main(argv = process.argv.slice(2), { env = process.env, root = RO
   try { rows = rel.readRecord(root); }
   catch (e) { err(`b2b-release-check: FAILED - ${e.message}`); return 1; }
   if (!env.NETLIFY_SITE_ID || !env.NETLIFY_AUTH_TOKEN) {
-    err('b2b-release-check: REFUSED - it downloads every release from Netlify Blobs, which needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN, the Codespaces secrets the archive scripts use');
+    err(`b2b-release-check: REFUSED - it downloads every release from Netlify Blobs, which needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN: ${
+      need.missingSentence(['NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'], env)}`);
     return 1;
   }
 

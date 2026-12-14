@@ -7,7 +7,7 @@
 #   bash scripts/restore-drill.sh --dry-run    tools and versions only
 #   bash scripts/restore-drill.sh
 #
-# NOSE_DB_ADMIN_URL (a Codespaces secret, the Session pooler string) is split
+# NOSE_DB_ADMIN_URL (the Session pooler string, typed for the session) is split
 # into PG* environment variables for the source commands alone: never an
 # argument, never printed. TLS is verify-full against the embedded Supabase CA.
 # Reads the source only. The dump (mode 600) and the cluster live in a folder
@@ -71,7 +71,7 @@ echo "tools: pg_dump $DUMP_MAJOR, pg_restore $RESTORE_MAJOR, local server $SERVE
 # ------------------------------------------------------------- the address
 if [ -z "${NOSE_DB_ADMIN_URL:-}" ]; then
   [ "$DRY" = 1 ] && { echo 'dry run: NOSE_DB_ADMIN_URL is not set, so the server was not asked'; exit 0; }
-  die 'NOSE_DB_ADMIN_URL is not set - it is a Codespaces secret'
+  die 'NOSE_DB_ADMIN_URL is not set: to give it to this one session without saving it, type read -rs NOSE_DB_ADMIN_URL && export NOSE_DB_ADMIN_URL, paste the value and press Enter (nothing shows on the screen), run this command again, and close the terminal when you are done'
 fi
 # host, port, user, password, database - NUL-separated, from the environment.
 PARTS=()
