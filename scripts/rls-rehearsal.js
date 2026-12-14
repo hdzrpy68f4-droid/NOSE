@@ -218,7 +218,8 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = con
     if (now === 'mixed' && !(force && to === 'off')) throw new Refusal('row level security is half on in this project (one table, or a stray policy): put it right by hand first');
     const text = to === 'on' ? policiesText : rollbackText;
     if (!text) return false;
-    await admin.query(text);
+    /* a file that opens its own BEGIN and is refused by its guard leaves this connection in an aborted transaction */
+    try { await admin.query(text); } catch (e) { await admin.query('rollback').catch(() => {}); throw e; }
     return rlsKind(await rlsState()) === to;
   };
 
@@ -527,7 +528,8 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = con
     }
 
     /* ============================================================ (f) */
-    if (want('f')) {
+    if (want('f') && !rlsOn) blocked('f', 'latency with the policies on and off');
+    else if (want('f')) {
       const series = [];
       const lat = await makeStore('lat', 300, 100);
       const n = opts.latency;

@@ -180,6 +180,13 @@ const SMALL = ['--clients', '6', '--iterations', '6', '--latency', '8', '--aband
   const instant = /released ([0-9.]+) s later/.exec(good.out);
   check('...and with an at-once release it reads well under a second', [instant && Number(instant[1]) < 1], [true]);
 
+  /* the owner's guard refuses (a policies file that opens BEGIN and raises): the connection must not stay in an aborted transaction, so the clean-up works */
+  const guarded = await full('a policies file whose guard refuses', {
+    mutatePolicies: "BEGIN;\nDO $guard$ BEGIN RAISE EXCEPTION 'b2b.schedule_stores() is missing - apply step 1 first'; END $guard$;\nCOMMIT;\n" });
+  check('a policies file whose own guard refuses (BEGIN, then an exception): FAIL (a) with the database\'s words, every other check NOT TESTED, exit 1, and the clean-up still works',
+    [status(guarded.out, 'a').includes('FAIL'), /schedule_stores\(\) is missing/.test(guarded.out), status(guarded.out, 'b'), status(guarded.out, 'f'), guarded.code, guarded.state.stores, guarded.state.batches_rls, /CLEAN-UP/.test(guarded.out)],
+    [true, true, ['NOT TESTED'], ['NOT TESTED'], 1, 0, false, false]);
+
   /* ---- 5. a policies file without a rollback file is refused: the script could not put it back ---- */
   {
     const d = await start();
