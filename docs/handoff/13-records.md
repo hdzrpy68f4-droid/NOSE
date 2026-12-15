@@ -6835,6 +6835,25 @@ Branch work on `netlify/lib/auth.js`, the six `auth-*` functions and `js/account
 - **Sign-in tells nobody who has an account** (2026-12-08, kept): an unconfirmed address gets the wrong-password answer, word for word.
 - **Not covered by NOSE**: a direct call to Supabase's own verify route is counted nowhere in this code; only the dashboard's code length and expiry reduce it (open.md). A stranger can spend one address's five tries an hour (SV-10, accepted).
 
+### A limit on reading a PDF, 2026-12-14
+
+Until this change, reading a PDF had no limit of its own: pdf.js runs as one long chain of promises that a timer on the same thread is never given a turn in, and its memory is held in ArrayBuffers that a V8 heap limit does not count. `lib/read-report.js` now reads through `lib/extract-guard.js`, which starts a one-shot worker thread, copies the bytes to it (the caller keeps its own, which `coa.js` archives), and has it run `lib/extract-text.js` unchanged (so the extractor stamp did not move). The calling thread keeps the clock and a gauge of the whole process's memory.
+
+| limit | value | ends the reading when |
+|---|---|---|
+| `WALL_MS` | 4500 ms | the whole reading, worker start-up included |
+| `RSS_GROWTH_MB` | 400 MB | the process's resident memory has grown by this since the call began (read every 20 ms) |
+| `HEAP_MB` | 256 MB | the worker's own heap (it dies alone) |
+| `MAX_TEXT_CHARS` | 1,000,000 | more text than any report has |
+| `START_MS` | 2500 ms | the worker has not said it is ready |
+
+A reading that passes a limit throws an Error with `code === 'NOSE_EXTRACT_LIMIT'` and a `reason` (`time`, `memory`, `text`, `worker`, `start`). `read-report.js` turns any throw from its extractor into `SCANNER.unreadable`, so a refused file reads to the person as an unreadable one always has, and the scheduled reader writes the same reading and goes on to its next link (`b2b-schedule-test`, including a reader that never starts).
+
+- **Fails closed.** If the worker cannot start (no `__filename`, a constructor throw, an error or exit before ready, or not ready within `START_MS`) the PDF is refused (`reason: 'start'`) and one fixed line is logged once per instance: `extract: the isolated reader could not start - the PDF is refused, not read without a limit`. An earlier version read it in the function instead; an independent review found that a slow or loaded instance could then read a file with no limit.
+- **Measured offline**, on the development machine: the slowest of the 106 fixtures takes about 1.4 s through the worker; a worker start is about 57 ms from source and 225 to 280 ms inside the whole function bundle; the guarded text equals the unguarded text for all 106 fixtures. The reader's own sum (fetch budget, start budget, pause, `WALL_MS`, parse) is pinned under its hard stop by `extract-guard-test`.
+- **Not verified on Netlify:** that the bundled function can start a worker from its own file. After a deploy the log line above must be absent; if it appears every PDF is being refused (open.md).
+- Test: `test/extract-guard-test.js` (gate `extract-guard clean`).
+
 ### The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14
 
 - **The cap raises an alert.** When `save_scan` answers `capped`, `archiveScan` calls `raiseAlert('archive-cap', <UTC day>)` (`lib/ops-alerts.js`, CommonJS, never throws, waits at most 400 ms): one entry per kind, day and key in the Blobs store `ops-alerts`, kept 72 hours (`errors-purge.js` clears older ones daily). `functions/ops-status.js` answers a public `{"attention":true|false}` (503 or 200, nothing else, never behind the dispensary switch); `scripts/catalog-alert.sh` asks it after `b2b-status` and goes red on 503, so GitHub's email is the alert. The kinds are `archive-cap`, `vote-cap` and `auth-spike` (`KINDS`). The reply to the visitor and its one log line are unchanged. A raise is remembered for a minute per instance, so a flood writes one entry.
