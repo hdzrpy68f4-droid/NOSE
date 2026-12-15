@@ -83,6 +83,9 @@ let registered = false;
    in a fresh makeBlobs() between cases. */
 async function loadFunctions(blobs, files) {
   globalThis.__noseHarnessBlobs = blobs;
+  /* lib/ops-alerts.js is the real CommonJS module, not an ES import the hook below can redirect: it asks @netlify/blobs itself.
+     Give it the stand-in through its own seam, looked up at each open so a swapped makeBlobs() or getStore is followed. */
+  require(path.join(ROOT, 'netlify/functions/lib/ops-alerts.js'))._setStoreFactory(o => globalThis.__noseHarnessBlobs.getStore(o));
   if (!registered) {
     registered = true;
     const base = pathToFileURL(path.join(ROOT, 'netlify')).href + '/';

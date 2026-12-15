@@ -784,7 +784,7 @@ async function main() {
     check('site count: the 100th try is let through (the right code signs in) and raises one alert, auth-spike, keyed by the UTC day',
       [r.status, alerts()], [200, ['auth-spike/' + today + '/codes']]);
     const alertRec = blobs.read('ops-alerts', 'auth-spike/' + today + '/codes');
-    check('...the alert holds a kind, a short label and a time, and no address or code', [Object.keys(alertRec).sort(), alertRec.kind, alertRec.key, JSON.stringify(alertRec).includes('mia')], [['at', 'key', 'kind'], 'auth-spike', 'codes', false]);
+    check('...the alert holds only a time and a count - the kind and label are its name - and no address or code', [Object.keys(alertRec).sort(), JSON.stringify(alertRec).includes('mia')], [['at', 'count'], false]);
     const ops = require(path.join(__dirname, '..', 'netlify/functions/lib/ops-alerts.js'));
     check('...and pendingAlerts says so', await ops.pendingAlerts(), { attention: true, kinds: ['auth-spike'] });
     rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 1999 });
@@ -802,6 +802,7 @@ async function main() {
       [r.status, blobs.read('auth-ratelimit', siteKey).count], [200, 1]);
     /* alerts never break a try: a store that refuses writes costs the alert only */
     const real = blobs.getStore;
+    ops._forgetRaised();   // the real module remembers a raise for a minute: forget it so the throwing store is asked
     blobs.getStore = o => { if ((o.name || o) === 'ops-alerts') throw new Error('stand-in: no alert store'); return real(o); };
     rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 99 });
     addUser('wyn@example.test', PASSWORD); supa.otp.set('signup:wyn@example.test', '246803');
@@ -1174,6 +1175,7 @@ async function main() {
     /* 400 made-up typed codes from 100 invented addresses: the whole site's count */
     clear();
     if (blobs.stores.has('ops-alerts')) blobs.stores.get('ops-alerts').clear();
+    require(path.join(__dirname, '..', 'netlify/functions/lib/ops-alerts.js'))._forgetRaised();
     const WHEN = verifyCalls();
     for (let a = 0; a < 100; a++) for (let i = 0; i < 4; i++) await call(confirm, 'POST', { email: `invented${a}@example.test`, code: String(1000000 + a * 4 + i).slice(1) + '0', password: REAL_PW });
     const reached = verifyCalls() - WHEN;
