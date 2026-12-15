@@ -6802,9 +6802,11 @@ mail in Gmail.
 
 ### Email links are counted, and a Supabase session sets no password, 2026-12-08
 
-- **Links are counted:** `auth-reset-finish` and `auth-confirm` count every
-  email link they check, 20 an hour for the whole site (`linkTryAllowed`,
-  bucket `linksite`, strict). The record holds no address.
+- **Links are counted** *(superseded 2026-12-14: the separate link count is
+  removed, links and typed codes now share the one per-address count; see "Sign-in by code")*:
+  `auth-reset-finish` and `auth-confirm` counted every email link they check,
+  20 an hour for the whole site (`linkTryAllowed`, bucket `linksite`, strict).
+  The record holds no address.
 - **A Supabase session (`access_token`) sets no password.** A reset is by the
   email's link or its typed code. The default email template's reset link
   therefore no longer works if restored; its typed code does. "The reset page
@@ -6821,6 +6823,16 @@ mail in Gmail.
   straight to the code step by signing in. `js/account` still has that branch;
   the server never sends it.
 - Not measured: whether the two paths differ in timing.
+
+### Sign-in by code: links carry the code, codes of 6 to 10 digits, a site count that warns, 2026-12-14
+
+Branch work on `netlify/lib/auth.js`, the six `auth-*` functions and `js/account`. Offline tests only (`accounts-test`, `input-paths-test`, `staging-harness-test`); nothing proven against real Supabase.
+
+- **Codes of 6 to 10 digits** (`OTP_CODE`, `^\d{6,10}$`): the dashboard's Email OTP Length can change without a deploy. The pages take 6 to 10 digits (maxlength 14 for a pasted space).
+- **Email links carry the code, not a hash** (`.../account/confirmed/#code=...&type=signup`, `.../account/reset/#code=...&type=recovery`). The page removes the fragment, asks for the address, the code and the password, and sends `{email, code, password}` on the button. The address is not in the link. A body with `token_hash` is refused with `error: link-expired` and Supabase is never asked; a Supabase session in a body is refused as before. Confirming by link now signs the person in with the password typed (the old first-password quirk, SV-07, is gone). An older email's link opens the form with an empty code box; the code is in the email text.
+- **One count for every code try**: 5 an hour per address, links and typed codes together. The separate link count of 2026-12-08 (`linkTryAllowed`, bucket `linksite`) is removed: it let anyone switch every link off (SV-04).
+- **Sign-in tells nobody who has an account** (2026-12-08, kept): an unconfirmed address gets the wrong-password answer, word for word.
+- **Not covered by NOSE**: a direct call to Supabase's own verify route is counted nowhere in this code; only the dashboard's code length and expiry reduce it (open.md). A stranger can spend one address's five tries an hour (SV-10, accepted).
 
 ### The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14
 
