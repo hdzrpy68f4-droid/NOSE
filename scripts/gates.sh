@@ -142,6 +142,10 @@ gate 'remove copies'  'remove-copies clean'      '^remove-copies clean$' \
   node test/remove-copies-test.js
 gate 'remove document' 'remove-document clean'  '^remove-document clean$' \
   node test/remove-document-test.js
+# Taking a flood back out: every report first fetched from one host, through
+# remove-document's one path (PGlite, Blobs stood in for).
+gate 'remove by source' 'remove-by-source clean' '^remove-by-source clean$' \
+  node test/remove-by-source-test.js
 gate 'b2b coverage'   'b2b-coverage clean'       '^b2b-coverage clean$' \
   node test/b2b-coverage-test.js
 gate 'b2b store'      'b2b-store clean'          '^b2b-store clean$' \
@@ -167,6 +171,10 @@ gate 'restore drill'  'restore-drill clean'      '^restore-drill clean$' \
   node test/restore-drill-test.js
 gate 'catalog alert'    'catalog-alert clean'      '^catalog-alert clean$' \
   node test/catalog-alert-test.js
+# The operator's alert record (lib/ops-alerts.js), the public yes-or-no
+# (ops-status.js) and the daily purge of old entries: Blobs stood in for.
+gate 'ops alerts'     'ops-alerts clean'         '^ops-alerts clean$' \
+  node test/ops-alerts-test.js
 gate 'b2b restore'    'b2b-restore clean'        '^b2b-restore clean$' \
   node test/b2b-restore-test.js
 gate 'b2b rank'       'b2b-rank clean'           '^b2b-rank clean$' \

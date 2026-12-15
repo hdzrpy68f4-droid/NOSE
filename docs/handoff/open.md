@@ -133,10 +133,15 @@ lab". What remains:
   once with `--why "the fixtures added since <date>"` in a commit of its
   own, so the maths change's diff shows only the maths.
 
-- **A scan made while the database is down is neither capped nor checked
-  against `withheld`**: the database answers neither, so its PDF is written,
-  for backfill (§13, "What gets kept"). `backfill-from-blobs.js` then refuses
-  a withheld one and names it, and `remove-document.js` deletes it.
+- **A scan made while the database is down is neither kept nor refused** (since
+  2026-12-14): the database answers nothing, so no PDF is written either - the
+  report is kept when someone scans it again (before, its PDF was written for
+  backfill, past the cap and past a removal). A PDF in Blobs with no document
+  row is now only one left from before, or one a removal could not delete (it
+  is withheld, so `remove-document.js` finishes it), or the narrow case of a
+  scan whose database answer came just before a removal and whose PDF write
+  landed just after (`archive-health.js` lists it, `remove-document.js
+  <fingerprint>` deletes it).
 - **The cap bounds a day, not the total.** At 100 new documents a day, the
   worst a day can add is about 25.6 MB of text to the database (256KB each;
   the free plan's 500 MB would have lasted about 19 such days; Pro, since
@@ -664,3 +669,8 @@ Wanted work, not yet built.
   matches their palate. Wanted as an option after the pilot. Preferred build:
   the dispensary's server runs the ranking engine on purchase history it
   already holds, so NOSE never receives it.
+
+## Pilot-readiness security work, 2026-12-14 (integrated on a branch; offline evidence only)
+
+Nothing below is proven against production; each item says what would prove it.
+- **Alerts** (`ops-status`, `ops-alerts`): prove delivery live with an on-purpose failure of the status workflow. `catalog-alert.sh` asks `ops-status` after `b2b-status`: deploy the function before the script change reaches `main`, or the daily run is red.

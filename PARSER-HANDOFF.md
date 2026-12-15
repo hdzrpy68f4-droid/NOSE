@@ -25,6 +25,7 @@ The job in this thread: keep extending the COA parser to more labs and layouts.
 |---|---|
 | `netlify/functions/lib/parse-coa.js` | the parser, ~1000 lines |
 | `netlify/functions/lib/extract-text.js` | unpdf wrapper; half the problem surface |
+| `netlify/functions/lib/ops-alerts.js` | the operator's alert record (`raiseAlert`, `pendingAlerts`, `purgeAlerts`), read by the public `functions/ops-status.js` (§13) |
 | `test/fixtures/coa-baseline.json` | expected values for every accepted fixture |
 | the `.txt` of whichever COA is failing | from `test/fixtures/extracted/` |
 
@@ -325,7 +326,7 @@ a stale one fails the lint rather than misleading the next session.
 |---|---|
 | `reparse.js --dry-run` | **run after every parser change, before trusting the gates**: which archived reports it reads differently; writes nothing. Since 2026-11-28 a bare run is the same dry run; `--apply` saves and records the run (until then a bare run saved) |
 | `reparse.js --reextract` | only after `extract-text.js` changes: extract every stored PDF again, keep new texts, then parse; a dry run unless `--apply` |
-| `backfill-from-blobs.js` | a PDF with no database row (scanned while Supabase was paused or down) is extracted, parsed and saved as `backfill`; a dry run unless `--apply` |
+| `backfill-from-blobs.js` | a PDF with no database row (left by a scan made before 2026-12-14 while Supabase was paused or down; the scanner no longer leaves one) is extracted, parsed and saved as `backfill`; a dry run unless `--apply` |
 | `export-candidate.js <sha>` | an archived report's PDF and text into the fixture folders, to name and baseline by hand (§10); never commits. `--real`: every real scan (each document the seed did not store) into `test/fixtures/candidates/`, which the gates do not count |
 | `review-queue.js` | **what needs a look**: documents whose latest reading was refused or has `novelty` (§7), newest first, with reasons; reads only |
 | `drift.js "<strain>" [--lab X] [--client Y]` | one strain's usable batches - one per sample (§13) - in date order - total terpenes, top five as share of total - and the app's own score and band between consecutive batches; undated batches apart; reads only |
@@ -338,7 +339,12 @@ a stale one fails the lint rather than misleading the next session.
 | `download-twice.js <link>...` | each link fetched as the scanner fetches it, twice, 65 seconds apart: whether the bytes and the extracted text changed, and the lines that did; writes nothing, needs no secrets |
 | `export-votes.js` | both vote stores in Blobs to `b2b-out/votes/votes.jsonl`, the latest only; reads only; prints counts (§14) |
 | `restore-drill.sh [--dry-run]` | dump `nose` and `b2b`, restore into a throwaway local cluster, compare row counts; needs `NOSE_DB_ADMIN_URL`; passed 2026-12-05 against PostgreSQL 17 (§14) |
-| `catalog-alert.sh <site>` | asks `b2b-status`, exit 1 unless 200; the daily workflow `catalog-status.yml` runs it (§14) |
+| `catalog-alert.sh <site>` | asks `b2b-status`, then `ops-status`; exit 1 unless both 200 (an alert is pending, §13); the daily workflow `catalog-status.yml` runs it (§14) |
+| `remove-by-source.js --sources` / `--host <host> [--day D] --reason <word> [--apply]` | **admin, by hand**: where the last days' reports first came from; takes every stored report first fetched from one host back out through `remove-document.js`; a dry run unless `--apply`; a wildcard must be a whole domain; `--limit` 200 (§13) |
+| `verify-rotation.sh before\|after` | PASS / FAIL / NOT PROVEN for the old and the kept admin address and Netlify token; never prints a value (§14, "Operator credentials") |
+| `supabase-check.js <mode>` | read-only checks of a Supabase project from outside (`data-api`, `auth-headers`, `verify-keyless`) and two staging-only modes; offline-tested, never run live (§13) |
+| `staging-auth-harness.js --tree <dir>` | the six account functions of a source tree against a STAGING Supabase project, Blobs in memory (§13) |
+| `rls-rehearsal.js` | the row level security rollout rehearsed on a THROWAWAY Supabase project through the real pooler; never the production variables (§14) |
 
 ---
 
@@ -1630,12 +1636,17 @@ and reads `dev`.
 together, independently). `save_scan` says which document the scan is: new,
 the same bytes, or a copy of an earlier document by its text - or, since
 2026-10-02, that it keeps nothing: the file or its text is `withheld`, or a
-live scan would take the day past its cap. The PDF is written unless it is a
-copy, withheld or over the cap - and also when the database fails, times out
-or is not configured, so `backfill-from-blobs.js` can save it later. The
+live scan would take the day past its cap. The PDF is written only when the
+database says it holds this file's own document: a new one, or these very
+bytes. It is not written for a copy, a withheld file or a scan over the cap -
+and, since 2026-12-14, not when the database fails, times out, is not
+configured or answers in no usable shape either: without the database's word
+the file may be one the cap refused or one removed by hand, and nothing in the
+function can tell (before, those cases wrote the PDF "for backfill", past the
+cap and past a removal). The report is kept when someone scans it again. The
 database gets half the budget and the PDF the rest of it, so either can fail
-or hang and the reply still comes in time, and a hung database still leaves
-the PDF its half. `archive-health.js` finds a PDF without its document row,
+or hang and the reply still comes in time; a hung database ends the pair at
+its half. `archive-health.js` finds a PDF without its document row,
 or the reverse.
 - **The reply never depends on it.** The handler's response is byte-identical
 whether either write succeeds, fails, hangs, or is not configured. Every
@@ -2240,6 +2251,8 @@ under the cap.
 - [The emails lead with the code, 2026-12-08](docs/handoff/13-records.md#the-emails-lead-with-the-code-2026-12-08)
 - [Email links are counted, and a Supabase session sets no password, 2026-12-08](docs/handoff/13-records.md#email-links-are-counted-and-a-supabase-session-sets-no-password-2026-12-08)
 - [Sign-in tells nobody who has an account, 2026-12-08](docs/handoff/13-records.md#sign-in-tells-nobody-who-has-an-account-2026-12-08)
+
+- [The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14](docs/handoff/13-records.md#the-archive-cap-raises-an-alert-a-pdf-waits-for-the-database-one-port-2026-12-14)
 
 ## 14. Dispensary integration
 
