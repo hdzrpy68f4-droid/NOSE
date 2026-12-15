@@ -3451,3 +3451,11 @@ changed.
 - **What it cannot show:** the real database logins and Supabase's API roles
   (`scripts/probe-db.js` does), and anything Netlify does in front of a
   function.
+
+### Votes: capped days, raw and trusted counts, flagged days, a cap alert, 2026-12-14
+
+- **Votes are not verified**: a store's public key plus its origin passes. The brakes: a per-store UTC-day cap (`B2B_VOTE_DAILY_CAP`, default 100).
+- **A day that holds its cap, or has a vote refused or taken back at it, leaves a record** `votes/<slug>/capped/<UTC day>/<cap>` (value `{}`, never counted as a vote, deleted by `delete-store`) and raises `raiseAlert('vote-cap', <slug>)` (best effort, bounded 1.5 s, the reply unchanged). The pilot report reads the cap in force (it used the default 100 whatever the site ran with), and a day below its cap that lost votes is now seen.
+- **Raw and trusted votes are counted apart.** A flagged day is left out of the TRUSTED figures, whole; the raw figures keep it; the band check reads only trusted ones; the dashboard shows both, the flagged days with their reasons, and that votes are not verified. A day is never flagged for how its votes went.
+- **The flag rule** (decided 2026-12-14 after simulation): a day is flagged when the site recorded it at its cap (or, with no record, it holds as many votes as the cap given to the report), or it holds at least **20** votes and at least **5 times the store's busy day** - the 90th percentile of the pilot's other days, empty days counted - judged only once more than 7 other days are known. Until then it was 5 times the *median*; offline, over 60-day pilots of honest stores whose days vary the way a real shop's do, that flagged a day in 17% to 92% of pilots and left out up to 20% of their votes, against at most 1.1% of pilots (at most 0.2% of votes) for the busy-day rule. The price: a sender needs to add more to be seen on a busy, bursty store; there the cap flag is the main control. A flag on counts, never proof.
+- `b2b-pilot-test`, `b2b-pilot-dashboard-test`, `b2b-endpoints-test`, `isolation-test` hold it; the plan (`docs/B2B-PILOT-PLAN.md`) and the store guide say the same. Offline only; live alert delivery is unproven.
