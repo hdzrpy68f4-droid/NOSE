@@ -181,7 +181,8 @@ async function call(handler, method, body, cookie, extra = {}) {
   const text = await value.text();
   let data = text;
   try { data = JSON.parse(text); } catch { /* a plain-text reply */ }
-  return { status: value.status, data, cookie: value.headers.get('set-cookie'), lines };
+  const sentHeaders = [...value.headers].filter(([k]) => k !== 'date').sort();
+  return { status: value.status, data, cookie: value.headers.get('set-cookie'), headers: sentHeaders, lines };
 }
 const sessionOf = r => (/^nose_session=([^;]+);/.exec(r.cookie || '') || [])[1] || null;
 
@@ -257,7 +258,7 @@ async function main() {
   check('login: ...and ends 14 days after it starts', Date.parse(record.expiresAt) - Date.parse(record.createdAt), 14 * 24 * 3600e3);
   check('login: two keys per session - the record, and the by-user entry',
     sessions(), [`by-user/${supa.users.get(ALICE).id}/${aliceId}`, `sessions/${aliceId}`]);
-  const BAD = { error: 'invalid-credentials', message: 'Email or password is incorrect.' };
+  const BAD = { error: 'invalid-credentials', message: 'Email or password is incorrect, or the address is not confirmed yet. Just signed up? Press “Create account” again with the same email to be sent a code.' };
   r = await call(login, 'POST', { email: ALICE, password: 'wrong password!' });
   check('login: a bad password gets the fixed message and no cookie', [r.status, r.data, r.cookie], [400, BAD, null]);
   r = await call(login, 'POST', { email: 'nobody@example.test', password: PASSWORD });
@@ -511,23 +512,23 @@ async function main() {
     check('reset-finish: no console line holds the address, the password or the code',
       logged.filter(l => l.includes(DAN) || l.includes('brand new') || l.includes(code)), []);
 
-    /* Supabase's default email (since 2026-11-15): it comes back to the page
-       with a session after "#", and the page sends that session. */
+    /* No Supabase session sets a password (since 2026-12-08): only a link or
+       a code that NOSE itself checked. */
     const jwt = sub => ['{"alg":"HS256"}', JSON.stringify({ sub, role: 'authenticated' }), 'sig'].map(x => Buffer.from(x).toString('base64url')).join('.');
-    const d3 = await signIn(DAN);
+    /* DAN's password has changed by now, so signIn()'s would not do. */
+    if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear();
+    const d3 = `nose_session=${sessionOf(await call(login, 'POST', { email: DAN, password: 'a brand new password' }))}`;
+    check('(a NOSE session to watch)', (await call(me, 'GET', undefined, d3)).data.signedIn, true);
     const session = jwt(supa.users.get(DAN).id);
     supa.access.set(session, DAN);
     const at2 = supa.calls.length;
     r = await call(resetFinish, 'POST', { access_token: session, password: 'a third new password' });
-    check('reset-finish, by the session the default email hands back: the password set and Supabase\'s session ended, with no /verify',
-      [r.status, r.data.status, supa.calls.slice(at2).map(c => `${c.method} ${c.path}`)],
-      [200, 'password-set', ['PUT /auth/v1/user', 'POST /auth/v1/logout?scope=global']]);
-    check('...the new password signs in, and the NOSE session from before is gone',
-      [(await call(login, 'POST', { email: DAN, password: 'a third new password' })).status, (await call(me, 'GET', undefined, d3)).data.signedIn], [200, false]);
-    r = await call(resetFinish, 'POST', { access_token: jwt('00000000-0000-0000-0000-000000000000'), password: 'a fourth new password' });
-    check('reset-finish: a session Supabase does not know is refused with the same plain sentence', [r.status, r.data], [400, EXPIRED]);
-    r = await call(resetFinish, 'POST', { access_token: 'not a jwt', password: 'a fourth new password' });
-    check('reset-finish: something that is not a session never reaches Supabase', [r.status, r.data.error], [400, 'link-expired']);
+    check('reset-finish: a live Supabase session sets no password, and Supabase is not asked',
+      [r.status, r.data, supa.calls.slice(at2).length], [400, EXPIRED, 0]);
+    check('...the password is unchanged and the NOSE session from before stays',
+      [(await call(login, 'POST', { email: DAN, password: 'a third new password' })).status,
+        (await call(login, 'POST', { email: DAN, password: 'a brand new password' })).status,
+        (await call(me, 'GET', undefined, d3)).data.signedIn], [400, 200, true]);
     SECRETS.push('third new', 'fourth new');
   }
 
@@ -1003,16 +1004,74 @@ async function main() {
     check('reset by link: the same, naming the link',
       [byLink.status, byLink.data.message], [400, `${BREACH} Your password is unchanged, and this link is now used up: ask for a new one on the account page.`]);
 
-    const session = ['{"alg":"HS256"}', JSON.stringify({ sub: supa.users.get(HELD).id }), 'sig'].map(v => Buffer.from(v).toString('base64url')).join('.');
-    supa.access.set(session, HELD);
-    const bySession = await call(resetFinish, 'POST', { access_token: session, password: LEAKED });
-    const again = await call(resetFinish, 'POST', { access_token: session, password: 'a password nobody leaked' });
     SECRETS.push('nobody leaked');
-    check('reset by the default email\'s session: refused without that, and a second choice is accepted',
-      [bySession.status, bySession.data.message, again.status, again.data.status], [400, BREACH, 200, 'password-set']);
     check('no console line from these holds an address, a code or a password',
       logged.filter(l => [NEW, WAITING, HELD, OLD, LEAKED, '614207', 'nobody leaked'].some(v => l.includes(v))), []);
     supa.breached.clear();
+  }
+
+  /* ---- email links are counted (since 2026-12-08) --------------------- */
+  {
+    /* Twenty link checks an hour, for the whole site. */
+    const NIA = 'nia@example.test', hash = 'c'.repeat(56), signupHash = 'd'.repeat(56);
+    SECRETS.push(NIA, 'a link-count password');
+    addUser(NIA, PASSWORD);
+    supa.recovery.set(hash, NIA);
+    if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear();
+    const verifies = () => supa.calls.filter(c => c.path.startsWith('/auth/v1/verify')).length;
+    const linkKey = `rl/linksite/${crypto.createHash('sha256').update('all').digest('hex').slice(0, 32)}`;
+
+    let n = verifies();
+    for (let i = 0; i < 25; i++) await call(resetFinish, 'POST', { token_hash: String(i).padStart(56, 'e'), password: 'a link-count password' });
+    check('link count: of 25 made-up reset links in an hour, only 20 reach Supabase', verifies() - n, 20);
+    check('...counted in one record for the whole site, holding no address',
+      [blobs.read('auth-ratelimit', linkKey).count, Object.keys(blobs.read('auth-ratelimit', linkKey)).sort()], [20, ['count', 'start']]);
+
+    n = verifies();
+    let r = await call(resetFinish, 'POST', { token_hash: hash, password: 'a link-count password' });
+    check('link count: past the count a link is answered rate-limited, Supabase is not asked and the link is not used up',
+      [r.status, r.data.error, verifies() - n, supa.recovery.has(hash)], [429, 'rate-limited', 0, true]);
+    r = await call(confirm, 'POST', { token_hash: signupHash });
+    check('link count: a confirmation link shares the count', [r.status, r.data.error, verifies() - n], [429, 'rate-limited', 0]);
+    r = await call(confirm, 'POST', { email: NIA, code: '000000', password: PASSWORD });
+    check('link count: typed codes have their own count and still reach Supabase', [r.status, r.data.error, verifies() - n], [400, 'code-refused', 1]);
+
+    const counted = blobs.read('auth-ratelimit', linkKey).count;
+    r = await call(resetFinish, 'POST', { token_hash: hash, password: 'short' });
+    check('link count: a short password uses no try', [r.status, r.data.error, blobs.read('auth-ratelimit', linkKey).count], [400, 'bad-password', counted]);
+    const rec = blobs.stores.get('auth-ratelimit').get(linkKey);
+    rec.text = JSON.stringify({ start: Date.now() - 3601e3, count: 20 });
+    r = await call(resetFinish, 'POST', { token_hash: hash, password: 'a link-count password' });
+    check('link count: once the hour has ended the good link works', [r.status, r.data.status], [200, 'password-set']);
+    check('...and no console line holds the address, the password or the link',
+      logged.filter(l => [NIA, 'link-count password', hash].some(v => l.includes(v))), []);
+  }
+
+  /* ---- sign-in tells nobody who has an account (since 2026-12-08) ----- */
+  {
+    /* An unconfirmed address and a confirmed one answer a sign-in alike. */
+    const NEWADDR = 'oda@example.test', MEMBER = 'pam@example.test', GUESS = 'a made-up probe password';
+    SECRETS.push(NEWADDR, MEMBER, 'made-up probe');
+    addUser(MEMBER, PASSWORD);
+    if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear();
+    await call(signup, 'POST', { email: NEWADDR, password: GUESS, ageAttested: true });
+    await call(signup, 'POST', { email: MEMBER, password: GUESS, ageAttested: true });
+    const a = await call(login, 'POST', { email: NEWADDR, password: GUESS });
+    const b = await call(login, 'POST', { email: MEMBER, password: GUESS });
+    check('sign-up then sign-in: an address that was free answers exactly like one that had an account',
+      [supa.users.get(NEWADDR).unconfirmed, a.status, a.data, a.cookie, a.headers], [true, b.status, b.data, b.cookie, b.headers]);
+    check('...and the sentence says what to do for someone who has not confirmed',
+      [a.status, a.data.error, /not confirmed/.test(a.data.message), /Create account/.test(a.data.message)], [400, 'invalid-credentials', true, true]);
+
+    /* What the sentence tells them to do ends signed in, with their own password. */
+    await call(signup, 'POST', { email: NEWADDR, password: 'my own long password', ageAttested: true });
+    supa.otp.set(`signup:${NEWADDR}`, '864209');
+    SECRETS.push('own long password', '864209');
+    const c = await call(confirm, 'POST', { email: NEWADDR, code: '864209', password: 'my own long password' });
+    check('...pressing "Create account" again, then the code, signs them in', [c.status, c.data, /^nose_session=/.test(c.cookie || '')], [200, { status: 'signed-in' }, true]);
+    check('...with the password they typed last, not the first one given',
+      [(await call(login, 'POST', { email: NEWADDR, password: 'my own long password' })).status,
+        (await call(login, 'POST', { email: NEWADDR, password: GUESS })).status], [200, 400]);
   }
 
   finished = true;

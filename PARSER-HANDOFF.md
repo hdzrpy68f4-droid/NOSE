@@ -2249,6 +2249,9 @@ under the cap.
 - [The browser stops sending the time, 2026-12-07](docs/handoff/13-records.md#the-browser-stops-sending-the-time-2026-12-07)
 - [A refused password is said so, 2026-12-08](docs/handoff/13-records.md#a-refused-password-is-said-so-2026-12-08)
 - [The emails lead with the code, 2026-12-08](docs/handoff/13-records.md#the-emails-lead-with-the-code-2026-12-08)
+- [Email links are counted, and a Supabase session sets no password, 2026-12-08](docs/handoff/13-records.md#email-links-are-counted-and-a-supabase-session-sets-no-password-2026-12-08)
+- [Sign-in tells nobody who has an account, 2026-12-08](docs/handoff/13-records.md#sign-in-tells-nobody-who-has-an-account-2026-12-08)
+
 - [The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14](docs/handoff/13-records.md#the-archive-cap-raises-an-alert-a-pdf-waits-for-the-database-one-port-2026-12-14)
 
 ## 14. Dispensary integration
