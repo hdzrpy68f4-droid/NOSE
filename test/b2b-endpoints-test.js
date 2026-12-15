@@ -740,8 +740,9 @@ async function main() {
   for (const band of votesLib.BANDS) capped.push(await sendVote(ballot({ ...bandVote(COSINES[band]), vote: 'down' })));
   check(`the store's day at its cap (${heldToday + 2}): the next votes, any band, are dropped - nothing kept`,
     [keptAtCap.map(r => r.status), ballotKeys().length - nCapped], [[204, 204], 0]);
-  check('...the alert is raised once, however many votes came after it - the same key, written once',
-    [alertKeys().length, blobs.calls.filter(c => c[0] === 'setJSON' && c[1] === 'ops-alerts').length > 1], [1, true]);
+  /* The real module (lib/ops-alerts.js) remembers a raise for a minute per instance: one write, then none. */
+  check('...the alert is raised once, however many votes came after it - the same key, written once (the real module remembers it for a minute)',
+    [alertKeys().length, blobs.calls.filter(c => c[0] === 'setJSON' && c[1] === 'ops-alerts').length], [1, 1]);
   check('...the day that reached its cap left one record of it - the store, the day, the cap in force - holding nothing, written once whatever came after',
     [capKeys(), JSON.parse(valueOf(capKeys()[0]).text)], [[`votes/test-shop/capped/${today}/${heldToday + 2}`], {}]);
   check('...and the reply is the same as a kept vote\'s, byte for byte: status, headers, body',
@@ -800,17 +801,20 @@ async function main() {
   const recHang = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
   const tHang = Date.now() - t1;
   blobs.capRecord = null;
+  const realOps = require(path.join(ROOT, 'netlify', 'functions', 'lib', 'ops-alerts.js'));
+  realOps._forgetRaised();   // the module remembers a raise for a minute: forget it so the failing store is asked
   blobs.alerts = 'fail';
   const alertFail = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
+  realOps._forgetRaised();
   blobs.alerts = 'hang';
   const t2 = Date.now();
   const alertHang = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
   const tAlert = Date.now() - t2;
   blobs.alerts = null;
-  check('...an alert that cannot be written, or never answers, changes nothing in the reply, adds no log line, and is waited for about a second and a half at most',
+  check('...an alert that cannot be written, or never answers, changes nothing in the reply, adds only the alert module fixed line (no detail), and is waited for about a second and a half at most',
     [[alertFail, alertHang].map(r => JSON.stringify([r.status, r.headerList, r.text])).every(s => s === JSON.stringify([none.status, none.headerList, none.text])),
       [alertFail, alertHang].map(r => r.lines), tAlert < 3500],
-    [true, Array(2).fill(['error: b2b-vote: a store reached its daily cap - vote dropped, reply unaffected']), true]);
+    [true, Array(2).fill(['error: ops-alerts: an alert could not be recorded', 'error: b2b-vote: a store reached its daily cap - vote dropped, reply unaffected']), true]);
   check('a cap record that cannot be written, or never answers, still gives the same reply, one fixed line, within about a second and a half',
     [[recFail, recHang].map(r => JSON.stringify([r.status, r.headerList, r.text])).every(s => s === JSON.stringify([none.status, none.headerList, none.text])),
       [recFail, recHang].map(r => r.lines), tHang < 3500],
