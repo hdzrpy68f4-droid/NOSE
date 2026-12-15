@@ -349,7 +349,7 @@ async function readVotes(store, slug, { firstDay, lastDay }, { cap = b2bVotes.da
    Why the busy day and not the median (2026-12-14): votes arrive unevenly even from honest shoppers - a weekend, a promotion, a
    quiet week. Simulated offline (60-day pilots, 2000 each), 5 times the MEDIAN
    flagged a day in 17% to 92% of honest pilots whose days vary the way a real shop's do, and left out up to 20% of their votes;
-   5 times the 90th percentile flags a day in 0.1% to 1.1% of them, at most 0.2% of votes. The price: a sender needs to add more to
+   5 times the 90th percentile flags a day in at most 1.1% of them, at most 0.2% of votes. The price: a sender needs to add more to
    be seen on a busy bursty store, so there the cap flag is the main control. The rule remains a flag on counts, never a proof.
 
    A flagged day is left out of the TRUSTED figures, whole; the RAW figures keep it. Nothing about how a day's votes went (its
