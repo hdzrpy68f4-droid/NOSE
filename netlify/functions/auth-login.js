@@ -6,9 +6,9 @@
 // Blobs, which means logout and account deletion revoke access immediately
 // rather than waiting for a token to expire.
 //
-// Failures are uniform: wrong password and unknown address produce the same
-// 400 with the same body. GoTrue already behaves this way; this endpoint must
-// not accidentally add a distinction on top.
+// Failures are uniform: wrong password, unknown address and an address not yet
+// confirmed produce the same 400 with the same body (since 2026-12-08;
+// 13-records, "Sign-in tells nobody who has an account").
 
 import {
   gotrue, isEmail, normaliseEmail, readJsonBody, rateLimit,
@@ -17,7 +17,10 @@ import {
 } from '../lib/auth.js';
 import { json, methodNotAllowed } from '../lib/http.js';
 
-const BAD_CREDENTIALS = { error: 'invalid-credentials', message: 'Email or password is incorrect.' };
+const BAD_CREDENTIALS = {
+  error: 'invalid-credentials',
+  message: 'Email or password is incorrect, or the address is not confirmed yet. Just signed up? Press “Create account” again with the same email to be sent a code.',
+};
 
 /* Netlify's rate limit at its edge, counted per IP address over 60 seconds,
    since 2026-11-15 (PARSER-HANDOFF s13, "Five rate limits on Netlify Pro"):
@@ -56,16 +59,7 @@ export default async (request) => {
     return json({ error: 'unavailable' }, 503);
   }
 
-  if (!res.ok) {
-    // Unconfirmed email is worth surfacing distinctly: it is not a credential
-    // leak (the caller already proved they know the password) and without it
-    // the user is stuck with no idea why a correct password fails.
-    const code = res.data && (res.data.error_code || res.data.code);
-    if (code === 'email_not_confirmed') {
-      return json({ error: 'email-not-confirmed', message: 'Confirm your email address first — check your inbox.' }, 403);
-    }
-    return json(BAD_CREDENTIALS, 400);
-  }
+  if (!res.ok) return json(BAD_CREDENTIALS, 400);
 
   const user = res.data && res.data.user;
   if (!user || !user.id) {

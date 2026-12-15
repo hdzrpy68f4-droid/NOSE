@@ -5,23 +5,26 @@
 // email sent people to the home page with its own login tokens in the address
 // after "#", and no page read them or set a password.
 //
-// Two ways a reset link reaches /account/reset/, and the page sends either:
-//   - Supabase's default email: its link goes to Supabase, which checks it and
-//     sends the browser on to /account/reset/#access_token=...&type=recovery
-//     (auth-reset.js asks for that address). The page sends { access_token }.
-//     Emails sent before 2026-11-16 work this way, and "Reset template" in
-//     the dashboard would bring it back.
-//   - The template since 2026-11-16 (13-records, "Email links that come to
-//     NOSE") links /account/reset/#token_hash=...&type=recovery:
-//     the page sends { token_hash } only when the button is pressed, so an
-//     email scanner that opens the link first does not use the code up.
+// The email's link (13-records, "Email links that come to NOSE") is
+// /account/reset/#token_hash=...&type=recovery: the page sends { token_hash }
+// only when the button is pressed, so an email scanner that opens the link
+// first does not use the code up.
+//
+// A Supabase session ({ access_token }), which Supabase's default email hands
+// back, is NOT accepted since 2026-12-08 (13-records, "Email links are
+// counted, and a Supabase session sets no password"): a password is set only
+// from a link or a code that NOSE itself counted and checked. If the
+// dashboard's default template is ever restored, its reset link stops working;
+// the typed code still does.
+//
 // And one way without the link, since 2026-11-25 (13-records, "Six-digit
 // email codes on /account/"): the six-digit code from the same email, typed on
 // /account/ with the address and the new password - { email, code, password }.
 // Here:
-//   1. A token_hash is checked by Supabase (POST /verify, type recovery); an
-//      access_token is used as it is. A used, expired or made-up one is
-//      refused with one plain sentence. A six-digit code is checked only
+//   1. A token_hash is counted, 20 an hour for the whole site
+//      (linkTryAllowed), then checked by Supabase (POST /verify, type
+//      recovery). A used, expired or made-up one is refused with one plain
+//      sentence. A six-digit code is checked only
 //      after the password passes isPassword (a short one uses no try), and
 //      only inside the 'code' count, five tries an hour per address, shared
 //      with auth-confirm and strict (a lost race or a failing store refuses
@@ -39,7 +42,7 @@
 
 import {
   gotrue, isPassword, readJsonBody, destroyAllSessions, fromThisSite, crossSite, TOKEN_HASH,
-  OTP_CODE, isEmail, normaliseEmail, codeTryAllowed, codeRefused, refusedPassword,
+  OTP_CODE, isEmail, normaliseEmail, codeTryAllowed, codeRefused, refusedPassword, linkTryAllowed,
 } from '../lib/auth.js';
 import { json, methodNotAllowed } from '../lib/http.js';
 
@@ -47,8 +50,10 @@ const EXPIRED = {
   error: 'link-expired',
   message: 'This reset link has expired or was already used. Ask for a new one on the account page.',
 };
-const ACCESS_TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;   // a JWT
-const userIdOf = (jwt) => { try { return JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8')).sub || null; } catch { return null; } };
+const LINKS_BUSY = {
+  error: 'rate-limited',
+  message: 'Reset links cannot be checked just now. Try again a little later, or on the account page press “Forgot password” and type the code from the new email.',
+};
 
 export default async (request) => {
   if (request.method !== 'POST') return methodNotAllowed();
@@ -56,12 +61,10 @@ export default async (request) => {
 
   const body = await readJsonBody(request);
   if (!body.ok) return json({ error: 'rejected', reason: body.reason }, 400);
-  const { token_hash: tokenHash, access_token: given, password } = body.data;
+  const { token_hash: tokenHash, password } = body.data;
   const byHash = typeof tokenHash === 'string' && TOKEN_HASH.test(tokenHash);
-  const bySession = typeof given === 'string' && given.length <= 4096 && ACCESS_TOKEN.test(given);
-  const byCode = tokenHash === undefined && given === undefined
-    && (body.data.code !== undefined || body.data.email !== undefined);
-  if (!byHash && !bySession && !byCode) return json(EXPIRED, 400);
+  const byCode = tokenHash === undefined && (body.data.code !== undefined || body.data.email !== undefined);
+  if (!byHash && !byCode) return json(EXPIRED, 400);
   if (!isPassword(password)) return json({ error: 'bad-password', message: 'Use at least 10 characters.' }, 400);
 
   let accessToken, userId;
@@ -78,7 +81,8 @@ export default async (request) => {
     accessToken = verified.ok && verified.data && verified.data.access_token;
     userId = verified.ok && verified.data && verified.data.user && verified.data.user.id;
     if (!accessToken || !userId) return codeRefused();
-  } else if (byHash) {
+  } else {
+    if (!(await linkTryAllowed())) return json(LINKS_BUSY, 429);
     const verified = await gotrue('/verify', { body: { type: 'recovery', token_hash: tokenHash } });
     if (verified.networkError) {
       console.error('[auth-reset-finish] supabase unreachable', verified.networkError);
@@ -86,12 +90,6 @@ export default async (request) => {
     }
     accessToken = verified.ok && verified.data && verified.data.access_token;
     userId = verified.ok && verified.data && verified.data.user && verified.data.user.id;
-  } else {
-    /* The session Supabase handed the page; PUT /user below refuses it if it
-       is not a live one. Its user id is read from it only to sign that
-       account's NOSE sessions out once the password is set. */
-    accessToken = given;
-    userId = userIdOf(given);
   }
   if (!accessToken || !userId) return json(EXPIRED, 400);
 
@@ -100,18 +98,17 @@ export default async (request) => {
     console.error('[auth-reset-finish] supabase unreachable', updated.networkError);
     return json({ error: 'unavailable' }, 503);
   }
-  if (bySession && updated.status === 401) return json(EXPIRED, 400);
   if (!updated.ok) {
     console.warn('[auth-reset-finish] password update refused', { status: updated.status });
     const why = refusedPassword(updated)
       || (updated.data && /password/i.test(String(updated.data.error_code || updated.data.msg || ''))
         ? 'That password was refused. Choose a different one, at least 10 characters.' : null);
     if (!why) return json({ error: 'unavailable' }, 503);
-    /* /verify above used up a code or a token_hash, so choosing again needs a
-       new email. The default email's session can simply try again. */
-    let spent = '';
-    if (byCode) spent = ' Your password is unchanged, and that code is now used up: press “Back to sign in”, then “Forgot password”, for a new one.';
-    else if (byHash) spent = ' Your password is unchanged, and this link is now used up: ask for a new one on the account page.';
+    /* /verify above used up the code or the token_hash, so choosing again
+       needs a new email. */
+    const spent = byCode
+      ? ' Your password is unchanged, and that code is now used up: press “Back to sign in”, then “Forgot password”, for a new one.'
+      : ' Your password is unchanged, and this link is now used up: ask for a new one on the account page.';
     return json({ error: 'bad-password', message: why + spent }, 400);
   }
 
