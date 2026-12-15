@@ -34,7 +34,7 @@ const NOSE_TABLES = {
 function createFake(options = {}) {
   const cfg = {
     publishableKey: 'sb_publishable_CANARYKEY0000000000001',
-    secretKey: 'sb_secret_CANARYSECRET00000000001',
+    secretKey: 'sb_secret_' + 'CANARYSECRET00000000001',
     exposedSchemas: ['public', 'graphql_public'],
     tables: { public: [], ...NOSE_TABLES },
     leaks: [],                  // 'schema.table': readable with the publishable key

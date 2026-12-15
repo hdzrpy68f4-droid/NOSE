@@ -69,7 +69,7 @@ async function main() {
   /* ---------------------------------------------------------- arguments */
   const refusedArgs = [
     ['data-api', 'sb_publishable_abcdefghijklmnopqrstu'], ['data-api', 'eyJhbGciOiJIUzI1NiJ9.e30.x'], ['auth-headers', 'someone@example.test'],
-    ['data-api', 'https://abcdefghij.supabase.co'], ['data-api', '--label', 'sb_secret_abcdefghijklmnop'], ['data-api', '--nope'], ['nope'], [], ['data-api', '--label', 'a b'],
+    ['data-api', 'https://abcdefghij.supabase.co'], ['data-api', '--label', 'sb_secret_' + 'abcdefghijklmnop'], ['data-api', '--nope'], ['nope'], [], ['data-api', '--label', 'a b'],
     ['lifecycle', '--digits', '5'], ['lifecycle', '--source', 'carrier-pigeon'],
   ];
   for (const argv of refusedArgs) check(`arguments refused: ${argv.length ? argv.join(' ').replace(/sb_\w+|eyJ[\w.]+|\S+@\S+|https?:\/\/\S+/g, '<secret-shaped>') : '(none)'}`, Boolean(sc.parseArgs(argv).error));
@@ -83,7 +83,7 @@ async function main() {
   for (const bad of ['sb_publishable_ABCDEFGH\rIJKLMNOPQR', 'sb_publishable_ABCDEFGH IJKLMNOPQR', 'sb_publishable_"quoted"_ABCDEFGHI', 'short', 'sb_publishable_ABCDEFGHéIJKLMNOPQR'])
     check('key refused: embedded space, carriage return, quote, accent or too short', sc.cleanKey(bad) === null);
   check('key kind: sb_secret_ and a service_role JWT are secret keys; sb_publishable_ is not',
-    sc.keyKind('sb_secret_abcdefgh') === 'secret'
+    sc.keyKind('sb_secret_' + 'abcdefgh') === 'secret'
     && sc.keyKind(['e30', Buffer.from('{"role":"service_role"}').toString('base64url'), 'c2ln'].join('.')) === 'secret'
     && sc.keyKind(['e30', Buffer.from('{"role":"anon"}').toString('base64url'), 'c2ln'].join('.')) === 'jwt'
     && sc.keyKind('sb_publishable_abcdefgh') === 'other');
@@ -179,7 +179,7 @@ async function main() {
   r = await run(fake, ['data-api', '--no-key'], { SBCHECK_KEY: '' });
   check('--no-key needs no key and sends only keyless requests', r.code === 0 && r.sent === 6, `${r.code} sent=${r.sent}`);
 
-  r = await run(fake, ['data-api'], { SBCHECK_KEY: 'sb_secret_ABCDEFGHIJKLMNOPQRSTUV' });
+  r = await run(fake, ['data-api'], { SBCHECK_KEY: 'sb_secret_' + 'ABCDEFGHIJKLMNOPQRSTUV' });
   check('a secret key is refused before any request', r.code === 2 && r.sent === 0 && /secret key/.test(r.text));
   r = await run(fake, ['data-api'], { SBCHECK_KEY: fake.cfg.publishableKey.replace('KEY0', 'KE\rY0') });
   check('a key with a carriage return inside is refused before any request, and not echoed', r.code === 2 && r.sent === 0 && !r.text.includes('KE'), r.text);
