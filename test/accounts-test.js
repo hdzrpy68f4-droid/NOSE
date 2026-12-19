@@ -765,9 +765,9 @@ async function main() {
       [r.status, r.data.status, /^nose_session=/.test(r.cookie || '')], [200, 'signed-in', true]);
     SECRETS.push('a strict-count password', '111111', '222222');
 
-    /* The whole site's brake (since 2026-11-25): 300 code tries an hour from
-       all addresses together, past which every code is refused and the link
-       still works. */
+    /* The whole site's count of code tries (since 2026-11-25; an alert at 100 and a stop at 2000 an hour since 2026-12-14). */
+    /* The stop is 2000 only when the owner has verified the dashboard's code length (NOSE_CODE_LENGTH_VERIFIED >= 8); otherwise 300. */
+    process.env.NOSE_CODE_LENGTH_VERIFIED = '8';
     const MIA = 'mia@example.test', MIA_CODE = '135791';
     SECRETS.push(MIA, MIA_CODE);
     addUser(MIA, PASSWORD);
@@ -775,22 +775,78 @@ async function main() {
     const siteKey = `rl/codesite/${crypto.createHash('sha256').update('all').digest('hex').slice(0, 32)}`;
     // The store was emptied just above; one wrong try starts both counts.
     await call(confirm, 'POST', { email: MIA, code: '000000', password: PASSWORD });
-    check('site brake: a code try is counted once in one record for the whole site, holding no address',
+    check('site count: a code try is counted once in one record for the whole site, holding no address',
       blobs.read('auth-ratelimit', siteKey), { start: blobs.read('auth-ratelimit', siteKey).start, count: 1 });
+    const today = new Date().toISOString().slice(0, 10);
+    const alerts = () => blobs.keys('ops-alerts');
+    check('site count: 99 tries in the hour raise nothing', [alerts().length], [0]);
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 99 });
+    n = verifies();
+    r = await call(confirm, 'POST', { email: MIA, code: MIA_CODE, password: PASSWORD });
+    check('site count: the 100th try is let through (the right code signs in) and raises one alert, auth-spike, keyed by the UTC day',
+      [r.status, alerts()], [200, ['auth-spike/' + today + '/codes']]);
+    const alertRec = blobs.read('ops-alerts', 'auth-spike/' + today + '/codes');
+    check('...the alert holds only a time and a count - the kind and label are its name - and no address or code', [Object.keys(alertRec).sort(), JSON.stringify(alertRec).includes('mia')], [['at', 'count'], false]);
+    const ops = require(path.join(__dirname, '..', 'netlify/functions/lib/ops-alerts.js'));
+    check('...and pendingAlerts says so', await ops.pendingAlerts(), { attention: true, kinds: ['auth-spike'] });
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 1999 });
+    addUser('quin@example.test', PASSWORD); supa.otp.set('signup:quin@example.test', '246801');
+    r = await call(confirm, 'POST', { email: 'quin@example.test', code: '246801', password: PASSWORD });
+    check('site count: the 2000th try is still let through', r.status, 200);
+    addUser('vee@example.test', PASSWORD); supa.otp.set('signup:vee@example.test', '246802');
+    n = verifies();
+    r = await call(confirm, 'POST', { email: 'vee@example.test', code: '246802', password: PASSWORD });
+    check('site count (safety valve): the 2001st try in the hour gets the one refusal and Supabase is not asked; a second alert key records the stop',
+      [answer(r), verifies() - n, alerts().filter(k => k.endsWith('/codes-stop')).length], [answer({ status: 400, data: REFUSED, cookie: null }), 0, 1]);
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now() - 3601e3, count: 2000 });
+    r = await call(confirm, 'POST', { email: 'vee@example.test', code: '246802', password: PASSWORD });
+    check('site count: once its hour has ended, the right code signs in again',
+      [r.status, blobs.read('auth-ratelimit', siteKey).count], [200, 1]);
+    /* The stop follows the verified code length, and the alert is a threshold, not one exact count. */
+    const auth = await import(require('url').pathToFileURL(path.join(ROOT, 'netlify/lib/auth.js')).href);
+    check('site stop: 2000 only when NOSE_CODE_LENGTH_VERIFIED is a whole number of 8 or more; unset, empty, text, 7, 7.9, -8, 08x and a list are 300',
+      [undefined, '', 'abc', '6', '7', '7.9', '-8', '8x', '8,9', '8', ' 8 ', '10', '99'].map(v => auth.siteStopAt(v === undefined ? {} : { NOSE_CODE_LENGTH_VERIFIED: v })),
+      [300, 300, 300, 300, 300, 300, 300, 300, 300, 2000, 2000, 2000, 2000]);
+    process.env.NOSE_CODE_LENGTH_VERIFIED = '6';
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 299 });
+    addUser('xan@example.test', PASSWORD); supa.otp.set('signup:xan@example.test', '246804');
+    r = await call(confirm, 'POST', { email: 'xan@example.test', code: '246804', password: PASSWORD });
+    check('site stop, length not verified (6): the 300th try in the hour is still let through', r.status, 200);
+    n = verifies();
+    addUser('yul@example.test', PASSWORD); supa.otp.set('signup:yul@example.test', '246805');
+    r = await call(confirm, 'POST', { email: 'yul@example.test', code: '246805', password: PASSWORD });
+    check('site stop, length not verified: the 301st try gets the one refusal and Supabase is not asked',
+      [answer(r), verifies() - n], [answer({ status: 400, data: REFUSED, cookie: null }), 0]);
+    delete process.env.NOSE_CODE_LENGTH_VERIFIED;
     rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 300 });
     n = verifies();
-    r = await call(confirm, 'POST', { email: MIA, code: MIA_CODE, password: PASSWORD });
-    const miaKey = `rl/code/${crypto.createHash('sha256').update(MIA).digest('hex').slice(0, 32)}`;
-    check('site brake: past 300 tries in the hour, the right code for a fresh address gets the one refusal and Supabase is not asked',
-      [answer(r), verifies() - n, supa.otp.has(`signup:${MIA}`), blobs.read('auth-ratelimit', miaKey).count],
-      [answer({ status: 400, data: REFUSED, cookie: null }), 0, true, 2]);
-    n = verifies();
-    r = await call(resetFinish, 'POST', { email: MIA, code: MIA_CODE, password: 'a strict-count password' });
-    check('site brake: ...a reset by code the same', [answer(r), verifies() - n], [answer({ status: 400, data: REFUSED, cookie: null }), 0]);
-    rl.get(siteKey).text = JSON.stringify({ start: Date.now() - 3601e3, count: 300 });
-    r = await call(confirm, 'POST', { email: MIA, code: MIA_CODE, password: PASSWORD });
-    check('site brake: once its hour has ended, the right code signs in again',
-      [r.status, r.data, blobs.read('auth-ratelimit', siteKey).count], [200, { status: 'signed-in' }, 1]);
+    r = await call(confirm, 'POST', { email: 'yul@example.test', code: '246805', password: PASSWORD });
+    check('site stop, variable not set: the same 301st try is refused', [r.status, verifies() - n], [400, 0]);
+    process.env.NOSE_CODE_LENGTH_VERIFIED = '8';
+    /* a lost write that skips the exact count of 100 must not skip the alert */
+    blobs.stores.get('ops-alerts').clear(); ops._forgetRaised();
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 100 });   // the next try counts 101
+    addUser('zed@example.test', PASSWORD); supa.otp.set('signup:zed@example.test', '246806');
+    r = await call(confirm, 'POST', { email: 'zed@example.test', code: '246806', password: PASSWORD });
+    check('site alert: a count that passes 100 without ever being 100 (a lost write) still raises the alert',
+      [r.status, alerts()], [200, ['auth-spike/' + today + '/codes']]);
+    /* alerts never break a try: a store that refuses writes costs the alert only */
+    const real = blobs.getStore;
+    ops._forgetRaised();   // the real module remembers a raise for a minute: forget it so the throwing store is asked
+    blobs.getStore = o => { if ((o.name || o) === 'ops-alerts') throw new Error('stand-in: no alert store'); return real(o); };
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 99 });
+    addUser('wyn@example.test', PASSWORD); supa.otp.set('signup:wyn@example.test', '246803');
+    r = await call(confirm, 'POST', { email: 'wyn@example.test', code: '246803', password: PASSWORD });
+    blobs.getStore = real;
+    check('site count: an alert store that throws does not stop the try', r.status, 200);
+    /* the count is not strict: parallel tries do not refuse each other */
+    rl.get(siteKey).text = JSON.stringify({ start: Date.now(), count: 10 });
+    /* quietly() swaps console and does not nest: put it back by hand after a parallel burst */
+    const keepConsole = { ...console };
+    const par = await Promise.all(Array.from({ length: 30 }, (_, k) => { addUser(`par${k}@example.test`, PASSWORD); supa.otp.set(`signup:par${k}@example.test`, '135792'); return call(confirm, 'POST', { email: `par${k}@example.test`, code: '135792', password: PASSWORD }); }));
+    Object.assign(console, keepConsole);
+    check('site count: 30 real people at the same moment all get in (no refusal from a lost write on the shared record)',
+      par.filter(x => x.status === 200).length, 30);
   }
 
   /* ---- a code sets the password typed with it (2026-12-07) ---- */
@@ -1148,16 +1204,18 @@ async function main() {
 
     /* 400 made-up typed codes from 100 invented addresses: the whole site's count */
     clear();
+    if (blobs.stores.has('ops-alerts')) blobs.stores.get('ops-alerts').clear();
+    require(path.join(__dirname, '..', 'netlify/functions/lib/ops-alerts.js'))._forgetRaised();
     const WHEN = verifyCalls();
     for (let a = 0; a < 100; a++) for (let i = 0; i < 4; i++) await call(confirm, 'POST', { email: `invented${a}@example.test`, code: String(1000000 + a * 4 + i).slice(1) + '0', password: REAL_PW });
     const reached = verifyCalls() - WHEN;
     supa.otp.set(`recovery:${REAL}`, '20481937');
     const n2 = verifyCalls();
     const afterFlood = await call(resetFinish, 'POST', { email: REAL, code: '20481937', password: 'another new real password' });
-    check('the whole-site count (300 an hour) is NOT yet gone: of 400 made-up codes from 100 invented addresses, 300 reach Supabase',
-      reached, 300);
-    check('...so until the site count warns instead of refusing (the next change), such a flood refuses a real person\'s right code for the rest of the hour, without asking Supabase: pinned as the known residual',
-      [answer0(afterFlood), verifyCalls() - n2, supa.otp.has(`recovery:${REAL}`)], [REFUSED, 0, true]);
+    check('400 made-up codes from 100 invented addresses: every one reaches Supabase (none is stopped by the site count) and raises the alert once',
+      [reached, blobs.keys('ops-alerts').filter(k => k.startsWith('auth-spike/')).length], [400, 1]);
+    check('...and a real person\'s right recovery code is accepted afterwards',
+      [afterFlood.status, verifyCalls() - n2, supa.otp.has(`recovery:${REAL}`)], [200, 1, false]);
     supa.otp.delete(`recovery:${REAL}`);
     SECRETS.push('another new real password');
     clear();
@@ -1194,4 +1252,4 @@ async function main() {
   if (failures) { console.log(`\naccounts: ${failures} failure${failures === 1 ? '' : 's'}`); process.exit(1); }
   console.log('\naccounts clean');
 }
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch(e => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });
