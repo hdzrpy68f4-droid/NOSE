@@ -11,6 +11,7 @@
  * text extraction and the parser injected. Nothing reaches the network. */
 
 const fs = require('fs');
+const os = require('os');
 const Module = require('module');
 const path = require('path');
 const { EventEmitter } = require('events');
@@ -243,6 +244,46 @@ Module._resolveFilename = function (request, ...rest) { return request === 'pg' 
   await b2b.upsertRead(alpha, 'H1', refusal, { readUrl: link('H1') });
   check('a reading of the batch\'s own link still replaces the one before (--reread after a parser change)', (await row('H1')).usable, false);
 
+  /* ------------------------------- a file past the limits on reading a PDF */
+  /* The real extractor and parser read here: only the fetch is stood in. A
+     file that asks for far more memory than a report does, and one that keeps
+     the reader busy past its limit (lib/extract-guard.js), are each refused in
+     their own turn; the run goes on to the other links, and none of them is
+     the read that runs past the run's own clock. The time limit is set short
+     for this run so that the test is. */
+  const heavy = require('./lib/heavy-pdf');
+  const { SCANNER } = require(path.join(LIB, 'read-report.js'));
+  const bytesOf = { Z1: await heavy.bigStream(400, true), Z2: fs.readFileSync(path.join(ROOT, 'test/fixtures/pdf/KAY-CAR-001.pdf')),
+                    Z3: fs.readFileSync(path.join(ROOT, 'test/fixtures/pdf/KAY-PRR-001.pdf')), Z4: heavy.nestedForms(26) };
+  for (const id of ['Z1', 'Z2', 'Z4']) await addBatch(alpha, id);
+  await addBatch(beta, 'Z3');
+  const { extractCoaTextGuarded } = require(path.join(LIB, 'extract-guard.js'));
+  const logsBefore = logs.length;
+  const began = Date.now();
+  const viaRun = await runOnce({ extract: data => extractCoaTextGuarded(data, { limits: { WALL_MS: 2500 } }), parse: undefined,
+    fetch: async url => { const name = url.pathname.slice(1); asked.push(name); return { buffer: bytesOf[name] || Buffer.from(name), finalUrl: url }; } });
+  const took = Date.now() - began;
+  const [z1, z2, z3, z4] = [await row('Z1'), await row('Z2'), await row('Z3'), await row('Z4')];
+  check('a run with two links whose files are refused: every link is tried', ['Z1', 'Z2', 'Z3', 'Z4'].map(n => viaRun.includes(n)), [true, true, true, true]);
+  check('...each refused one is written as a PDF that could not be read, in the scanner\'s own sentence',
+    [z1, z4].map(z => [z.fetched, z.usable, z.why]), [[true, false, [SCANNER.unreadable]], [true, false, [SCANNER.unreadable]]]);
+  check('...and the other two are read and kept as usual', [z2.usable, z3.usable], [true, true]);
+  check('...the refused ones cost this run a few seconds, not its time: no read ran past the run\'s clock',
+    [took < 12000, logs.slice(logsBefore).some(l => l.includes(schedule.LOG.late))], [true, false]);
+
+  /* a reader that cannot start, or is slow to start, refuses the file - and the run goes on to the next link */
+  for (const id of ['S1', 'S2']) await addBatch(alpha, id);
+  const noStartFile = path.join(os.tmpdir(), 'nose-schedule-never-ready.js');
+  fs.writeFileSync(noStartFile, "setInterval(() => {}, 1000);");
+  const bytesS = fs.readFileSync(path.join(ROOT, 'test/fixtures/pdf/KAY-CAR-001.pdf'));
+  const viaSlowStart = await runOnce({ extract: data => extractCoaTextGuarded(data, { workerFile: noStartFile, limits: { START_MS: 200 } }), parse: undefined,
+    fetch: async url => { asked.push(url.pathname.slice(1)); return { buffer: bytesS, finalUrl: url }; } });
+  fs.unlinkSync(noStartFile);
+  const [s1, s2] = [await row('S1'), await row('S2')];
+  check('a reader that is not ready within its start window: every link is tried, each refused as a PDF that could not be read - none read without the limit',
+    [['S1', 'S2'].map(n => viaSlowStart.includes(n)), [s1, s2].map(z => [z.fetched, z.usable, z.why])],
+    [[true, true], [[true, false, [SCANNER.unreadable]], [true, false, [SCANNER.unreadable]]]]);
+
   /* ------------------------------------------------------------ the logs */
   await addBatch(alpha, 'F1');
   await sql(`update b2b.batches set coa_url = $1 where batch_id = 'F1'`, ['https://10.0.0.7/private']);
@@ -253,7 +294,7 @@ Module._resolveFilename = function (request, ...rest) { return request === 'pg' 
   dbDown = false;
   check('the logs hold fixed lines and a count: no store, link, batch or host',
     [logs.length > 0, logs.filter(l => /hidden|example|nose-test-store|https?:|\b[A-H]\d\b/.test(l))], [true, []]);
-  check('every line is one of the fixed ones', logs.filter(l => !Object.values(schedule.LOG).some(x => l.includes(x)) && !/b2b-read: \d+ read$/.test(l)), []);
+  check('every line is one of the fixed ones', logs.filter(l => !Object.values(schedule.LOG).some(x => l.includes(x)) && !l.includes(require(path.join(LIB, 'extract-guard.js')).LOG.noWorker) && !/b2b-read: \d+ read$/.test(l)), []);
   check('the schedule is hourly', (await import(require('url').pathToFileURL(path.join(ROOT, 'netlify/functions/b2b-read-scheduled.js')).href)).config.schedule, '23 * * * *');
 
   finished = true;

@@ -25,6 +25,7 @@ The job in this thread: keep extending the COA parser to more labs and layouts.
 |---|---|
 | `netlify/functions/lib/parse-coa.js` | the parser, ~1000 lines |
 | `netlify/functions/lib/extract-text.js` | unpdf wrapper; half the problem surface |
+| `netlify/functions/lib/extract-guard.js` | reads a PDF's text in a worker thread with a limit on time and memory (`extractCoaTextGuarded`); `lib/read-report.js` uses it by default; refuses when the worker cannot start (§13, "A limit on reading a PDF"); `extract-text.js` is unchanged, so the extractor stamp did not move |
 | `netlify/functions/lib/ops-alerts.js` | the operator's alert record (`raiseAlert`, `pendingAlerts`, `purgeAlerts`), read by the public `functions/ops-status.js` (§13) |
 | `test/fixtures/coa-baseline.json` | expected values for every accepted fixture |
 | the `.txt` of whichever COA is failing | from `test/fixtures/extracted/` |
@@ -2252,6 +2253,7 @@ under the cap.
 - [Email links are counted, and a Supabase session sets no password, 2026-12-08](docs/handoff/13-records.md#email-links-are-counted-and-a-supabase-session-sets-no-password-2026-12-08)
 - [Sign-in tells nobody who has an account, 2026-12-08](docs/handoff/13-records.md#sign-in-tells-nobody-who-has-an-account-2026-12-08)
 - [Sign-in by code: links carry the code, codes of 6 to 10 digits, a site count that warns, 2026-12-14](docs/handoff/13-records.md#sign-in-by-code-links-carry-the-code-codes-of-6-to-10-digits-a-site-count-that-warns-2026-12-14)
+- [A limit on reading a PDF, 2026-12-14](docs/handoff/13-records.md#a-limit-on-reading-a-pdf-2026-12-14)
 - [The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14](docs/handoff/13-records.md#the-archive-cap-raises-an-alert-a-pdf-waits-for-the-database-one-port-2026-12-14)
 
 ## 14. Dispensary integration

@@ -84,6 +84,10 @@ gate 'resolver'       'resolver clean'           '^resolver clean$' \
 # past its size cap (security audit items 6 and 7).
 gate 'fetch guard'    'fetch-guard clean'        '^fetch-guard clean$' \
   node test/fetch-guard-test.js
+# Reading a PDF has a limit on time and memory, and a refused file reads as an
+# unreadable one (lib/extract-guard.js; the 2026-12-14 pilot-readiness work).
+gate 'extract guard'  'extract-guard clean'      '^extract-guard clean$' \
+  node test/extract-guard-test.js
 gate 'kaycha anchors' 'KAY-CAR-001 4.124 KAY-PRR-001 0.944' '^KAY-CAR-001 4\.124 KAY-PRR-001 0\.944$' \
   anchors
 gate 'novelty'        'novelty clean'            '^novelty clean$' \

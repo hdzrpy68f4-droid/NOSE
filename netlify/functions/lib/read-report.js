@@ -46,13 +46,18 @@
  *
  * fetch, extract and parse can be passed in, for a test or a script that
  * brings its own: fetch in fetchPdf's shape, extract in extractCoaText's,
- * parse in parseCoa's. Nothing here writes a file, a log line or a row, and
- * it decides nothing about keeping: this file loads neither lib/archive.js
- * nor lib/pdf-store.js. Aroma and flavour only.
+ * parse in parseCoa's. The extract it uses itself is lib/extract-guard.js's:
+ * lib/extract-text.js's reading, in a worker thread with a limit on time and
+ * on memory. A PDF past a limit stops at the extract stage, as one that could
+ * not be read does, with the same sentence.
+ *
+ * Nothing here writes a file, a log line or a row, and it decides nothing
+ * about keeping: this file loads neither lib/archive.js nor lib/pdf-store.js.
+ * Aroma and flavour only.
  */
 
 const { validateUrl, fetchPdf } = require('./fetch-report');
-const { extractCoaText } = require('./extract-text');
+const { extractCoaTextGuarded } = require('./extract-guard');
 const { parseCoa } = require('./parse-coa');
 
 /* Below this many characters a PDF has no text layer worth reading - a scan,
@@ -88,7 +93,7 @@ const STAGES = Object.freeze({
   unsafe: 'unsafe', refused: 'refused', accepted: 'accepted'
 });
 
-async function readReport(link, { fetch: fetchReport = fetchPdf, extract = extractCoaText, parse = parseCoa } = {}){
+async function readReport(link, { fetch: fetchReport = fetchPdf, extract = extractCoaTextGuarded, parse = parseCoa } = {}){
   const read = { stage: null, parsed: false, sentence: null, reasons: null,
                  url: null, buffer: null, finalUrl: null, viaPage: null, text: null, output: null };
   const stop = (stage, sentence) => Object.assign(read, { stage, sentence });

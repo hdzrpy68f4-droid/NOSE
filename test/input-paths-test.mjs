@@ -253,6 +253,7 @@ install(path.join(FN, 'lib/extract-text.js'), {
   extractCoaText: async () => ({ text: fixtureText, pages: 1 }),
   itemsToLines: () => { throw new Error('not used by the handler'); }
 });
+install(path.join(FN, 'lib/extract-guard.js'), { extractCoaTextGuarded: async () => ({ text: fixtureText, pages: 1 }) });
 require(path.join(FN, 'lib/version.js')).pin({ parserVersion: 'dev', extractorVersion: 'dev', deployContext: 'dev' });
 /* coa.js is one default export taking a Request, since 2026-10-16, in ES
    module syntax in a CommonJS package, as every other function is; Netlify's
