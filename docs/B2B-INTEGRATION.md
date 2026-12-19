@@ -33,9 +33,8 @@ browser clears them.
 Netlify, which runs NOSE, keeps request logs with the address and time of
 every request it serves, these included. NOSE copies nothing from them.
 
-**A vote is not verified.** It carries your public key and your page's origin,
-which anyone who can see your page can copy, so NOSE cannot tell a genuine
-vote from one sent by someone else, and a vote is never proof of who sent it.
+**A vote is not verified.** NOSE cannot tell a genuine vote from one sent by
+someone else, and a vote is never proof of who sent it.
 NOSE keeps at most 100 votes a day for a store, and a day that reaches that is
 recorded and raised with NOSE. In the pilot report, votes on such a day, and on
 a day with an unusual number of votes, are counted apart and left out of the

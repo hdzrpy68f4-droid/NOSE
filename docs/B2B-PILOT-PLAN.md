@@ -153,13 +153,10 @@ shopper was shown, up or down, and the day — nothing about who voted.
   - including zero: *no difference shown between Strong and Low*.
 - **If Strong does not beat Low**, `/methodology` says so and the method is
   revised.
-- **Votes are not verified.** A vote carries the store's public key and its
-  page's origin and nothing that shows who sent it, so NOSE cannot tell a
-  genuine vote from one sent by anyone who holds the key. A vote is a count,
-  never proof of who sent it; anyone with the key can add votes in the
-  store's name or use up a day's allowance. The report says so wherever it
-  prints votes, and the store is told the same before the first day
-  (`docs/B2B-INTEGRATION.md`).
+- **Votes are not verified.** NOSE cannot tell a genuine vote from one sent
+  by someone else. A vote is a count, never proof of who sent it. The report
+  says so wherever it prints votes, and each store is told the detail
+  privately before the first day.
 - At most 100 votes a store a day are kept (`B2B_VOTE_DAILY_CAP` unset).
   When a day reaches it, the site records that and raises an operations alert
   named by the store; votes past it are refused, and the shopper is shown
