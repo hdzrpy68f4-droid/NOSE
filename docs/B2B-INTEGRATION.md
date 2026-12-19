@@ -33,6 +33,13 @@ browser clears them.
 Netlify, which runs NOSE, keeps request logs with the address and time of
 every request it serves, these included. NOSE copies nothing from them.
 
+**A vote is not verified.** NOSE cannot tell a genuine vote from one sent by
+someone else, and a vote is never proof of who sent it.
+NOSE keeps at most 100 votes a day for a store, and a day that reaches that is
+recorded and raised with NOSE. In the pilot report, votes on such a day, and on
+a day with an unusual number of votes, are counted apart and left out of the
+band check; the report prints every such day with its reason.
+
 ## Before you start
 
 - The onboarding order and acceptance checklist: [`B2B-ONBOARDING.md`](B2B-ONBOARDING.md). Troubleshooting and removal: [`B2B-SUPPORT.md`](B2B-SUPPORT.md).

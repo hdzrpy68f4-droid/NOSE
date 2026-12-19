@@ -434,8 +434,8 @@ schema comment if wanted.
   against the privacy page", 2026-11-16). Two that land together may both
   go, leaving the day one short; never over. Which store reached it is not
   logged ("Logs", above). `B2B_VOTE_DAILY_CAP`, like every variable, changes
-  only with a new deploy, and the pilot report compares against the default
-  100, not that variable.
+  only with a new deploy (the pilot report has read the cap in force since
+  2026-12-14).
 - **Netlify's request logs record the address and time of every feed and vote
   request**, and the feed's address names the store's public key. NOSE copies
   nothing from them. A vote's key ends in random bytes, so the store's listing
@@ -677,3 +677,4 @@ Nothing below is proven against production; each item says what would prove it.
 - **Sign-in by code** (§13, "Sign-in by code"). Before the first pilot: the dashboard's Email OTP Length 8 to 10 and expiry 900 s; the new email templates; then set the Netlify variable `NOSE_CODE_LENGTH_VERIFIED` to the length checked live (until then the whole-site stop is 300 an hour). Direct calls to Supabase's verify route are not counted by NOSE. The auth-login handling of an upstream 5xx is reported as wrong credentials.
 - **Limit on reading a PDF**: confirm on a deploy preview that the bundled function starts its worker; the log line `extract: the isolated reader could not start` must be absent (when it appears every PDF is refused). The limits were chosen on a development machine, not a Lambda: if a legitimate report takes more than about 2.2 s there, raise `WALL_MS`. A distinct sentence for a refused PDF is an owner decision (today: "That PDF could not be read. It may be a scan rather than a text document.").
 - **Alerts** (`ops-status`, `ops-alerts`): prove delivery live with an on-purpose failure of the status workflow. `catalog-alert.sh` asks `ops-status` after `b2b-status`: deploy the function before the script change reaches `main`, or the daily run is red.
+- **Votes**: per-hour counts are not built (they would put a time of day in the key; recommend no). A product-share check needs vote values, not keys (owner decision). `delete-store`'s vote count includes cap records. Votes stay unauthenticated by design for the pilot.

@@ -134,7 +134,7 @@ install(FAKE_PG, { Client: FakeClient });
 /* Netlify Blobs, as @netlify/blobs 10.x answers: list() (every page, keys and
    ETags), setJSON() - { modified: false } on onlyIfNew when the key exists,
    else { modified: true, etag } - and delete(). Every call is recorded. */
-const blobs = { stores: new Map(), opened: [], calls: [], fail: null, noEtag: false, deletesLeft: Infinity };
+const blobs = { stores: new Map(), opened: [], calls: [], fail: null, noEtag: false, deletesLeft: Infinity, capRecord: null, alerts: null };
 function storeNamed(name) {
   if (!blobs.stores.has(name)) blobs.stores.set(name, new Map());
   const m = blobs.stores.get(name);
@@ -148,6 +148,14 @@ function storeNamed(name) {
     async setJSON(key, value, opts = {}) {
       blobs.calls.push(['setJSON', name, key]);
       if (blobs.fail === 'set') throw new Error('Netlify Blobs has generated an internal error (503)');
+      if (blobs.alerts && name === 'ops-alerts') {
+        if (blobs.alerts === 'fail') throw new Error('Netlify Blobs has generated an internal error (503)');
+        return new Promise(() => {});   // never answers
+      }
+      if (blobs.capRecord && key.includes('/capped/')) {
+        if (blobs.capRecord === 'fail') throw new Error('Netlify Blobs has generated an internal error (503)');
+        return new Promise(() => {});   // never answers
+      }
       if (opts.onlyIfNew && m.has(key)) return { modified: false };
       if (blobs.noEtag) return { modified: true };
       const etag = `"${crypto.randomBytes(8).toString('hex')}"`;
@@ -271,9 +279,10 @@ async function main() {
   check('the feed imports the switch and the store layer, whole, and from netlify/lib/http.js its replies, and nothing else',
     feedCode.match(/^import .*$/gm), ["import flag from './lib/b2b-flag.js';", "import b2b from './lib/b2b-store.js';",
                                       "import { json, notFound, JSON_UTF8 } from '../lib/http.js';"]);
-  check('the vote imports the switch, the store layer and the votes, whole - from netlify/lib/beacon.js three helpers and from netlify/lib/http.js five, none that carries a time',
+  check('the vote imports the switch, the store layer and the votes, whole, raiseAlert - from netlify/lib/beacon.js three helpers and from netlify/lib/http.js five, none that carries a time',
     voteCode.match(/^import .*$/gm), ["import flag from './lib/b2b-flag.js';", "import b2b from './lib/b2b-store.js';",
                                       "import votes from './lib/b2b-votes.js';",
+                                      "import { raiseAlert } from './lib/ops-alerts.js';",
                                       "import { isInt, noContent, rejected } from '../lib/beacon.js';",
                                       "import { readJsonBody, json, notFound, within, JSON_UTF8 } from '../lib/http.js';"]);
   check('...and netlify/lib/http.js reads no clock, address, header or cookie: a timer, never the time',
@@ -432,6 +441,9 @@ async function main() {
     return { status: res.status, headerList: [...res.headers], headers: Object.fromEntries(res.headers), text, json, lines };
   };
   const voteKeys = () => [...(blobs.stores.get('b2b-votes') || new Map()).keys()].sort();
+  /* A day that reaches its cap leaves one more key (lib/b2b-votes.js): apart from the votes, which the checks below count. */
+  const capKeys = () => voteKeys().filter(k => k.includes('/capped/'));
+  const ballotKeys = () => voteKeys().filter(k => !k.includes('/capped/'));
   const valueOf = key => blobs.stores.get('b2b-votes').get(key);
   const bandVote = cosine => ({ score: M.shownScore(cosine), band: M.matchBand(cosine)[1] });
   const ballot = (extra = {}) => ({ key: publicKey, candidate: 'P-ACC', ...bandVote(0.8), palateSize: 3, vote: 'up', ...extra });
@@ -716,14 +728,23 @@ async function main() {
     [100, 100, 100, 100, 100, 100, 100, 100, 0, 7, 100000, 100, 100]);
   const heldToday = (await Promise.all(votesLib.BANDS.flatMap(b => votesLib.VOTES.map(w =>
     voteStore().list({ prefix: `votes/test-shop/${b}/${w}/${today}/` }))))).reduce((n, l) => n + l.blobs.length, 0);
+  const alertKeys = () => [...(blobs.stores.get('ops-alerts') || new Map()).keys()].sort();
+  check('no alert while no store has reached its cap: nothing written to the alert store, which was never opened', [alertKeys(), blobs.opened.some(o => o.name === 'ops-alerts')], [[], false]);
   process.env.B2B_VOTE_DAILY_CAP = String(heldToday + 2);
   const keptAtCap = [];
   for (let i = 0; i < 2; i++) keptAtCap.push(await sendVote(ballot({ band: 'Strong', score: 91, vote: 'up' })));
-  const nCapped = voteKeys().length;
+  check('the vote that makes the day hold its cap raises the alert: vote-cap, the UTC day, and the store\'s slug - nothing else in the key',
+    alertKeys().map(k => k.replace(/\d{4}-\d{2}-\d{2}/, 'DAY')), ['vote-cap/DAY/test-shop']);
+  const nCapped = ballotKeys().length;
   const capped = [];
   for (const band of votesLib.BANDS) capped.push(await sendVote(ballot({ ...bandVote(COSINES[band]), vote: 'down' })));
   check(`the store's day at its cap (${heldToday + 2}): the next votes, any band, are dropped - nothing kept`,
-    [keptAtCap.map(r => r.status), voteKeys().length - nCapped], [[204, 204], 0]);
+    [keptAtCap.map(r => r.status), ballotKeys().length - nCapped], [[204, 204], 0]);
+  /* The real module (lib/ops-alerts.js) remembers a raise for a minute per instance: one write, then none. */
+  check('...the alert is raised once, however many votes came after it - the same key, written once (the real module remembers it for a minute)',
+    [alertKeys().length, blobs.calls.filter(c => c[0] === 'setJSON' && c[1] === 'ops-alerts').length], [1, 1]);
+  check('...the day that reached its cap left one record of it - the store, the day, the cap in force - holding nothing, written once whatever came after',
+    [capKeys(), JSON.parse(valueOf(capKeys()[0]).text)], [[`votes/test-shop/capped/${today}/${heldToday + 2}`], {}]);
   check('...and the reply is the same as a kept vote\'s, byte for byte: status, headers, body',
     [...new Set([...keptAtCap, ...capped].map(r => JSON.stringify([r.status, r.headerList, r.text])))].length, 1);
   check('...one fixed line for each, naming no store', capped.map(r => r.lines),
@@ -740,17 +761,64 @@ async function main() {
       delete: async key => { held.delete(key); }
     };
     const one = () => votesLib.record(fake, { slug: 'race-shop', day: today, band: 'Good', vote: 'up', candidate: 'P-1', score: 80, palateSize: 2 }, { cap: 5 });
+    const held5 = () => [...held.keys()].filter(k => !k.includes('/capped/')).length;
     for (let i = 0; i < 4; i++) await one();
     const together = await Promise.all([one(), one(), one(), one(), one(), one()]);
     check('six votes arriving together on a day one short of its cap of 5: the day never ends over its cap',
-      [held.size <= 5, together.filter(o => o === 'capped').length >= 5, together.every(o => o === 'kept' || o === 'capped')], [true, true, true]);
+      [held5() <= 5, together.filter(o => o === 'capped').length >= 5, together.every(o => o === 'kept' || o === 'capped')], [true, true, true]);
+    check('...and the day is recorded as having reached its cap, whatever it holds now - votes taking themselves back together can leave it below',
+      [[...held.keys()].filter(k => k.includes('/capped/'))], [[`votes/race-shop/capped/${today}/5`]]);
     const next = await one();
     check('...and a day left short of its cap by that takes the next vote, up to the cap and no further',
-      [held.size <= 5, next === 'kept' || held.size === 5], [true, true]);
+      [held5() <= 5, next === 'kept' || held5() === 5], [true, true]);
+    /* onCap is told, once for each vote that reaches or meets the cap, and nothing it does can change the answer. */
+    const told = [];
+    const gate = { list: fake.list, setJSON: fake.setJSON, delete: fake.delete };
+    const rec = (over, extra = {}) => votesLib.record(gate, { slug: 'told-shop', day: today, band: 'Good', vote: 'up', candidate: 'P-1', score: 80, palateSize: 2 }, { cap: 2, ...extra, ...over });
+    const out = [await rec({ onCap: (...a) => { told.push(a); } }), await rec({ onCap: (...a) => { told.push(a); } }), await rec({ onCap: (...a) => { told.push(a); } })];
+    check('onCap is told the store, the day and the cap when a vote makes the day hold its cap, and again when one is refused at it - never before',
+      [out, told], [['kept', 'kept', 'capped'], [['told-shop', today, 2], ['told-shop', today, 2]]]);
+    const throwing = await rec({ onCap: () => { throw new Error('x'); } });
+    const rejecting = await rec({ onCap: async () => { throw new Error('x'); } });
+    const t0 = Date.now();
+    const hanging = await rec({ onCap: () => new Promise(() => {}) });
+    check('...an onCap that throws, rejects or never answers does not change the answer, and is waited for no more than 1.5 seconds',
+      [throwing, rejecting, hanging, Date.now() - t0 < 3000], ['capped', 'capped', 'capped', true]);
   }
   process.env.B2B_VOTE_DAILY_CAP = '0';
   const none = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
-  check('...a cap of 0 keeps no vote at all, with the same reply', [none.status, voteKeys().filter(k => k.startsWith('votes/other-shop/')).length], [204, 1]);
+  check('...a cap of 0 keeps no vote at all, with the same reply', [none.status, ballotKeys().filter(k => k.startsWith('votes/other-shop/')).length], [204, 1]);
+  check('...and the alert is the store\'s own: the other store\'s slug, its own key', alertKeys().map(k => k.replace(/\d{4}-\d{2}-\d{2}/, 'DAY')),
+    ['vote-cap/DAY/other-shop', 'vote-cap/DAY/test-shop']);
+  check('...and each cap record is of its own store and day: a cap of 0 is recorded as such, beside the 1 vote',
+    capKeys().filter(k => k.startsWith('votes/other-shop/')), [`votes/other-shop/capped/${today}/0`]);
+  /* The record of a day's cap is no part of the answer: a write that fails, or never answers, still gives the same reply. */
+  process.env.B2B_VOTE_DAILY_CAP = '0';
+  blobs.capRecord = 'fail';
+  const recFail = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
+  blobs.capRecord = 'hang';
+  const t1 = Date.now();
+  const recHang = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
+  const tHang = Date.now() - t1;
+  blobs.capRecord = null;
+  const realOps = require(path.join(ROOT, 'netlify', 'functions', 'lib', 'ops-alerts.js'));
+  realOps._forgetRaised();   // the module remembers a raise for a minute: forget it so the failing store is asked
+  blobs.alerts = 'fail';
+  const alertFail = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
+  realOps._forgetRaised();
+  blobs.alerts = 'hang';
+  const t2 = Date.now();
+  const alertHang = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });
+  const tAlert = Date.now() - t2;
+  blobs.alerts = null;
+  check('...an alert that cannot be written, or never answers, changes nothing in the reply, adds only the alert module fixed line (no detail), and is waited for about a second and a half at most',
+    [[alertFail, alertHang].map(r => JSON.stringify([r.status, r.headerList, r.text])).every(s => s === JSON.stringify([none.status, none.headerList, none.text])),
+      [alertFail, alertHang].map(r => r.lines), tAlert < 3500],
+    [true, Array(2).fill(['error: ops-alerts: an alert could not be recorded', 'error: b2b-vote: a store reached its daily cap - vote dropped, reply unaffected']), true]);
+  check('a cap record that cannot be written, or never answers, still gives the same reply, one fixed line, within about a second and a half',
+    [[recFail, recHang].map(r => JSON.stringify([r.status, r.headerList, r.text])).every(s => s === JSON.stringify([none.status, none.headerList, none.text])),
+      [recFail, recHang].map(r => r.lines), tHang < 3500],
+    [true, Array(2).fill(['error: b2b-vote: a store reached its daily cap - vote dropped, reply unaffected']), true]);
   delete process.env.B2B_VOTE_DAILY_CAP;
 
   /* --- the vote: failures -------------------------------------------------- */
@@ -783,16 +851,16 @@ async function main() {
   const noVoteStore = await (async () => { try { await adminCmd(['delete-store', 'other-shop', '--yes'], { votes: null }); return null; } catch (e) { return e; } })();
   check('delete-store without the vote store changes nothing, and says why',
     [noVoteStore instanceof admin.Refusal, noVoteStore && noVoteStore.message, otherVotes().length, !!(await one(`select 1 as x from b2b.stores where slug = 'other-shop'`))],
-    [true, 'delete-store also deletes the store\'s votes from Netlify Blobs, and no vote store was given - nothing was changed', 1, true]);
+    [true, 'delete-store also deletes the store\'s votes from Netlify Blobs, and no vote store was given - nothing was changed', 2, true]);
   const dry = await adminCmd(['delete-store', 'other-shop']);
-  check('delete-store, dry run: it counts the store\'s votes with its rows, and changes nothing',
-    [dry.lines.some(l => l === '  1 vote in Netlify Blobs (store b2b-votes, under votes/other-shop/)'), dry.lines[dry.lines.length - 1], otherVotes().length],
-    [true, 'dry run - nothing was changed; --yes deletes all of it', 1]);
+  check('delete-store, dry run: it counts the keys under the store\'s name with its rows - here one vote and its day\'s cap record - and changes nothing',
+    [dry.lines.some(l => l === '  2 votes in Netlify Blobs (store b2b-votes, under votes/other-shop/)'), dry.lines[dry.lines.length - 1], otherVotes().length],
+    [true, 'dry run - nothing was changed; --yes deletes all of it', 2]);
   const gone = await adminCmd(['delete-store', 'other-shop', '--yes']);
   check('delete-store --yes: the store\'s rows and its votes are gone - and every other store\'s votes are as they were',
     [!!(await one(`select 1 as x from b2b.stores where slug = 'other-shop'`)), otherVotes().length, gone.r.votes,
      JSON.stringify(voteKeys().filter(k => k.startsWith('votes/test-shop/'))) === JSON.stringify(shopVotes), gone.lines[gone.lines.length - 1]],
-    [false, 0, 1, true, 'deleted 1 vote from Netlify Blobs']);
+    [false, 0, 2, true, 'deleted 2 votes from Netlify Blobs']);
   const thirdKeys = keysIn((await adminCmd(['create', 'third-shop', '--name', 'Third Shop', '--origin', 'https://third.example'])).text);
   const thirdId = (await one(`select id::text as id from b2b.stores where slug = 'third-shop'`)).id;
   await b2b.upsertBatches(thirdId, [row('T-1', 'P-T1', 0, 'flower', 'smoking')], { client: asB2b });
@@ -834,7 +902,7 @@ async function main() {
   check('the b2b tables changed only as this test changed them: no function wrote a row',
     pgLog.filter(s => /^\s*(insert|update|delete)\b/i.test(s)).length, 0);
   check('schema nose untouched, the archive never reached: storeScan, saveScan, archiveScan, the coa-pdf store - their stand-ins never touched',
-    [await noseCounts(), archiveCalls, [...new Set(blobs.opened.map(o => o.name))]], [noseBefore, [], ['b2b-votes']]);
+    [await noseCounts(), archiveCalls, [...new Set(blobs.opened.map(o => o.name))].sort()], [noseBefore, [], ['b2b-votes', 'ops-alerts']]);
   check('...coa.js, lib/archive.js, lib/pdf-store.js, match-feedback.js and pg itself never loaded',
     [COA, ARCHIVE, PDF_STORE, path.join(ROOT, 'netlify/functions/match-feedback.js')].map(f => loads.includes(f))
       .concat(loads.some(f => /[\\/]node_modules[\\/]pg[\\/]/.test(f))), [false, false, false, false, false]);

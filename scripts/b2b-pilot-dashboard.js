@@ -86,13 +86,22 @@ function render(out, { sample = false } = {}) {
       ['alpha', plan.alpha], ['power', plan.power], ['shoppers per group', n(plan.perGroup)], ['votes per band', n(plan.votesPerBand)]])
   ];
 
-  const votesHead = done ? ['band', 'votes', 'up', 'down', 'up share', '95% interval'] : ['band', 'votes (observed)'];
+  /* Raw and trusted apart. The trusted votes are those of the days the report did not flag; the up, down, share and interval are
+     the trusted ones, which the band check reads. */
+  const votesHead = done ? ['band', 'raw votes', 'trusted votes', 'trusted up', 'trusted down', 'up share (trusted)', '95% interval (trusted)']
+    : ['band', 'raw votes (observed)', 'trusted votes (observed)'];
   const votesRows = b2bVotes.BANDS.map(b => {
-    if (!done) return [b, n(out.voteTotals[b])];
+    if (!done) return [b, n(out.votes.raw[b]), n(out.votes.trusted[b])];
     const c = out.bands.counts[b];
     const s = out.bands.shares[b];
-    return [b, n(out.voteTotals[b]), n(c.up), n(c.down), pc(s.p), range(s.interval, pc)];
+    return [b, n(out.votes.raw[b]), n(out.votes.trusted[b]), n(c.up), n(c.down), pc(s.p), range(s.interval, pc)];
   });
+  const flagged = out.votes.flagged;
+  const flaggedPart = flagged.length
+    ? [`<h3>Flagged days (left out of the trusted figures; their votes stay in the raw ones)</h3>`,
+      table(['day', 'votes', 'reasons'], flagged.map(fd => [fd.day, n(fd.votes), fd.reasons.map(r => r.text).join('; ')])),
+      p(`${n(out.votes.flaggedVotes)} of ${n(out.votes.rawTotal)} raw votes${done ? ` (${pc(out.votes.flaggedVotes / out.votes.rawTotal)})` : ''} are on flagged days.`, 'note')]
+    : [p('Flagged days: none - the raw and the trusted votes are the same.', 'note')];
   const performance = [
     done ? '' : p(notYet),
     done ? '<h3>Opt-in and repeat purchase (test group only)</h3>' + table(['measure', 'count', 'share', '95% interval'], [
@@ -101,7 +110,10 @@ function render(out, { sample = false } = {}) {
         pc(out.matched.p), range(out.matched.interval, pc)]]) : '',
     done && out.repeatNote ? p(out.repeatNote.trim(), 'note') : '',
     '<h3>"Was the flavor close?" votes by band</h3>',
+    p(report.UNVERIFIED.trim(), 'note'),
     table(votesHead, votesRows),
+    ...flaggedPart,
+    p(`A day is flagged when the site recorded it at its daily cap (without a record: when it holds as many votes as the cap the report was given, ${n(out.votes.cap)}), or when it holds at least ${out.votes.rule.minVotes} votes and at least ${out.votes.rule.ratio} times this store's busy day - the 90th percentile of the pilot's other days, empty ones counted. A sender who stays under these limits is not seen.`, 'note'),
     done ? verdict(`Band check (${top} against ${bottom})`, out.bandText) : p(`The band check needs ${n(plan.votesPerBand)} votes each in ${top} and ${bottom}.`, 'note'),
     p('The match score is a hypothesis about aroma and flavor similarity that these votes exist to test.', 'note'),
     '<h3>Not collected today</h3>',
@@ -152,13 +164,14 @@ function render(out, { sample = false } = {}) {
       `Plan: ${out.planRel}. Read on ${out.today} (UTC).`,
       ...(done ? [`Vote keys on days outside the pilot, not counted: ${n(out.bands.outside)}.`,
         `Vote keys not in the vote layout, not counted: ${n(out.bands.unread)}.`,
-        `Days that reached the daily vote cap (undercounted): ${out.bands.capped.length ? out.bands.capped.join(', ') : 'none'}.`] : [])]),
+        `Days flagged and left out of the trusted votes: ${flagged.length ? flagged.map(fd => fd.day).join(', ') : 'none'}.`] : [])]),
     done && out.spreadNote ? p(out.spreadNote.trim()) : '',
     '<h3>Limitations</h3>',
     list(['Missing events: not collected.', 'Inventory sync accuracy: not collected.',
       'Lab report (COA) coverage and its history: from the coverage report, not in this file.',
       'Copy and route incidents: kept by hand in the plan\'s incident log, not in this file.',
       'Widget availability, load time, recommendations generated and clicks: not collected (see above).',
+      'Votes are not verified: a vote is a count, never proof of who sent it. Flagged days are left out of the trusted votes and kept in the raw ones.',
       'Shoppers are the unit randomised by the store\'s page; NOSE cannot see which shopper is in which group.',
       'A dash means unknown or not computed. It is never zero.',
       'Observed figures come from the export and the vote keys. Assumed figures are the plan\'s.'])
@@ -229,12 +242,18 @@ function sampleInputs() {
       lines.push(report.COLUMNS.map(c => r[c]).join(','));
     }
   }
+  /* A store's votes come a few at a time over the pilot's days; two days are not like the rest, so the page shows what a flagged
+     day looks like: 2026-02-18 holds 24 more votes than a day should, and 2026-03-09 is a day the site recorded at its cap. */
   const keys = [];
+  let k = 0;
   for (const [band, up, down] of [['Strong', 34, 16], ['Good', 29, 21], ['Moderate', 22, 24], ['Low', 18, 27]]) {
     for (const [vote, count] of [['up', up], ['down', down]]) {
-      for (let i = 0; i < count; i++) keys.push(b2bVotes.voteKey(slug, band, vote, `2026-02-${10 + (i % 9)}`));
+      for (let i = 0; i < count; i++, k++) keys.push(b2bVotes.voteKey(slug, band, vote, report.addDays(values.first_day, (k * 37) % 88)));
     }
   }
+  for (let i = 0; i < 24; i++) keys.push(b2bVotes.voteKey(slug, 'Low', 'up', '2026-02-18'));
+  for (let i = 0; i < 100; i++) keys.push(b2bVotes.voteKey(slug, i < 60 ? 'Strong' : 'Low', i < 60 ? 'down' : 'up', '2026-03-09'));
+  keys.push(b2bVotes.cappedKey(slug, '2026-03-09', 100));
   const block = '```pilot\n' + report.PLAN_KEYS.map(k => `${k}: ${values[k]}`).join('\n') + '\n```\n';
   const git = args => ({ 'rev-parse': 'false\n', status: '', log: `${'0'.repeat(40)} 2026-01-02T00:00:00+00:00\n`, show: block }[args[0]]);
   return { plan: checked.plan, planRel: 'a made-up plan (no file)', values, exported: report.readExport(Buffer.from(`${lines.join('\n')}\n`)),

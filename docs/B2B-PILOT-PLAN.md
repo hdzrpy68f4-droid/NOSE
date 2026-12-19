@@ -153,9 +153,37 @@ shopper was shown, up or down, and the day — nothing about who voted.
   - including zero: *no difference shown between Strong and Low*.
 - **If Strong does not beat Low**, `/methodology` says so and the method is
   revised.
-- At most 100 votes a store a day are kept (`B2B_VOTE_DAILY_CAP` unset). The
-  report names any day that reached it: votes past it were dropped, and that
-  day is undercounted.
+- **Votes are not verified.** NOSE cannot tell a genuine vote from one sent
+  by someone else. A vote is a count, never proof of who sent it. The report
+  says so wherever it prints votes, and each store is told the detail
+  privately before the first day.
+- At most 100 votes a store a day are kept (`B2B_VOTE_DAILY_CAP` unset).
+  When a day reaches it, the site records that and raises an operations alert
+  named by the store; votes past it are refused, and the shopper is shown
+  nothing different.
+- **Raw and trusted votes**, printed apart. Raw is every vote kept. Trusted is
+  raw less the votes on flagged days. Only trusted votes feed the band check
+  in this section - the shares, the `votes_per_band` count and the result.
+  Raw votes are printed for comparison and decide nothing.
+- **A flagged day** is left out whole, and each is printed with its reason.
+  The rule is fixed here, before the first day, and not changed after anyone
+  has looked. A day is flagged when:
+  - it reached the daily cap: the site recorded it, or, where it left no
+    record, the day holds as many votes as the cap the report is given; or
+  - it holds at least 20 votes and at least 5 times the store's busy day -
+    the 90th percentile of the pilot's other days (the day that nine in ten
+    of them do not exceed), a day with no vote counting as 0 - judged only
+    once more than 7 other days are known.
+
+  A day is never flagged for how its votes went (up or down, which band):
+  that would pick days by the very result the check measures.
+- **What the rule does not do.** A sender who stays under these lines is not
+  seen. A store whose days are mostly sent by someone else has no busy day to
+  compare with; only the cap flags it. A busy genuine day, a store promotion
+  say, is flagged and left out too: that costs votes, not accuracy. When the
+  days left out leave Strong or Low short of `votes_per_band` trusted votes,
+  the report gives no band result and says how far short each is. The primary
+  result in section 3 does not use votes and is unaffected.
 
 ## 6. Guardrails
 

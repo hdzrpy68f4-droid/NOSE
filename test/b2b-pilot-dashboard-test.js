@@ -78,6 +78,24 @@ async function main() {
     [done.out.state, [done.out.resultText, done.out.guardrailText, done.out.bandText].every(t => done.html.includes(dashboard.esc(t))),
       ['Executive overview', 'Test-group engagement and votes', 'Commercial comparison', 'Data quality and limitations']
         .every(h => done.html.includes(`<h2>${h}</h2>`)), /RESULTS WITHHELD/.test(done.html)], ['complete', true, true, false]);
+  /* The votes: raw and trusted apart, the flagged days with their reasons, and the plain sentence that votes are not verified -
+     on the page of a finished pilot, a run still going and a short one. */
+  const sentence = dashboard.esc(report.UNVERIFIED.trim());
+  const runningPage = await dashboard.build(withExport({ test: 250, control: 50 }, { today: '2026-02-01' }));
+  const shortPage = await dashboard.build(withExport({ test: 250, control: 50 }, { n: 300 }));
+  check('the votes are said to be unverified, in the plain words, on the page of a finished pilot, a run still going and a short one',
+    [done, runningPage, shortPage].map(p => p.html.includes(sentence)), [true, true, true]);
+  const sumOf = fl => fl.reduce((a, f) => a + f.votes, 0);
+  check('the sample\'s votes, raw and trusted apart: 315 sent in the pilot, two flagged days (a burst, a day at the cap) left out of the trusted ones - the table says both, and the page names the days',
+    [done.out.votes.rawTotal, done.out.votes.rawTotal - done.out.votes.trustedTotal === sumOf(done.out.votes.flagged), done.out.votes.flagged.map(f => f.day),
+      done.out.votes.flagged.map(f => f.reasons.map(r => r.kind).join('+')), done.html.includes('<th>raw votes</th><th>trusted votes</th>'),
+      done.html.includes('Flagged days (left out of the trusted figures; their votes stay in the raw ones)')],
+    [315, true, ['2026-02-18', '2026-03-09'], ['burst', 'cap+burst'], true, true]);
+  check('...each flagged day with its votes and its reasons, escaped',
+    done.out.votes.flagged.every(f => done.html.includes(`<th>${f.day}</th><td>${report.thousands(f.votes)}</td><td>${dashboard.esc(f.reasons.map(r => r.text).join('; '))}</td>`)), true);
+  check('a run still going or short: raw and trusted counts, no rate',
+    [runningPage, shortPage].map(p => [p.html.includes('<th>raw votes (observed)</th><th>trusted votes (observed)</th>'), (body(p.html).match(RESULTISH) || [])[0] || null]),
+    [[true, null], [true, null]]);
   const leaked = await dashboard.build(withExport({ test: 250, control: 150 }, { leak: true }));
   check('withheld: the reason is shown, in place of each result',
     [leaked.out.result, leaked.out.guardrail, leaked.html.includes('RESULTS WITHHELD: control shoppers show signs of the widget'),

@@ -190,17 +190,29 @@ function votes(spec, slug = 'test-shop') {
   for (const [band, vote, day, n] of spec) for (let i = 0; i < n; i++) keys.push(b2bVotes.voteKey(slug, band, vote, day));
   return keys;
 }
-const STRONG_BEATS_LOW = [['Strong', 'up', '2026-08-10', 40], ['Strong', 'down', '2026-08-11', 10], ['Good', 'up', '2026-08-12', 30],
-  ['Good', 'down', '2026-08-12', 20], ['Moderate', 'up', '2026-08-13', 25], ['Moderate', 'down', '2026-08-13', 35],
-  ['Low', 'up', '2026-08-14', 20], ['Low', 'down', '2026-08-14', 60]];
+/* Votes come over many days at a real store - never most of them on one: the report leaves a day with an unusual number
+   out of its trusted figures. spread() gives each [band, vote, n] to 30 days from 2026-08-05, as evenly as whole votes go. */
+const addDay = (from, i) => new Date(Date.parse(`${from}T00:00:00Z`) + i * 86400000).toISOString().slice(0, 10);
+function spread(cells, { days = 30, from = '2026-08-05' } = {}) {
+  const spec = [];
+  for (const [band, vote, n] of cells) {
+    for (let i = 0; i < days; i++) {
+      const k = Math.floor(n / days) + (i < n % days ? 1 : 0);
+      if (k) spec.push([band, vote, addDay(from, i), k]);
+    }
+  }
+  return spec;
+}
+const STRONG_BEATS_LOW = spread([['Strong', 'up', 40], ['Strong', 'down', 10], ['Good', 'up', 30], ['Good', 'down', 20],
+  ['Moderate', 'up', 25], ['Moderate', 'down', 35], ['Low', 'up', 20], ['Low', 'down', 60]]);
 
-async function run({ text, repo, store = voteStore(votes(STRONG_BEATS_LOW)), today = '2026-12-01', slug = 'test-shop' }) {
+async function run({ text, repo, store = voteStore(votes(STRONG_BEATS_LOW)), today = '2026-12-01', slug = 'test-shop', cap }) {
   const loaded = report.loadPlan(repo.dir, slug);
   const exported = read(text);
   if (exported.refusal) throw new Error(exported.refusal);
   const lines = [];
   const out = await report.pilotReport({ plan: loaded.plan, planRel: loaded.rel, values: loaded.values, exported, exportName: 'export.csv',
-    slug, votes: store, today, git: repo.run, log: l => lines.push(l) });
+    slug, votes: store, today, git: repo.run, log: l => lines.push(l), ...(cap === undefined ? {} : { cap }) });
   return { out, lines, text: lines.join('\n'), store };
 }
 const line = (lines, start) => lines.find(l => l.startsWith(start)) || null;
@@ -544,20 +556,161 @@ async function main() {
     ...votes([['Good', 'up', '2026-08-20', 100]])];
   const vm = await run({ text: known, repo, store: voteStore(mixed) });
   check('only the store\'s own votes in the pilot\'s days count: another store\'s apart, days outside counted apart, a key of another layout counted apart',
-    [vm.out.bands.counts, line(vm.lines, '  Votes on days outside'), line(vm.lines, '  Keys not in the vote layout')],
+    [vm.out.bands.rawCounts, line(vm.lines, '  Votes on days outside'), line(vm.lines, '  Keys not in the vote layout')],
     [{ Strong: { up: 40, down: 10 }, Good: { up: 130, down: 20 }, Moderate: { up: 25, down: 35 }, Low: { up: 20, down: 60 } },
       '  Votes on days outside the pilot, not counted: 16.', '  Keys not in the vote layout, not counted: 1.']);
-  check('...a day that reached the cap of 100 is named: votes past it were dropped',
-    line(vm.lines, '  Days that reached'), '  Days that reached the daily cap of 100 votes: 2026-08-20 - votes past the cap were dropped, so those days are undercounted.');
-  check('...and the up share no longer falls band by band: said as read', line(vm.lines, '  As read'), '  As read, the up share falls from Strong to Low, band by band: no (shown, not tested).');
-  const few = await run({ text: known, repo, store: voteStore(votes([['Strong', 'up', '2026-08-10', 30], ['Low', 'down', '2026-08-10', 5]])) });
+  /* 2026-08-20 holds 108 votes: the spread's 8 and the 100 added (Good up). That day is flagged, whole, so the trusted
+     counts are the raw ones less that day's: Strong up 1, Good up 101 and down 1, Moderate 1 and 1, Low up 1 and down 2. */
+  check('...the day that reached the cap is flagged and left out whole: the trusted counts are the raw ones less that day\'s',
+    [vm.out.bands.counts, vm.out.bands.flagged.map(f => [f.day, f.votes, f.reasons.map(r => r.kind)])],
+    [{ Strong: { up: 39, down: 10 }, Good: { up: 29, down: 19 }, Moderate: { up: 24, down: 34 }, Low: { up: 19, down: 58 } },
+      [['2026-08-20', 108, ['cap', 'burst']]]]);
+  /* the store's usual day, by hand: the other 55 days of the window - 29 of the spread's days, and 26 with none */
+  const spreadDays = Array.from({ length: 30 }, (_, i) => STRONG_BEATS_LOW.filter(s => s[2] === addDay('2026-08-05', i)).reduce((a, s) => a + s[3], 0));
+  const others = [...spreadDays.filter((_, i) => i !== 15), ...Array(26).fill(0)].sort((a, b) => a - b);
+  const busy = others[Math.min(others.length - 1, Math.ceil(0.9 * others.length) - 1)];
+  check('...and the report says so, with the reasons',
+    vm.lines.filter(l => /^ {4}2026-08-20 /.test(l)),
+    ['    2026-08-20  108 votes - holds as many votes as the cap given to this report, 100, and the site kept no record of it, so votes past the cap may have been refused; ' +
+      `an unusual number: at least 20 votes and 5 times this store's busy day (${busy} votes, the 90th percentile of its other days)`]);
+  /* The cap in force, not the default (the fault in the report, found 2026-12-14): a day is named when it holds as
+     many votes as the cap the function was run with - B2B_VOTE_DAILY_CAP, whole numbers up to 100000, else 100. */
+  const capDays = async (cap, n) => (await run({ text: known, repo, cap, store: voteStore(votes([['Good', 'up', '2026-08-20', n]])) }));
+  const c50 = await capDays(50, 50);
+  const c49 = await capDays(50, 49);
+  const c200 = await capDays(200, 100);
+  const c200full = await capDays(200, 200);
+  const c100 = await capDays(100, 100);
+  check('a cap set below the default: a day at that cap is named - at 50, a day of 50 votes - and a day one short of it is not',
+    [c50.out.bands.capped, c49.out.bands.capped], [['2026-08-20'], []]);
+  check('a cap set above the default: a day of 100 votes is not named at a cap of 200, a day of 200 is; the default stays 100',
+    [c200.out.bands.capped, c200full.out.bands.capped, c100.out.bands.capped], [[], ['2026-08-20'], ['2026-08-20']]);
+  const capText = r => (r.out.bands.flagged[0] ? r.out.bands.flagged[0].reasons.filter(x => x.kind === 'cap').map(x => x.text) : null);
+  check('...and the report says which cap it compared against - 50 - and names no cap day at 200',
+    [capText(c50), capText(c200)],
+    [['holds as many votes as the cap given to this report, 50, and the site kept no record of it, so votes past the cap may have been refused'], []]);
+  /* A record the site leaves when a day reaches its cap (lib/b2b-votes.js): it names the day and the cap in force. Votes
+     taking themselves back together can leave a day below its cap, and a day at its cap may have lost nothing - keys of
+     votes cannot tell; the record can. */
+  const marked = async (extra, count = 99, over = {}) => run({ text: known, repo, store: voteStore([...votes([['Good', 'up', '2026-08-20', count]]), ...extra]), ...over });
+  const m99 = await marked([b2bVotes.cappedKey('test-shop', '2026-08-20', 100)]);
+  check('a day the site recorded as at its cap is named though it holds fewer votes - 99 of a cap of 100, as votes taking themselves back can leave it',
+    [m99.out.bands.capped, m99.out.bands.unread, capText(m99)],
+    [['2026-08-20'], 0, ['at its daily cap (cap 100, recorded by the site): votes past the cap are refused, so the day may be undercounted']]);
+  check('...a day of 99 with no record is not named for the cap, and the record is not a vote: not counted among them, nor among the keys of another layout',
+    [(await marked([])).out.bands.capped, m99.out.bands.rawCounts.Good.up, m99.out.voteTotals.Good], [[], 99, 99]);
+  const mOther = await marked([b2bVotes.cappedKey('test-shop', '2026-07-01', 100), b2bVotes.cappedKey('test-shop', '2026-10-01', 100), b2bVotes.cappedKey('other-shop', '2026-08-20', 100)]);
+  check('...a record of another store, or of a day outside the pilot, names nothing and is not counted anywhere',
+    [mOther.out.bands.capped, mOther.out.bands.unread, mOther.out.bands.outside], [[], 0, 0]);
+  const mTwo = await marked([b2bVotes.cappedKey('test-shop', '2026-08-20', 100), b2bVotes.cappedKey('test-shop', '2026-08-20', 50)]);
+  check('...a day recorded under two caps says both', capText(mTwo),
+    ['at its daily cap (cap 50 and 100, recorded by the site): votes past the cap are refused, so the day may be undercounted']);
+  check('...and a malformed record is a key of another layout, counted apart',
+    [(await marked(['votes/test-shop/capped/2026-08-20/abc', 'votes/test-shop/capped/2026-08-20'])).out.bands.unread], [2]);
+  check('...and with that day left out the trusted up share falls band by band (it did not, with the day in): said as read',
+    [line(vm.lines, '  As read'), vm.out.bands.rawCounts.Good.up / (vm.out.bands.rawCounts.Good.up + vm.out.bands.rawCounts.Good.down) > vm.out.bands.rawCounts.Strong.up / (vm.out.bands.rawCounts.Strong.up + vm.out.bands.rawCounts.Strong.down)],
+    ['  As read, the up share falls from Strong to Low, band by band: yes (shown, not tested).', true]);
+  const few = await run({ text: known, repo, store: voteStore(votes(spread([['Strong', 'up', 30], ['Low', 'down', 5]]))) });
   check('too few votes: the table shown, no result, and how many there are of how many',
     [few.out.bandResult, line(few.lines, '  RESULT: none - Strong')], [undefined, '  RESULT: none - Strong has 30 and Low 5 of the 40 votes each the plan needs.']);
-  const flat = await run({ text: known, repo, store: voteStore(votes([['Strong', 'up', '2026-08-10', 25], ['Strong', 'down', '2026-08-10', 25], ['Low', 'up', '2026-08-11', 24], ['Low', 'down', '2026-08-11', 26]])) });
-  const backwards = await run({ text: known, repo, store: voteStore(votes([['Strong', 'up', '2026-08-10', 10], ['Strong', 'down', '2026-08-10', 40], ['Low', 'up', '2026-08-11', 40], ['Low', 'down', '2026-08-11', 10]])) });
+  const flat = await run({ text: known, repo, store: voteStore(votes(spread([['Strong', 'up', 25], ['Strong', 'down', 25], ['Low', 'up', 24], ['Low', 'down', 26]]))) });
+  const backwards = await run({ text: known, repo, store: voteStore(votes(spread([['Strong', 'up', 10], ['Strong', 'down', 40], ['Low', 'up', 40], ['Low', 'down', 10]]))) });
   check('Strong against Low, the other two ways: no difference shown, and Low ahead - each followed by the methodology line',
     [flat.out.bandResult, backwards.out.bandResult, line(backwards.lines, '  Strong did not beat Low'), /^ {2}As read: not every band has votes/.test(line(flat.lines, '  As read') || '')],
     ['no difference shown', 'low', '  Strong did not beat Low: /methodology says so, and the method is revised.', true]);
+
+  /* ===================================================== the flagged days */
+  /* A day is flagged - left out of the trusted figures, kept in the raw ones - for its COUNT alone: the site recorded it at its
+     cap, or it holds an unusual number of votes (the day's own count against the store's other days; no time, no product,
+     nothing about the up or down split - a day is never left out for how its votes went, which is what the band check measures). */
+  const WINDOW = { firstDay: '2026-08-03', lastDay: '2026-09-27' };
+  const flagsOf = async (spec, { window = WINDOW, today = '2026-12-01', extra = [], cap = 100 } = {}) => {
+    const data = await report.readVotes(voteStore([...votes(spec), ...extra]), 'test-shop', window, { cap });
+    return report.flagDays(data, window, today).flagged.map(f => [f.day, f.votes, f.reasons.map(r => r.kind).join('+')]);
+  };
+  const everyDay = (n, days = 56, from = '2026-08-03') => Array.from({ length: days }, (_, i) => ['Good', 'up', addDay(from, i), n]);
+  const oneDay = (n, day = '2026-09-01') => ['Moderate', 'down', day, n];
+  check('the thresholds, named: at least 20 votes, 5 times the store\'s busy day (the 90th percentile of its other days), 7 other days to judge by',
+    [report.BURST_MIN_VOTES, report.BURST_RATIO, report.BURST_QUANTILE, report.BURST_MIN_OTHER_DAYS], [20, 5, 0.9, 7]);
+  /* The plan and the store guide state the rule the report applies: a number changed in one place and not the other is caught here. */
+  const planProse = fs.readFileSync(PLAN_DOC, 'utf8').replace(/\s+/g, ' ');
+  const guideProse = fs.readFileSync(path.join(ROOT, 'docs/B2B-INTEGRATION.md'), 'utf8').replace(/\s+/g, ' ');
+  check('the plan states the day rule with the report\'s own numbers, and that votes are not verified',
+    [planProse.includes(`it holds at least ${report.BURST_MIN_VOTES} votes and at least ${report.BURST_RATIO} times the store's busy day`),
+      planProse.includes(`once more than ${report.BURST_MIN_OTHER_DAYS} other days are known`), planProse.includes('**Votes are not verified.**'),
+      planProse.includes('Only trusted votes feed the band check'), planProse.includes('At most 100 votes a store a day are kept')],
+    [true, true, true, true, true]);
+  check('the plan no longer says a capped day\'s votes "were dropped" as a fact, and the store guide says a vote is not verified',
+    [/votes past it were dropped/.test(planProse), guideProse.includes('**A vote is not verified.**')], [false, true]);
+  check('a small store - no votes most days, 3 on others - is not flagged for a busy day of 19, and is for 20',
+    [await flagsOf([...everyDay(3, 20), oneDay(19)]), await flagsOf([...everyDay(3, 20), oneDay(20)])], [[], [['2026-09-01', 20, 'burst']]]);
+  const flatDays = (n, except = '2026-09-01') => everyDay(n).filter(s => s[2] !== except);
+  check('a store with 4 votes every day: busy day 4, so the line is 20 - a day of 19 passes, a day of 20 is flagged',
+    [await flagsOf([...flatDays(4), oneDay(19)]), await flagsOf([...flatDays(4), oneDay(20)])], [[], [['2026-09-01', 20, 'burst']]]);
+  check('a busy store, 25 votes every day: nothing under the cap is unusual - a day of 99 is not flagged, a day of 100 is, by the cap alone',
+    [await flagsOf([...flatDays(25), oneDay(99)]), await flagsOf([...flatDays(25), oneDay(100)])],
+    [[], [['2026-09-01', 100, 'cap']]]);
+  check('too few other days to judge by - a pilot of 5 days - a day of 40 is not flagged for its count',
+    await flagsOf([['Good', 'up', '2026-08-05', 40]], { window: { firstDay: '2026-08-03', lastDay: '2026-08-07' } }), []);
+  check('...8 days is enough: the same day is flagged', await flagsOf([['Good', 'up', '2026-08-05', 40]], { window: { firstDay: '2026-08-03', lastDay: '2026-08-10' } }),
+    [['2026-08-05', 40, 'burst']]);
+  check('a pilot still running is judged by the days so far (18 days in: busy day 8, the line 40), and a finished one by all of them (busy day 0, the line 20)',
+    [await flagsOf([...everyDay(8, 4), oneDay(30, '2026-08-20')], { today: '2026-08-20' }), await flagsOf([...everyDay(8, 4), oneDay(30, '2026-08-20')], { today: '2026-12-01' })],
+    [[], [['2026-08-20', 30, 'burst']]]);
+  /* An honest store whose days are uneven (2026-12-14): a spike 5 times the MEDIAN day is common from honest shoppers - a weekend, a
+     promotion - and must not be dropped. 56 days of 0 to 8 (median 3, 90th percentile 8), then a day of 25: the median rule flagged it. */
+  const uneven = [3, 0, 6, 2, 8, 1, 4, 7, 0, 2, 6, 3, 8, 1, 0, 5, 4, 2, 7, 3, 1, 6, 0, 8, 2, 4, 5, 1, 3, 8, 0, 2, 6, 4, 1, 7, 3, 5, 0, 2, 8, 4, 1, 6, 3, 0, 5, 2, 8, 1, 4, 7, 3, 0, 2];
+  const unevenVotes = uneven.map((n, i) => ['Good', 'up', addDay('2026-08-03', i), n]).filter(s => s[3]);
+  check('an honest store with uneven days (0 to 8, median 3): a day of 25 - over 5 times the median, under 5 times the busy day (8) - is not flagged; a day of 45 is',
+    [await flagsOf([...unevenVotes, oneDay(25, '2026-09-28')], { window: { firstDay: '2026-08-03', lastDay: '2026-09-28' } }), await flagsOf([...unevenVotes, oneDay(45, '2026-09-28')], { window: { firstDay: '2026-08-03', lastDay: '2026-09-28' } })],
+    [[], [['2026-09-28', 45, 'burst']]]);
+  /* noise: votes of a small store that wander, as a fixed list - 56 days of 0 to 9 - flag nothing */
+  const wander = [3, 0, 5, 2, 7, 1, 4, 9, 0, 2, 6, 3, 8, 1, 0, 5, 4, 2, 7, 3, 1, 6, 0, 9, 2, 4, 5, 1, 3, 8, 0, 2, 6, 4, 1, 7, 3, 5, 0, 2, 9, 4, 1, 6, 3, 0, 5, 2, 8, 1, 4, 7, 3, 0, 2, 6];
+  check('a small store whose days wander from 0 to 9 votes flags no day', await flagsOf(wander.slice(0, 56).map((n, i) => ['Good', 'up', addDay('2026-08-03', i), n]).filter(s => s[3])), []);
+  check('a day that is never flagged for how its votes went: all 19 of a day\'s votes up, in one band, under the line',
+    await flagsOf([...everyDay(3, 30), ['Low', 'up', '2026-09-05', 19]]), []);
+  check('the cap record names a day whatever it holds, with its caps; the cap given to the report only where there is no record',
+    [await flagsOf([['Good', 'up', '2026-08-20', 3]], { extra: [b2bVotes.cappedKey('test-shop', '2026-08-20', 3)] }),
+      await flagsOf([['Good', 'up', '2026-08-20', 3]], { cap: 3 })], [[['2026-08-20', 3, 'cap']], [['2026-08-20', 3, 'cap']]]);
+
+  /* the band check reads the trusted votes: a day of 90 forged-looking votes (45 Strong down, 45 Low up) flips the raw shares and not the trusted */
+  const forged = [...STRONG_BEATS_LOW, ['Strong', 'down', '2026-09-10', 45], ['Low', 'up', '2026-09-10', 45]];
+  const fg = await run({ text: known, repo, store: voteStore(votes(forged)) });
+  check('a day of 90 votes that would turn the band check round: flagged, left out of the trusted figures, in the raw ones',
+    [fg.out.bands.flagged.map(f => [f.day, f.votes, f.reasons.map(r => r.kind)]), fg.out.bands.rawCounts.Strong, fg.out.bands.rawCounts.Low,
+      fg.out.bands.counts.Strong, fg.out.bands.counts.Low],
+    [[['2026-09-10', 90, ['burst']]], { up: 40, down: 55 }, { up: 65, down: 60 }, { up: 40, down: 10 }, { up: 20, down: 60 }]);
+  check('...so the result is the trusted one - Strong matches drew a larger share - with the number of votes left out said',
+    [fg.out.bandResult, /^ {2}RESULT: Strong matches drew a larger share of up votes than Low ones - .* is wholly above zero\. \(90 votes on 1 flagged day left out\)$/.test(line(fg.lines, '  RESULT: Strong') || '')], ['strong', true]);
+  check('...the raw votes, for comparison, would have read the other way round: Strong up 40 of 95 (42.1%), Low up 65 of 125 (52.0%) - printed apart, deciding nothing',
+    [40 / 95 < 65 / 125, line(fg.lines, '  Strong     40 of 50'), fg.lines.filter(l => /^ {2}Strong {5}40 of 95 /.test(l)), line(fg.lines, '  Raw votes')],
+    [true, '  Strong     40 of 50          80.0%      ' + report.wilson(40, 50).map(v => `${(v * 100).toFixed(1)}%`).join(' to '),
+      ['  Strong     40 of 95          42.1%      ' + report.wilson(40, 95).map(v => `${(v * 100).toFixed(1)}%`).join(' to ')],
+      '  Raw votes, flagged days included - for comparison, deciding nothing:']);
+  check('...the report prints the raw and the trusted counts apart, and how many votes sit on flagged days',
+    [line(fg.lines, '  NOSE\'s votes for test-shop'), line(fg.lines, '  Flagged days'), line(fg.lines, '  90 of 330 raw votes')],
+    ['  NOSE\'s votes for test-shop, from the first day to the last (2026-08-03 to 2026-09-27, UTC): 330 raw votes, 240 trusted (90 votes on 1 flagged day left out).',
+      '  Flagged days - left out of the trusted figures; their votes stay in the raw ones:', '  90 of 330 raw votes (27.3%) are on flagged days.']);
+  const clean = await run({ text: known, repo });
+  check('no flagged day: the raw and the trusted are the same, and said, and no raw table is printed beside the trusted one',
+    [clean.out.bands.flagged, clean.out.bands.rawCounts, clean.out.bands.counts, line(clean.lines, '  Flagged days'), line(clean.lines, '  Raw votes'),
+      line(clean.lines, '  NOSE\'s votes for test-shop'), clean.lines.filter(l => /^ {2}Strong {5}/.test(l)).length],
+    [[], clean.out.bands.counts, clean.out.bands.counts, '  Flagged days: none - the raw and the trusted votes are the same.',
+      '  Raw votes: the same as the trusted ones.',
+      '  NOSE\'s votes for test-shop, from the first day to the last (2026-08-03 to 2026-09-27, UTC): 240 raw votes, 240 trusted.', 1]);
+  check('...and the votes are said to be unverified, in the plain words, on the report of a finished pilot, a run still going and a short one',
+    [clean, early, short].map(r => line(r.lines, '  Votes are not verified')),
+    Array(3).fill('  Votes are not verified: NOSE cannot tell a genuine vote from one sent by anyone who holds the store\'s public key, so a vote is a count and never proof of who sent it.'));
+  const needs = await run({ text: known, repo, store: voteStore(votes([...spread([['Strong', 'up', 30], ['Low', 'down', 30]]), ['Strong', 'up', '2026-09-10', 60], ['Low', 'down', '2026-09-10', 60]])) });
+  check('the plan\'s votes per band are counted on the trusted votes: 90 raw in each band, 30 trusted of the 40 needed - none, and the raw counts beside it',
+    line(needs.lines, '  RESULT: none'), '  RESULT: none - Strong has 30 and Low 30 trusted votes of the 40 each the plan needs (raw: 90 and 90; 1 flagged day left out).');
+  const runningFlags = await run({ text: known, repo, today: '2026-09-27', store: voteStore(votes(forged)) });
+  check('a run still going shows the raw and trusted counts and no rate - no percent sign anywhere in it',
+    [line(runningFlags.lines, '  votes'), /%|up share/.test(runningFlags.text)],
+    ['  votes      raw Strong 95, Good 50, Moderate 60, Low 125; trusted Strong 50, Good 50, Moderate 60, Low 80 (1 flagged day left out) - the band check needs 40 each in Strong and Low', false]);
+  check('...and the object holds the counts and the flagged days, and still no result',
+    [runningFlags.out.votes.raw, runningFlags.out.votes.trusted, runningFlags.out.votes.flagged.map(f => f.day), runningFlags.out.bands, runningFlags.out.bandText],
+    [{ Strong: 95, Good: 50, Moderate: 60, Low: 125 }, { Strong: 50, Good: 50, Moderate: 60, Low: 80 }, ['2026-09-10'], undefined, undefined]);
 
   /* ================================================ the command line */
   const tree = tmp('nose-pilot-tree-');
@@ -616,7 +769,7 @@ exports.getStore = o => {
   check('no effect wording in the plan, the export format, the report or the sample-size script',
     files.map(([f, s]) => [f, wordsIn(s)]).filter(([, w]) => w.length), []);
   check('...nor in anything the report or the sample-size script printed',
-    [a.text, nul.text, short.text, vm.text, backwards.text, end.stdout, s1.stdout, means1.stdout].flatMap(wordsIn), []);
+    [a.text, nul.text, short.text, vm.text, backwards.text, fg.text, needs.text, runningFlags.text, clean.text, end.stdout, s1.stdout, means1.stdout].flatMap(wordsIn), []);
   const plan = files[0][1];
   check('the plan template has every part the pilot needs, and the line "published either way"',
     ['## 1. Store and dates', '## 2. How the page assigns groups', '## 3. The primary metric', '## 4. Secondary metrics',
@@ -635,7 +788,7 @@ exports.getStore = o => {
   check('the report\'s code writes nothing: no file call that writes, no Blobs write or delete, no SQL',
     /writeFile|appendFile|mkdir|unlink|rmSync|renameSync|copyFile|createWriteStream|\.set(JSON)?\(|\.delete\(|removeStoreVotes|record\(|\b(insert|update|delete)\s+(into|from)\b/i.test(code), false);
   check('...and asks Blobs for one thing: the store\'s vote keys', (code.match(/b2bVotes\.\w+/g) || []).filter((v, i, all) => all.indexOf(v) === i).sort(),
-    ['b2bVotes.BANDS', 'b2bVotes.DEFAULT_DAILY_CAP', 'b2bVotes.VOTES', 'b2bVotes.open', 'b2bVotes.storePrefix', 'b2bVotes.storeVoteKeys']);
+    ['b2bVotes.BANDS', 'b2bVotes.CAPPED', 'b2bVotes.VOTES', 'b2bVotes.dailyCap', 'b2bVotes.open', 'b2bVotes.storePrefix', 'b2bVotes.storeVoteKeys']);
 
   for (const d of [before.dir, lateRepo.dir, small.dir, repo.dir, loose.dir, origin.dir, shallow, nogit, tree]) fs.rmSync(d, { recursive: true, force: true });
 

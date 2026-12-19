@@ -2535,3 +2535,4 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [Events a store can count, and the pilot report as a page, 2026-12-05](docs/handoff/14-records.md#events-a-store-can-count-and-the-pilot-report-as-a-page-2026-12-05)
 - [What the pilot counts, written down, 2026-12-05](docs/handoff/14-records.md#what-the-pilot-counts-written-down-2026-12-05)
 - [One store never reaches another: a test of the boundaries, 2026-12-07](docs/handoff/14-records.md#one-store-never-reaches-another-a-test-of-the-boundaries-2026-12-07)
+- [Votes: capped days, raw and trusted counts, flagged days, a cap alert, 2026-12-14](docs/handoff/14-records.md#votes-capped-days-raw-and-trusted-counts-flagged-days-a-cap-alert-2026-12-14)
