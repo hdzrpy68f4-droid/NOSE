@@ -1,62 +1,61 @@
-// Confirm a new account's email address: the code from the confirmation link,
-// or (since 2026-11-25) the six-digit code from the same email, typed on
-// /account/.
+// Confirm a new account's email address, by the code from the confirmation
+// email (6 to 10 digits; the accounts project's "Email OTP Length" decides).
+// The code reaches this function two ways, and both are the same request:
+// typed on /account/, or carried by the email's link - since 2026-12-14 that
+// link is https://nose-app.com/account/confirmed/#code=<code>&type=signup, and
+// the page asks for the address and the password, then sends them with the
+// code (13-records, "Email links carry the code"). A browser sends nothing
+// after "#" to a server, so the code is in no request log; the page sends it
+// only when the person presses the button, so an email scanner that opens the
+// link first does not use the code up.
 //
-// Since 2026-11-16 (PARSER-HANDOFF s13, "Email links that come to NOSE").
-// Until then the confirmation email's link went to Supabase's own site, which
-// checked it and sent the browser on to /account/confirmed/. Now the email's
-// link is /account/confirmed/#token_hash=...&type=signup on this site. A
-// browser sends nothing after "#" to a server, so the code is in no request
-// log; the page sends it here when the person presses the button - so an
-// email scanner that opens the link first does not use the code up, and the
-// person's browser never visits Supabase.
-// Here, for { token_hash }:
-//   1. The try is counted, 20 an hour for the whole site (linkTryAllowed, since
-//      2026-12-08); then Supabase checks it (POST /verify, type signup). A used,
-//      expired or made-up one is refused with one plain sentence.
-//   2. Supabase answers a good code with a session of its own. NOSE signs
-//      people in with its own sessions, so that one is ended at once (POST
-//      /logout, scope global) and the person signs in with their password.
-//      No cookie is read or set on this path.
+// Until 2026-12-14 the link carried Supabase's token_hash, which is a hash of
+// the address and the same short code: whoever could try hashes could try
+// codes, and NOSE could only count those tries for the whole site, which
+// switched every link off for everyone (SV-04). A body with a token_hash is
+// now refused at once and Supabase is never asked.
+//
 // For { email, code, password } (13-records, "Six-digit email codes on
 // /account/" and "A code sets the password typed with it"):
-//   1. The password, the one typed to sign up or to sign in, is asked for
-//      before anything is counted: without it no try is used.
+//   1. The code's shape and the address are checked, then the password (the
+//      one typed to sign up or to sign in, or on the confirmation page), before
+//      anything is counted: a wrong shape, a short password or no password
+//      uses no try.
 //   2. Every try is counted for the address, whether or not it has an account
 //      ('code' bucket, five an hour, shared with auth-reset-finish), before
 //      Supabase is asked. Over the count, Supabase is not asked. The count is
 //      strict (rateLimit's strict option): a lost race or a store that fails
-//      refuses the try. Then the whole site's brake, 300 tries an hour from
-//      all addresses together (codeTryAllowed in lib/auth.js).
+//      refuses the try. Then the whole site's count (codeTryAllowed in
+//      lib/auth.js).
 //   3. Supabase checks the code (POST /verify, type signup, email, token).
 //   4. The account must end with this person's password. Supabase keeps the
 //      first one given for an address not yet confirmed, which need not be
-//      theirs. A sign-in with it is tried; if refused, it is set (PUT /user).
-//   5. Supabase's session is ended as above, every NOSE session of the account
-//      is destroyed, and the person is signed in to NOSE at once (the owner's
-//      decision), as auth-login.js does it: any session this browser had is
-//      destroyed and a new one set. If step 4 failed, nobody is signed in and
-//      the person is sent to "Forgot password".
+//      theirs (so an email link no longer confirms with whatever password the
+//      first sign-up chose: SV-07). A sign-in with it is tried; if refused, it
+//      is set (PUT /user).
+//   5. Supabase's session is ended (POST /logout, scope global), every NOSE
+//      session of the account is destroyed, and the person is signed in to NOSE
+//      at once (the owner's decision), as auth-login.js does it: any session
+//      this browser had is destroyed and a new one set. If step 4 failed,
+//      nobody is signed in and the person is sent to "Forgot password".
 //   A wrong, expired or wrong-shaped code, an address with no account and a
 //   try over the count all get the one same answer (codeRefused).
 // Nothing is kept but the count: no code, no password, no address. Console
 // lines name a step and a status, never the address.
 
 import {
-  gotrue, readJsonBody, fromThisSite, crossSite, TOKEN_HASH, OTP_CODE,
-  isEmail, isPassword, normaliseEmail, codeTryAllowed, codeRefused, linkTryAllowed,
+  gotrue, readJsonBody, fromThisSite, crossSite, OTP_CODE,
+  isEmail, isPassword, normaliseEmail, codeTryAllowed, codeRefused,
   readSession, destroySession, destroyAllSessions, createSession, sessionCookie,
 } from '../lib/auth.js';
 import { json, methodNotAllowed } from '../lib/http.js';
 
-const EXPIRED = {
+/* A body with a token_hash - a page cached from before 2026-12-14, or a call
+   made by hand. `error` stays 'link-expired' because that older page reads it
+   to say "expired"; the sentence is for anything else. Supabase is not asked. */
+const OLD_LINK = {
   error: 'link-expired',
-  message: 'This confirmation link has expired or was already used. Try signing in; if your address is not confirmed yet, signing up again with it sends a new link.',
-};
-/* Links are counted for the whole site (since 2026-12-08, linkTryAllowed). */
-const LINKS_BUSY = {
-  error: 'rate-limited',
-  message: 'Email links cannot be checked just now. Try again a little later, or type the code from the same email on the account page.',
+  message: 'This link is from an older email and cannot be used here. Open the newest email, or use “Create account” again on the account page for a new one, and type the code from it.',
 };
 /* A page opened before this was asked for sends none. */
 const NO_PASSWORD = {
@@ -74,25 +73,8 @@ export default async (request) => {
 
   const body = await readJsonBody(request);
   if (!body.ok) return json({ error: 'rejected', reason: body.reason }, 400);
-  const tokenHash = body.data.token_hash;
-  if (tokenHash === undefined && (body.data.code !== undefined || body.data.email !== undefined)) return byCode(request, body.data);
-  if (typeof tokenHash !== 'string' || !TOKEN_HASH.test(tokenHash)) return json(EXPIRED, 400);
-  if (!(await linkTryAllowed())) return json(LINKS_BUSY, 429);
-
-  const verified = await gotrue('/verify', { body: { type: 'signup', token_hash: tokenHash } });
-  if (verified.networkError) {
-    console.error('[auth-confirm] supabase unreachable', verified.networkError);
-    return json({ error: 'unavailable' }, 503);
-  }
-  const accessToken = verified.ok && verified.data && verified.data.access_token;
-  if (!accessToken) return json(EXPIRED, 400);
-
-  // The address is confirmed; ending Supabase's session is tidying, so a
-  // failure here is logged and the person is still told it is confirmed.
-  const out = await gotrue('/logout?scope=global', { method: 'POST', accessToken });
-  if (!out.ok) console.warn('[auth-confirm] supabase logout refused', { status: out.status });
-
-  return json({ status: 'confirmed', message: 'Your email address is confirmed. Sign in with it and your password.' }, 200);
+  if (body.data.token_hash !== undefined) return json(OLD_LINK, 400);
+  return byCode(request, body.data);
 };
 
 async function byCode(request, d) {

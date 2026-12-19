@@ -16,6 +16,13 @@
 
   function $(id) { return document.getElementById(id); }
 
+  /* The codes in the confirmation and reset emails: 6 to 10 digits (the
+     accounts project's "Email OTP Length" decides; the server takes the same
+     range, so the dashboard setting can change without a deploy). Spaces in a
+     pasted code are dropped; anything else is not sent. */
+  var CODE = /^\d{6,10}$/;
+  function codeIn(id) { return $(id).value.replace(/\s+/g, ''); }
+
   function show(el, visible) {
     if (el) el.hidden = !visible;
   }
@@ -122,12 +129,10 @@
     $('tab-login').addEventListener('click', function () { selectTab('login'); });
     $('tab-signup').addEventListener('click', function () { selectTab('signup'); });
 
-    /* The six-digit codes in the confirmation and reset emails, typed here
-       (since 2026-11-25; 13-records, "Six-digit email codes on /account/").
-       The email's link still works as before. Spaces in a pasted code are
-       dropped; anything but six digits is not sent. */
-    function codeIn(id) { return $(id).value.replace(/\s+/g, ''); }
-    var SIX = /^\d{6}$/;
+    /* The codes in the confirmation and reset emails, typed here (since
+       2026-11-25; 13-records, "Six-digit email codes on /account/"). The
+       email's link carries the same code to /account/reset/ and
+       /account/confirmed/ (since 2026-12-14). */
     var codeEmail = '';    // the address a sign-up code is for
     var codePassword = ''; // the password typed with it; sent with the code, held nowhere else
     var resetEmail = '';   // the address a reset code is for
@@ -249,7 +254,7 @@
             // resistance the endpoint was written to provide.
             message($('signup-message'), '', null);
             showSignupCode(email, password,
-              (res.data && res.data.message) || 'Check your email for a six-digit code, or use the link in it.',
+              (res.data && res.data.message) || 'Check your email for a code, or use the link in it.',
               'ok');
             // If confirmation is disabled server-side a session already exists.
             setTimeout(refresh, 600);
@@ -266,8 +271,8 @@
       var btn = $('signup-code-submit');
       if (btn.disabled) return;
       var code = codeIn('signup-code-input');
-      if (!SIX.test(code)) {
-        message($('signup-code-message'), 'Enter the six-digit code from the email.', 'error');
+      if (!CODE.test(code)) {
+        message($('signup-code-message'), 'Enter the code from the email.', 'error');
         return;
       }
       message($('signup-code-message'), '', null);
@@ -317,7 +322,7 @@
         show($('reset-code'), true);
         $('reset-code-sent').textContent = 'Enter the code from the email to ' + email + ', and a new password.';
         message($('reset-code-message'),
-          (res.data && res.data.message) || 'If that address has an account, an email with a six-digit code is on its way.',
+          (res.data && res.data.message) || 'If that address has an account, an email with a code is on its way.',
           'ok');
         $('reset-code-input').focus();
       });
@@ -329,8 +334,8 @@
       if (btn.disabled) return;
       var code = codeIn('reset-code-input');
       var password = $('reset-password').value;
-      if (!SIX.test(code)) {
-        message($('reset-code-message'), 'Enter the six-digit code from the email.', 'error');
+      if (!CODE.test(code)) {
+        message($('reset-code-message'), 'Enter the code from the email.', 'error');
         return;
       }
       if (password.length < 10) {
@@ -419,36 +424,68 @@
     refresh();
   }
 
-  /* /account/reset/: finish a password reset (since 2026-11-14; PARSER-HANDOFF
-     s13, "A password reset that finishes"). The reset email's link carries
-     ?token_hash=...&type=recovery. The code is read once and taken out of the
-     address at once, so it stays in neither the history nor a Referer; it is
-     sent only when the person presses the button, so an email scanner that
-     opens the link first does not use it up. */
-  function initReset() {
-    var params = new URLSearchParams(location.search);
+  /* What an email's link carries (since 2026-12-14; 13-records, "Email links
+     carry the code"): https://nose-app.com/account/<page>/#code=<code>&type=<type>.
+     The code is after "#", which a browser never sends to a server, so it is
+     in no request log; it is read once and taken out of the address at once,
+     so it stays in neither the history nor a Referer. Nothing is sent until
+     the person presses the button, so an email scanner that opens the link
+     does not use the code up. The address is NOT in the link (a "+" in an
+     address would turn into a space): the person types it.
+       code    a link of the new kind, 6 to 10 digits
+       older   a link from an email sent before: it carries a hash of the code
+               (token_hash) or Supabase's own session (access_token). Neither is
+               sent anywhere - the server refuses a token_hash - and the code is
+               written in that email's text, so the page asks for it.
+       session Supabase's session, as the older kind of link brings it */
+  function readLink(type) {
     var hash = new URLSearchParams(location.hash.replace(/^#/, ''));
-    var tokenHash = params.get('type') === 'recovery' ? params.get('token_hash') : null;
-    /* Since 2026-11-16 the email's link carries the code after "#", which a
-       browser never sends to a server. */
-    if (!tokenHash && hash.get('type') === 'recovery') tokenHash = hash.get('token_hash') || null;
-    /* Supabase's default email comes back with its session after "#". */
-    var accessToken = !tokenHash && hash.get('type') === 'recovery' ? hash.get('access_token') : null;
+    var query = new URLSearchParams(location.search);
+    var right = hash.get('type') === type || query.get('type') === type;
+    var code = right ? (hash.get('code') || '') : '';
+    if (!CODE.test(code)) code = '';
+    var session = right && !!hash.get('access_token');
+    var older = right && !code && (!!hash.get('token_hash') || !!query.get('token_hash'));
     if (location.search || location.hash) history.replaceState(null, '', location.pathname);
-    if (!tokenHash && !accessToken) {
+    return { code: code, older: older, session: session, hash: hash, query: query };
+  }
+
+  /* /account/reset/ (since 2026-11-14; PARSER-HANDOFF s13, "A password reset
+     that finishes"): the address, the code and the new password go to
+     auth-reset-finish when the button is pressed - the same request as a code
+     typed on /account/. */
+  function initReset() {
+    var link = readLink('recovery');
+    var older = link.older || link.session;
+    if (!link.code && !older) {
       show($('newpass-form'), false);
       show($('newpass-nolink'), true);
       return;
     }
+    show($('newpass-older'), !link.code);
+    $('newpass-code').value = link.code;
+    $('newpass-email').focus();
     $('newpass-submit').addEventListener('click', function () {
       var btn = $('newpass-submit');
+      if (btn.disabled) return;
+      var email = $('newpass-email').value.trim();
+      var code = codeIn('newpass-code');
       var password = $('newpass-password').value;
+      if (!email) {
+        message($('newpass-message'), 'Enter the email address the code was sent to.', 'error');
+        return;
+      }
+      if (!CODE.test(code)) {
+        message($('newpass-message'), 'Enter the code from the email.', 'error');
+        return;
+      }
       if (password.length < 10) {
         message($('newpass-message'), 'Use at least 10 characters.', 'error');
         return;
       }
+      message($('newpass-message'), '', null);
       busy(btn, true, 'Setting…');
-      post('/auth-reset-finish', tokenHash ? { token_hash: tokenHash, password: password } : { access_token: accessToken, password: password }).then(function (res) {
+      post('/auth-reset-finish', { email: email, code: code, password: password }).then(function (res) {
         busy(btn, false);
         if (res.ok) {
           $('newpass-password').value = '';
@@ -467,44 +504,56 @@
   }
 
   /* /account/confirmed/ (since 2026-11-15, PARSER-HANDOFF s13, "A confirmation
-     page"). Since 2026-11-16 ("Email links that come to NOSE") the email's
-     link is #token_hash=...&type=signup on this site: the code is read once,
-     taken out of the address at once, and sent to auth-confirm only when the
-     person presses the button, so an email scanner that opens the link first
-     does not use it up. An email sent before that day passes through
-     Supabase, which sends the browser here with its session after "#" - or
-     an error; NOSE signs people in with its own sessions, so that session is
-     dropped, sent nowhere, and the page says which it was. */
+     page"). Since 2026-12-14 the email's link carries the code (readLink), and
+     the page asks for the address and the password too: the same request as a
+     code typed on /account/, which signs the person in at once and puts the
+     password they typed on the account. An email sent before 2026-11-16 passes
+     through Supabase, which sends the browser here with its session after "#"
+     - or an error; NOSE signs people in with its own sessions, so that session
+     is dropped, sent nowhere, and the page says which it was. */
   function initConfirmed() {
-    var hash = new URLSearchParams(location.hash.replace(/^#/, ''));
-    var ok = hash.get('type') === 'signup' && !!hash.get('access_token');
+    var link = readLink('signup');
+    var ok = link.session;
     /* Supabase writes a failed link's error after "#", and may write it
        after "?" as well; either one is enough. */
-    var query = new URLSearchParams(location.search);
-    /* The email's link carries the code after "#", which a browser never
-       sends to a server; after "?" is read as well. */
-    var tokenHash = hash.get('type') === 'signup' ? hash.get('token_hash') : null;
-    if (!tokenHash && query.get('type') === 'signup') tokenHash = query.get('token_hash');
-    var failed = !ok && !!(hash.get('error') || hash.get('error_code') || query.get('error') || query.get('error_code'));
-    if (location.search || location.hash) history.replaceState(null, '', location.pathname);
-    if (tokenHash) {
+    var failed = !ok && !!(link.hash.get('error') || link.hash.get('error_code') || link.query.get('error') || link.query.get('error_code'));
+    if (!ok && (link.code || link.older)) {
       show($('confirmed-nolink'), false);
       show($('confirmed-signin'), false);
       show($('confirmed-ask'), true);
+      show($('confirmed-older'), !link.code);
+      $('confirmed-code').value = link.code;
+      $('confirmed-email').focus();
       $('confirmed-submit').addEventListener('click', function () {
         var btn = $('confirmed-submit');
+        if (btn.disabled) return;
+        var email = $('confirmed-email').value.trim();
+        var code = codeIn('confirmed-code');
+        var password = $('confirmed-password').value;
+        if (!email) {
+          message($('confirmed-message'), 'Enter the email address you signed up with.', 'error');
+          return;
+        }
+        if (!CODE.test(code)) {
+          message($('confirmed-message'), 'Enter the code from the email.', 'error');
+          return;
+        }
+        if (password.length < 10) {
+          message($('confirmed-message'), 'Use at least 10 characters.', 'error');
+          return;
+        }
+        message($('confirmed-message'), '', null);
         busy(btn, true, 'Confirming…');
-        post('/auth-confirm', { token_hash: tokenHash }).then(function (res) {
+        post('/auth-confirm', { email: email, code: code, password: password }).then(function (res) {
           busy(btn, false);
-          var expired = !res.ok && res.data && res.data.error === 'link-expired';
-          if (!res.ok && !expired) {
-            message($('confirmed-message'), 'Your address could not be confirmed just now. Try again in a moment.', 'error');
+          if (res.ok) {
+            $('confirmed-password').value = '';
+            show($('confirmed-ask'), false);
+            show($('confirmed-done'), true);
             return;
           }
-          show($('confirmed-ask'), false);
-          show($('confirmed-ok'), res.ok);
-          show($('confirmed-failed'), expired);
-          show($('confirmed-signin'), true);
+          message($('confirmed-message'),
+            (res.data && res.data.message) || 'Your address could not be confirmed just now. Try again in a moment.', 'error');
         });
       });
       return;

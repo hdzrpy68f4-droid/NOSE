@@ -56,11 +56,26 @@
     <div class="acct-card" id="panel-confirmed">
       <h2 id="confirmed-title">Email confirmation</h2>
       <div id="confirmed-ask" hidden>
-        <p>Press the button to confirm the email address of your NOSE account.</p>
+        <p>Type your email address, the code from the email and your password, then press the button to confirm the email address of your NOSE account and sign in.</p>
+        <p id="confirmed-older" hidden>This link is from an older email. Its code is written in the email itself: type that code below.</p>
+        <div class="acct-field">
+          <label for="confirmed-email">Email</label>
+          <input type="email" id="confirmed-email" name="email" autocomplete="email" spellcheck="false" required>
+        </div>
+        <div class="acct-field">
+          <label for="confirmed-code">Code from the email</label>
+          <input type="text" id="confirmed-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="14" pattern="\d{6,10}" spellcheck="false" required>
+        </div>
+        <div class="acct-field">
+          <label for="confirmed-password">Password</label>
+          <input type="password" id="confirmed-password" name="password" autocomplete="current-password" minlength="10" aria-describedby="confirmed-password-hint" required>
+          <p class="acct-hint" id="confirmed-password-hint">The password you chose when you signed up. If you are not sure of it, choose one now (at least 10 characters): it becomes the password of this account.</p>
+        </div>
         <p class="acct-message" id="confirmed-message" role="status" aria-live="polite" hidden></p>
         <p><button class="button button-primary" id="confirmed-submit" type="button">Confirm email address</button></p>
       </div>
       <p id="confirmed-ok" hidden>Your email address is confirmed. Sign in with it and your password.</p>
+      <p id="confirmed-done" hidden>Your email address is confirmed and you are signed in. <a class="button button-primary" href="/account/">Go to your account</a></p>
       <p id="confirmed-failed" hidden>This confirmation link has expired or was already used. Try signing in; if your address is not confirmed yet, signing up again with it sends a new link.</p>
       <p id="confirmed-nolink">This page needs the link from your confirmation email.</p>
       <p id="confirmed-signin"><a class="button button-primary" href="/account/">Go to sign in</a></p>
@@ -83,7 +98,7 @@
     </div>
   </footer>
 <!-- /nose:footer -->
-<script src="/js/account.23b301f0.js" defer></script>
+<script src="/js/account.b50ed1f4.js" defer></script>
 <script src="/js/menu.6e9f8bdc.js" defer></script>
 </body>
 </html>

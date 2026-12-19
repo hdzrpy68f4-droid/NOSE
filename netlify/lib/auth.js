@@ -116,14 +116,17 @@ export const isPassword = (v) => typeof v === 'string' && v.length >= 10 && v.le
    toString is not a function, which a request body can send. */
 export const normaliseEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 
-/* The shape of the one-time code in an email link (Supabase's token_hash).
-   One of the wrong shape never reaches Supabase. */
-export const TOKEN_HASH = /^[A-Za-z0-9_-]{16,256}$/;
-
-/* The six-digit code in the same emails (Supabase's {{ .Token }}, since
-   2026-11-25), typed on /account/. Typed codes and email links are counted
-   (the 'code', 'codesite' and 'linksite' buckets). */
-export const OTP_CODE = /^\d{6}$/;
+/* The code in the same emails (Supabase's {{ .Token }}, since 2026-11-25),
+   typed on /account/: 6 to 10 digits, since 2026-12-14. The accounts project's
+   "Email OTP Length" setting (Authentication -> Sign In / Providers -> Email)
+   decides how many, and Supabase allows 6 to 10 (its configuration.go, an
+   out-of-range value becomes 6). Accepting the whole range here lets the
+   owner raise that setting - or lower it again, which is the whole rollback -
+   without another deploy. A code of another shape never reaches Supabase and
+   uses no try. Every try is counted, whether it was typed or came in the email's
+   link (since 2026-12-14 the link carries this same code, not Supabase's
+   token_hash): the 'code' and 'codesite' buckets. */
+export const OTP_CODE = /^\d{6,10}$/;
 
 // An auth request's body: a JSON object of at most 4096 characters, read by
 // http.js's readJsonBody - the beacons' reader too, each with its own limit.
@@ -306,7 +309,7 @@ export async function purgeExpiredSessions(now = Date.now()) {
  * login, signup and reset, where a password or an email stands behind it.
  *
  * `strict: true` (since 2026-11-25) is for the counts that guard an emailed
- * code or link ('code', 'codesite', 'linksite'): the record is read with its etag and the new
+ * code ('code', 'codesite'): the record is read with its etag and the new
  * count written only if nobody wrote in between (onlyIfNew when there was no
  * record, onlyIfMatch on its etag when there was, an ended window included).
  * A lost race, a read or a write that throws, or a write that comes back
@@ -323,17 +326,15 @@ export async function purgeExpiredSessions(now = Date.now()) {
  * (purgeExpiredThrottles, run by sessions-purge.js), and deleting an account
  * deletes its address's records (deleteThrottles). Security audit item 14.
  */
-/* 'code' (since 2026-11-25) counts tries of an email's six-digit code, in
+/* 'code' (since 2026-11-25) counts tries of an email's code, in
    auth-confirm and auth-reset-finish together. Every call to Supabase comes
    from Netlify, so Supabase's own per-IP limit does not slow a guesser; this
    count is what does. */
-export const THROTTLE_BUCKETS = Object.freeze({ login: 900, signup: 3600, reset: 3600, code: 3600, codesite: 3600, linksite: 3600 });
+export const THROTTLE_BUCKETS = Object.freeze({ login: 900, signup: 3600, reset: 3600, code: 3600, codesite: 3600 });
 /* 'codesite' (since 2026-11-25) is one count for the whole site: every code
    try from every address together. It holds no address, so deleting an
    account has nothing in it to delete. */
 const SITE_BUCKET = 'codesite';
-/* 'linksite' (since 2026-12-08) is the same for the email's links. */
-const LINK_BUCKET = 'linksite';
 const plainDigest = (identity) => createHash('sha256').update(String(identity)).digest('hex').slice(0, 32);
 const throttleDigest = (identity) => {
   const secret = process.env.NOSE_THROTTLE_SECRET;
@@ -384,27 +385,21 @@ export async function deleteThrottles(email) {
   const digests = [...new Set([throttleDigest(email), plainDigest(email)])];
   for (const digest of digests)
     for (const bucket of Object.keys(THROTTLE_BUCKETS))
-      if (bucket !== SITE_BUCKET && bucket !== LINK_BUCKET) await store.delete(`rl/${bucket}/${digest}`);
+      if (bucket !== SITE_BUCKET) await store.delete(`rl/${bucket}/${digest}`);
 }
 
 /**
- * May this six-digit code try go to Supabase? Five an hour per address, then
+ * May this code try go to Supabase? Five an hour per address, then
  * a brake for the whole site: 300 tries an hour from all addresses together.
  * The per-address count alone lets someone guess across many addresses at
  * once; past the brake every code is refused until the hour ends. The email's
- * link has a count of its own (linkTryAllowed). Both counts are strict (fail closed). The site
+ * link carries the same code and goes through this same count, one try each:
+ * there is no count of links. Both counts are strict (fail closed). The site
  * count is asked only once the address's own count allows the try.
  */
 export const codeTryAllowed = async (email) =>
   (await rateLimit('code', email, { limit: 5, windowSeconds: 3600, strict: true }))
   && rateLimit(SITE_BUCKET, 'all', { limit: 300, windowSeconds: 3600, strict: true });
-
-/**
- * May this email link's token_hash go to Supabase? Twenty an hour for the
- * whole site (since 2026-12-08), strict, like the code counts.
- */
-export const linkTryAllowed = () =>
-  rateLimit(LINK_BUCKET, 'all', { limit: 20, windowSeconds: 3600, strict: true });
 
 /**
  * Delete every throttle record whose window has ended, and every record that
@@ -442,11 +437,11 @@ export const palateStore = () => strongStore(PALATES_STORE);
 export const tooMany = () =>
   json({ error: 'rate-limited', message: 'Too many attempts. Wait a few minutes and try again.' }, 429);
 
-/* One answer for a six-digit code that is wrong, expired, of the wrong shape,
+/* One answer for a code that is wrong, expired, of the wrong shape,
    for an address with no account, or past the 'code' throttle (since
    2026-11-25): none of them may tell a caller which it was. */
 export const codeRefused = () =>
-  json({ error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email, or use the link in it. After five tries, wait an hour.' }, 400);
+  json({ error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.' }, 400);
 
 export const unauthenticated = () =>
   json({ error: 'unauthenticated' }, 401, { 'set-cookie': clearedCookie() });

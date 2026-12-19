@@ -33,10 +33,10 @@ import { json, methodNotAllowed } from '../lib/http.js';
 const CONFIRM_PAGE = 'https://nose-app.com/account/confirmed/';
 
 // Deliberately identical for every outcome. Since 2026-11-25 the email
-// carries a six-digit code beside its link, typed on /account/ (auth-confirm).
+// carries a code beside its link, typed on /account/ (auth-confirm).
 const NEUTRAL = {
   status: 'submitted',
-  message: 'Check your email for a six-digit code, or use the link in it.',
+  message: 'Check your email for a code, or use the link in it.',
 };
 
 /* Netlify's rate limit at its edge, counted per IP address over 60 seconds,

@@ -26,7 +26,7 @@
  *   - palate-sync: 401 without a session; the limits; one user never reads
  *     another's
  *   - reset: one reply whether or not the address exists
- *   - six-digit codes (since 2026-11-25): a right one confirms and signs in,
+ *   - codes of 6 to 10 digits (since 2026-11-25; the length since 2026-12-14): a right one confirms and signs in,
  *     or sets a new password; wrong, unknown address, wrong shape and the
  *     sixth try in an hour get one answer, and the sixth never reaches
  *     Supabase; a short password uses no try
@@ -185,6 +185,7 @@ async function call(handler, method, body, cookie, extra = {}) {
   return { status: value.status, data, cookie: value.headers.get('set-cookie'), headers: sentHeaders, lines };
 }
 const sessionOf = r => (/^nose_session=([^;]+);/.exec(r.cookie || '') || [])[1] || null;
+const answer0 = x => JSON.stringify([x.status, x.data, x.cookie]);
 
 async function main() {
   const blobs = makeBlobs();
@@ -228,7 +229,7 @@ async function main() {
   check('signup: refused for a body that is not an object', [r.status, r.data], [400, { error: 'rejected', reason: 'not-an-object' }]);
   check('signup: none of those reached Supabase', supa.calls.length, 0);
 
-  const NEUTRAL = { status: 'submitted', message: 'Check your email for a six-digit code, or use the link in it.' };
+  const NEUTRAL = { status: 'submitted', message: 'Check your email for a code, or use the link in it.' };
   const fresh = await call(signup, 'POST', { email: ' New@Example.test ', password: PASSWORD, ageAttested: true });
   const sent = supa.calls.at(-1);
   check('signup: the call to Supabase is POST /auth/v1/signup with the address trimmed and lower-cased',
@@ -341,9 +342,10 @@ async function main() {
     put('rl/reset/' + 'd'.repeat(32), { start: Date.now() - 61 * 60e3, count: 1 });
     put('rl/other/' + 'e'.repeat(32), { start: Date.now(), count: 1 });
     put('rl/login/' + 'f'.repeat(32), 'not a record');
+    put('rl/linksite/' + 'g'.repeat(32), { start: Date.now(), count: 3 });   // the link count of 2026-12-08 is gone: a left-over record is deleted
     await quietly(() => purge());
     check('sessions-purge: a login count older than 15 minutes, a reset count older than an hour, an unknown bucket and an unreadable record go; counts inside their window stay',
-      ['a', 'b', 'c', 'd', 'e', 'f'].map(x => [...rl.keys()].some(k => k.endsWith(x.repeat(32)))), [false, true, true, false, false, false]);
+      ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(x => [...rl.keys()].some(k => k.endsWith(x.repeat(32)))), [false, true, true, false, false, false, false]);
   }
   blobs.failList.add('auth-sessions');
   const failedPurge = await quietly(() => purge());
@@ -444,80 +446,72 @@ async function main() {
     await call(palate, 'DELETE', undefined, bobCookie, { 'sec-fetch-site': 'same-origin' });   // as it was before this block
   }
 
-  /* ---- auth-confirm (since 2026-11-16, "Email links that come to NOSE") ---- */
+  /* ---- auth-confirm: a token_hash is refused (since 2026-12-14; the link carries the code now) ---- */
   {
     const EVE = 'eve@example.test';
     SECRETS.push(EVE);
     addUser(EVE, PASSWORD);
-    const code = 'pkce_' + 'c'.repeat(40);
-    supa.confirm.set(code, EVE);
-    SECRETS.push(code);
-    const GONE = { error: 'link-expired', message: 'This confirmation link has expired or was already used. Try signing in; if your address is not confirmed yet, signing up again with it sends a new link.' };
+    const hash = 'pkce_' + 'c'.repeat(40);
+    supa.confirm.set(hash, EVE);   // a hash Supabase WOULD accept: it must not be asked
+    SECRETS.push(hash);
+    const OLD = { error: 'link-expired', message: 'This link is from an older email and cannot be used here. Open the newest email, or use “Create account” again on the account page for a new one, and type the code from it.' };
     const from = logged.length;
-    r = await call(confirm, 'POST', { token_hash: code }, undefined, { 'sec-fetch-site': 'cross-site' });
-    check('confirm: refused from another site, the code not used up', [r.status, supa.confirm.has(code)], [403, true]);
-    r = await call(confirm, 'POST', { token_hash: 'x<script>' });
-    check('confirm: a code of the wrong shape never reaches Supabase', [r.status, r.data, supa.calls.filter(c => c.body && c.body.token_hash === 'x<script>').length], [400, GONE, 0]);
+    const at = supa.calls.length;
+    r = await call(confirm, 'POST', { token_hash: hash });
+    check('confirm: a body with a token_hash gets one plain refusal, error "link-expired" (so a page cached from before reads it as before)', [r.status, r.data], [400, OLD]);
+    const odd = [];
+    for (const b of [{ token_hash: hash, email: EVE, password: PASSWORD }, { token_hash: hash, email: EVE, code: '123456', password: PASSWORD }, { token_hash: 'x<script>' }, { token_hash: '' }, { token_hash: null }, { token_hash: 12345678 }, { token_hash: { a: 1 } }, { token_hash: [hash] }])
+      odd.push(JSON.stringify((await call(confirm, 'POST', b)).data));
+    check('confirm: ...whatever else the body holds, and whatever the token_hash is (empty, null, a number, an object, a list, a made-up shape): the same refusal', [...new Set(odd)], [JSON.stringify(OLD)]);
+    check('confirm: ...and Supabase was never asked, the hash was not used up, nothing was counted, nobody signed in',
+      [supa.calls.length - at, supa.confirm.has(hash), blobs.keys('auth-ratelimit').filter(k => k.startsWith('rl/code')).length, supa.users.get(EVE).unconfirmed === true], [0, true, 0, false]);
+    supa.down = true;
+    r = await call(confirm, 'POST', { token_hash: hash });
+    supa.down = false;
+    check('confirm: ...even with Supabase down it is the same refusal, not a 503 (nothing was sent to it)', [r.status, r.data.error], [400, 'link-expired']);
+    r = await call(confirm, 'POST', { token_hash: hash }, undefined, { 'sec-fetch-site': 'cross-site' });
+    check('confirm: refused from another site first', [r.status, supa.confirm.has(hash)], [403, true]);
     r = await call(confirm, 'GET');
     check('confirm: only a POST', r.status, 405);
-    const at = supa.calls.length;
-    r = await call(confirm, 'POST', { token_hash: code });
-    check('confirm: the code verified as a sign-up, then Supabase\'s session ended; no cookie set',
-      [r.status, r.data.status, r.cookie, supa.calls.slice(at).map(c => `${c.method} ${c.path} ${c.body ? c.body.type : ''}`.trim()), supa.access.size >= 0 && ![...supa.access.values()].includes(EVE)],
-      [200, 'confirmed', null, ['POST /auth/v1/verify signup', 'POST /auth/v1/logout?scope=global'], true]);
-    r = await call(confirm, 'POST', { token_hash: code });
-    check('confirm: the same code a second time is refused with one plain sentence', [r.status, r.data], [400, GONE]);
-    const rec = 'pkce_' + 'd'.repeat(40);
-    supa.recovery.set(rec, EVE);
-    r = await call(confirm, 'POST', { token_hash: rec });
-    check('confirm: a reset code is not a confirmation code, and is not used up', [r.status, supa.recovery.has(rec)], [400, true]);
-    supa.recovery.delete(rec);
-    supa.down = true;
-    r = await call(confirm, 'POST', { token_hash: 'pkce_' + 'e'.repeat(40) });
-    supa.down = false;
-    check('confirm: Supabase unreachable is a 503, not "expired"', [r.status, r.data.error], [503, 'unavailable']);
-    check('confirm: no console line holds the address or the code',
-      logged.slice(from).some(l => l.includes(EVE) || l.includes(code)), false);
+    r = await call(confirm, 'POST', {});
+    check('confirm: an empty body is the code refusal, and asks Supabase nothing', [answer0(r), supa.calls.length - at], [answer0({ status: 400, data: { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.' }, cookie: null }), 0]);
+    check('confirm: no console line holds the address or the hash',
+      logged.slice(from).some(l => l.includes(EVE) || l.includes(hash)), false);
   }
 
-  /* ---- auth-reset-finish (security audit item 13, since 2026-11-14) ---- */
+  /* ---- auth-reset-finish: a token_hash and a Supabase session are refused (since 2026-12-14 and 2026-12-08) ---- */
   {
     const DAN = 'dan@example.test';
     SECRETS.push(DAN, 'a brand new password');
     addUser(DAN, PASSWORD);
     const d1 = await signIn(DAN), d2 = await signIn(DAN);
-    const code = 'pkce_' + 'a'.repeat(40);
-    supa.recovery.set(code, DAN);
+    const hash = 'pkce_' + 'a'.repeat(40);
+    supa.recovery.set(hash, DAN);   // a hash Supabase WOULD accept: it must not be asked
+    const OLD = { error: 'link-expired', message: 'This link is from an older email and cannot be used here. Ask for a new one on the account page (“Forgot password”), then use its link or type its code.' };
     const EXPIRED = { error: 'link-expired', message: 'This reset link has expired or was already used. Ask for a new one on the account page.' };
-    r = await call(resetFinish, 'POST', { token_hash: code, password: 'short' });
-    check('reset-finish: a password under 10 characters is refused before Supabase is asked, and the code is not used up',
-      [r.status, r.data.error, supa.recovery.has(code)], [400, 'bad-password', true]);
-    r = await call(resetFinish, 'POST', { token_hash: 'pkce_' + 'b'.repeat(40), password: 'a brand new password' });
-    check('reset-finish: a code Supabase does not know is refused with one plain sentence', [r.status, r.data], [400, EXPIRED]);
-    r = await call(resetFinish, 'POST', { token_hash: 'x<script>', password: 'a brand new password' });
-    check('reset-finish: a code of the wrong shape never reaches Supabase', [r.status, r.data, supa.calls.filter(c => c.body && c.body.token_hash === 'x<script>').length], [400, EXPIRED, 0]);
-    r = await call(resetFinish, 'POST', { token_hash: code, password: 'a brand new password' }, undefined, { 'sec-fetch-site': 'cross-site' });
-    check('reset-finish: refused from another site, the code not used up', [r.status, supa.recovery.has(code)], [403, true]);
+    const from = logged.length;
     const at = supa.calls.length;
-    r = await call(resetFinish, 'POST', { token_hash: code, password: 'a brand new password' });
-    check('reset-finish: the code verified, the password set, the Supabase session ended - in that order',
-      [r.status, r.data.status, supa.calls.slice(at).map(c => `${c.method} ${c.path}`)],
-      [200, 'password-set', ['POST /auth/v1/verify', 'PUT /auth/v1/user', 'POST /auth/v1/logout?scope=global']]);
-    check('...the new password signs in, the old one no longer does',
-      [(await call(login, 'POST', { email: DAN, password: 'a brand new password' })).status, (await call(login, 'POST', { email: DAN, password: PASSWORD })).status], [200, 400]);
-    check('...and both NOSE sessions from before the reset are gone',
-      [(await call(me, 'GET', undefined, d1)).data.signedIn, (await call(me, 'GET', undefined, d2)).data.signedIn], [false, false]);
-    r = await call(resetFinish, 'POST', { token_hash: code, password: 'another new password' });
-    check('reset-finish: the same code a second time is refused', [r.status, r.data], [400, EXPIRED]);
-    check('reset-finish: no console line holds the address, the password or the code',
-      logged.filter(l => l.includes(DAN) || l.includes('brand new') || l.includes(code)), []);
+    r = await call(resetFinish, 'POST', { token_hash: hash, password: 'a brand new password' });
+    check('reset-finish: a body with a token_hash gets one plain refusal, error "link-expired"', [r.status, r.data], [400, OLD]);
+    const odd = [];
+    for (const b of [{ token_hash: hash, password: 'short' }, { token_hash: hash }, { token_hash: hash, email: DAN, code: '123456', password: 'a brand new password' }, { token_hash: 'x<script>', password: 'a brand new password' }, { token_hash: null, password: 'a brand new password' }, { token_hash: 99, password: 'a brand new password' }])
+      odd.push(JSON.stringify((await call(resetFinish, 'POST', b)).data));
+    check('reset-finish: ...whatever else the body holds (a short password, none, an address and a code, a made-up shape, null, a number): the same refusal', [...new Set(odd)], [JSON.stringify(OLD)]);
+    check('reset-finish: ...Supabase was never asked, the hash was not used up, the password is unchanged, both NOSE sessions from before stay, nothing was counted',
+      [supa.calls.length - at, supa.recovery.has(hash),
+        (await call(login, 'POST', { email: DAN, password: PASSWORD })).status, (await call(login, 'POST', { email: DAN, password: 'a brand new password' })).status,
+        (await call(me, 'GET', undefined, d1)).data.signedIn, (await call(me, 'GET', undefined, d2)).data.signedIn,
+        blobs.keys('auth-ratelimit').filter(k => k.startsWith('rl/code')).length], [0, true, 200, 400, true, true, 0]);
+    r = await call(resetFinish, 'POST', { token_hash: hash, password: 'a brand new password' }, undefined, { 'sec-fetch-site': 'cross-site' });
+    check('reset-finish: refused from another site first', [r.status, supa.recovery.has(hash)], [403, true]);
+    r = await call(resetFinish, 'GET');
+    check('reset-finish: only a POST', r.status, 405);
 
-    /* No Supabase session sets a password (since 2026-12-08): only a link or
-       a code that NOSE itself checked. */
+    /* No Supabase session sets a password (since 2026-12-08): only a code that NOSE itself checked. */
     const jwt = sub => ['{"alg":"HS256"}', JSON.stringify({ sub, role: 'authenticated' }), 'sig'].map(x => Buffer.from(x).toString('base64url')).join('.');
-    /* DAN's password has changed by now, so signIn()'s would not do. */
+    /* DAN's password may have changed by now, so signIn()'s would not do. */
     if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear();
-    const d3 = `nose_session=${sessionOf(await call(login, 'POST', { email: DAN, password: 'a brand new password' }))}`;
+    const d3 = `nose_session=${sessionOf(await call(login, 'POST', { email: DAN, password: PASSWORD }))}`;
     check('(a NOSE session to watch)', (await call(me, 'GET', undefined, d3)).data.signedIn, true);
     const session = jwt(supa.users.get(DAN).id);
     supa.access.set(session, DAN);
@@ -527,8 +521,10 @@ async function main() {
       [r.status, r.data, supa.calls.slice(at2).length], [400, EXPIRED, 0]);
     check('...the password is unchanged and the NOSE session from before stays',
       [(await call(login, 'POST', { email: DAN, password: 'a third new password' })).status,
-        (await call(login, 'POST', { email: DAN, password: 'a brand new password' })).status,
+        (await call(login, 'POST', { email: DAN, password: PASSWORD })).status,
         (await call(me, 'GET', undefined, d3)).data.signedIn], [400, 200, true]);
+    check('reset-finish: no console line holds the address, a password or the hash',
+      logged.slice(from).filter(l => l.includes(DAN) || l.includes('brand new') || l.includes(hash)), []);
     SECRETS.push('third new', 'fourth new');
   }
 
@@ -540,7 +536,7 @@ async function main() {
     addUser(HAL, PASSWORD); addUser(IVY, PASSWORD); addUser(KIM, PASSWORD);
     /* signIn() empties every throttle record, so every sign-in comes first. */
     const ivyCookie = await signIn(IVY), k1 = await signIn(KIM), k2 = await signIn(KIM);
-    const REFUSED = { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email, or use the link in it. After five tries, wait an hour.' };
+    const REFUSED = { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.' };
     const answer = x => JSON.stringify([x.status, x.data, x.cookie]);
     const verifies = () => supa.calls.filter(c => c.path === '/auth/v1/verify' && c.body && c.body.token !== undefined).length;
     const from = logged.length;
@@ -630,13 +626,76 @@ async function main() {
     SECRETS.push('yet another password', 'nobody-else@example.test');
   }
 
+  /* ---- codes of 6 to 10 digits (since 2026-12-14) ---- */
+  {
+    /* The accounts project's "Email OTP Length" is 6 today and may be raised
+       to 8 or 10 without another deploy, and lowered again as the rollback:
+       so the functions take 6 to 10 digits, in confirm and in reset, and
+       nothing else. */
+    const clear = () => { if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear(); };
+    const REFUSED = { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.' };
+    const answer = x => JSON.stringify([x.status, x.data, x.cookie]);
+    const verifies = () => supa.calls.filter(c => c.path === '/auth/v1/verify' && c.body && c.body.token !== undefined).length;
+    const codeRecords = () => blobs.keys('auth-ratelimit').filter(k => k.startsWith('rl/code/') || k.startsWith('rl/codesite/')).length;
+    clear();
+    /* a leading zero is part of the code: 0 then digits, of each length */
+    const codeOf = len => ('0' + '4827139506').slice(0, len);
+    const outcomes = [];
+    for (const len of [6, 8, 10]) {
+      const who = `len${len}@example.test`, code = codeOf(len);
+      SECRETS.push(who, code);
+      addUser(who, PASSWORD).unconfirmed = true;
+      supa.otp.set(`signup:${who}`, code);
+      const c = await call(confirm, 'POST', { email: who, code, password: PASSWORD });
+      supa.otp.set(`recovery:${who}`, code);
+      const f = await call(resetFinish, 'POST', { email: who, code, password: `a password for ${len} digits` });
+      outcomes.push([len, code.length, c.status, c.data.status, f.status, f.data.status]);
+      SECRETS.push(`a password for ${len} digits`);
+    }
+    check('codes of 6, 8 and 10 digits (a leading zero kept) confirm a sign-up and reset a password',
+      outcomes, [[6, 6, 200, 'signed-in', 200, 'password-set'], [8, 8, 200, 'signed-in', 200, 'password-set'], [10, 10, 200, 'signed-in', 200, 'password-set']]);
+
+    /* the wrong shape never reaches Supabase and uses no try: nothing is counted */
+    const NINA = 'nina-shapes@example.test';
+    SECRETS.push(NINA);
+    addUser(NINA, PASSWORD).unconfirmed = true;
+    supa.otp.set(`signup:${NINA}`, '0482713950');
+    supa.otp.set(`recovery:${NINA}`, '0482713950');
+    clear();
+    const n0 = verifies();
+    const shapes = [];
+    for (const code of ['04827', '04827139506', '0482 713950', '0482-713950', '04827a3950', '', '0482713950\n0']) {
+      shapes.push(answer(await call(confirm, 'POST', { email: NINA, code, password: PASSWORD })));
+      shapes.push(answer(await call(resetFinish, 'POST', { email: NINA, code, password: 'a password for shapes' })));
+    }
+    check('codes of 5 or 11 digits, or with a space, a dash, a letter or a line break inside, get the one refusal in confirm and in reset',
+      [[...new Set(shapes)], shapes.length], [[answer({ status: 400, data: REFUSED, cookie: null })], 14]);
+    check('...reach no Supabase, spend no try (no count of either kind is written) and leave the real code unused',
+      [verifies() - n0, codeRecords(), supa.otp.has(`signup:${NINA}`), supa.otp.has(`recovery:${NINA}`)], [0, 0, true, true]);
+
+    /* a code of 7 or 9 digits has a good shape: the functions do not know which length the dashboard is set to, so it is tried (and counted) */
+    const n1 = verifies();
+    const odd = [answer(await call(confirm, 'POST', { email: NINA, code: '0482713', password: PASSWORD })), answer(await call(resetFinish, 'POST', { email: NINA, code: '048271395', password: 'a password for shapes' }))];
+    check('...but a code of 7 or 9 digits has a good shape: it is tried at Supabase and counted, and refused only because it is wrong',
+      [[...new Set(odd)], verifies() - n1, blobs.read('auth-ratelimit', `rl/code/${crypto.createHash('sha256').update(NINA).digest('hex').slice(0, 32)}`).count],
+      [[answer({ status: 400, data: REFUSED, cookie: null })], 2, 2]);
+    /* a spaced paste is the page's to clean up: the server takes the trimmed code only */
+    const NICO = 'nico-trim@example.test';
+    SECRETS.push(NICO);
+    addUser(NICO, PASSWORD).unconfirmed = true;
+    supa.otp.set(`signup:${NICO}`, '0482713950');
+    const trimmed = await call(confirm, 'POST', { email: NICO, code: '  0482713950 \t', password: PASSWORD });
+    check('...and a code with spaces only around it is trimmed and works', [trimmed.status, trimmed.data.status], [200, 'signed-in']);
+    clear();
+  }
+
   /* ---- the code count is strict (since 2026-11-25): it fails closed ---- */
   {
     const LEO = 'leo@example.test', LEO_CODE = '246810';
     SECRETS.push(LEO, LEO_CODE);
     addUser(LEO, PASSWORD);
     supa.otp.set(`signup:${LEO}`, LEO_CODE);
-    const REFUSED = { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email, or use the link in it. After five tries, wait an hour.' };
+    const REFUSED = { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.' };
     const answer = x => JSON.stringify([x.status, x.data, x.cookie]);
     const verifies = () => supa.calls.filter(c => c.path === '/auth/v1/verify' && c.body && c.body.token !== undefined).length;
     /* The throttle store, with some of its calls replaced; every getStore() asks blobs.getStore. */
@@ -805,7 +864,7 @@ async function main() {
   }
 
   /* ---- auth-reset ---- */
-  const RESET = { status: 'submitted', message: 'If that address has an account, an email with a six-digit code is on its way.' };
+  const RESET = { status: 'submitted', message: 'If that address has an account, an email with a code is on its way.' };
   const known = await call(reset, 'POST', { email: ALICE });
   const unknown = await call(reset, 'POST', { email: 'nobody@example.test' });
   const malformed = await call(reset, 'POST', { email: 'not-an-address' });
@@ -890,16 +949,15 @@ async function main() {
     const at = supa.calls.length;
     await call(signup, 'POST', { email: FAY, password: PASSWORD, ageAttested: true });
     addUser(FAY, PASSWORD);   // the stand-in's sign-up route keeps no user since the call gained redirect_to
-    const fay = await signIn(FAY);
     await call(reset, 'POST', { email: FAY });
-    const code = 'pkce_' + '9'.repeat(40);
-    supa.confirm.set(code, FAY);
-    await call(confirm, 'POST', { token_hash: code });
+    supa.otp.set(`signup:${FAY}`, '90817263');
+    /* a confirmation ends the account's earlier sessions and signs the person in: that is the cookie used below */
+    const fay = `nose_session=${sessionOf(await call(confirm, 'POST', { email: FAY, code: '90817263', password: PASSWORD }))}`;
     await call(me, 'GET', undefined, fay);
     await call(accountDelete, 'POST', { confirm: 'DELETE' }, fay);
     const made = supa.calls.slice(at);
     const admin = made.filter(c => c.path.startsWith('/auth/v1/admin/')), open = made.filter(c => !c.path.startsWith('/auth/v1/admin/'));
-    check('with a publishable key set: sign-up, sign-in, reset, a link\'s code and its logout carry it, never the service key',
+    check('with a publishable key set: sign-up, sign-in, reset, a code\'s check and its logout carry it, never the service key',
       [open.length >= 5, open.filter(c => c.headers.apikey !== 'publishable-key-for-the-test' || c.headers.authorization.includes('service-key')).map(c => c.path)], [true, []]);
     check('...and only /admin/ calls carry the service key',
       [admin.length >= 1, admin.filter(c => c.headers.apikey !== 'service-key-for-the-test' || c.headers.authorization !== 'Bearer service-key-for-the-test').map(c => c.path)], [true, []]);
@@ -998,53 +1056,111 @@ async function main() {
       [byCode.status, byCode.data, supa.users.get(HELD).password === PASSWORD, supa.otp.has(`recovery:${HELD}`)],
       [400, { error: 'bad-password', message: `${BREACH} Your password is unchanged, and that code is now used up: press “Back to sign in”, then “Forgot password”, for a new one.` }, true, false]);
 
-    const hash = 'pkce_' + 'b'.repeat(40);
-    supa.recovery.set(hash, HELD);
-    const byLink = await call(resetFinish, 'POST', { token_hash: hash, password: LEAKED });
-    check('reset by link: the same, naming the link',
-      [byLink.status, byLink.data.message], [400, `${BREACH} Your password is unchanged, and this link is now used up: ask for a new one on the account page.`]);
-
     SECRETS.push('nobody leaked');
     check('no console line from these holds an address, a code or a password',
       logged.filter(l => [NEW, WAITING, HELD, OLD, LEAKED, '614207', 'nobody leaked'].some(v => l.includes(v))), []);
     supa.breached.clear();
   }
 
-  /* ---- email links are counted (since 2026-12-08) --------------------- */
+  /* ---- email links carry the code (since 2026-12-14) ------------------ */
   {
-    /* Twenty link checks an hour, for the whole site. */
-    const NIA = 'nia@example.test', hash = 'c'.repeat(56), signupHash = 'd'.repeat(56);
-    SECRETS.push(NIA, 'a link-count password');
-    addUser(NIA, PASSWORD);
-    supa.recovery.set(hash, NIA);
-    if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear();
-    const verifies = () => supa.calls.filter(c => c.path.startsWith('/auth/v1/verify')).length;
-    const linkKey = `rl/linksite/${crypto.createHash('sha256').update('all').digest('hex').slice(0, 32)}`;
+    /* The links in the emails point at /account/confirmed/#code=<code> and
+       /account/reset/#code=<code>. The page asks for the address and the
+       password and sends { email, code, password }: the request a typed code
+       makes, through the same per-address count, and nothing else. The
+       token_hash path, and the count of links for the whole site (which anyone
+       could use up for everybody, 2026-12-08), are gone. */
+    const clear = () => { if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear(); };
+    const REFUSED = answer0({ status: 400, data: { error: 'code-refused', message: 'That code is wrong or has expired. Check the newest email. After five tries, wait an hour.' }, cookie: null });
+    const verifyCalls = () => supa.calls.filter(c => c.path.startsWith('/auth/v1/verify')).length;
+    const authLib = await import(require('url').pathToFileURL(path.join(ROOT, 'netlify/lib/auth.js')).href);
+    check('the link count is gone from lib/auth.js: no linkTryAllowed, no TOKEN_HASH, no "linksite" bucket',
+      [typeof authLib.linkTryAllowed, typeof authLib.TOKEN_HASH, Object.keys(authLib.THROTTLE_BUCKETS)], ['undefined', 'undefined', ['login', 'signup', 'reset', 'code', 'codesite']]);
+    const everySource = ['netlify/lib/auth.js', ...fs.readdirSync(path.join(ROOT, 'netlify/functions')).filter(f => f.endsWith('.js')).map(f => 'netlify/functions/' + f)];
+    const sentHash = everySource.filter(f => /token_hash\s*:|linkTryAllowed|TOKEN_HASH|linksite/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+    check('...and no function sends a token_hash to Supabase or names the link count (a token_hash is only read, to be refused)', sentHash, []);
+    const pageJs = fs.readdirSync(path.join(ROOT, 'js')).filter(f => /^account\.[0-9a-f]{8}\.js$/.test(f));
+    const pageSrc = fs.readFileSync(path.join(ROOT, 'js', pageJs[0]), 'utf8');
+    check('...and the account bundle sends no token_hash or access_token in any request body (it reads them from an older link only to say so)',
+      [pageJs.length, /token_hash\s*:|access_token\s*:/.test(pageSrc), /post\([^)]*(token_hash|access_token)/.test(pageSrc)], [1, false, false]);
 
-    let n = verifies();
-    for (let i = 0; i < 25; i++) await call(resetFinish, 'POST', { token_hash: String(i).padStart(56, 'e'), password: 'a link-count password' });
-    check('link count: of 25 made-up reset links in an hour, only 20 reach Supabase', verifies() - n, 20);
-    check('...counted in one record for the whole site, holding no address',
-      [blobs.read('auth-ratelimit', linkKey).count, Object.keys(blobs.read('auth-ratelimit', linkKey)).sort()], [20, ['count', 'start']]);
+    /* The order that keeps a stranger's spending of an address's five tries to the tries that matter:
+       what is cheap to check is checked first, and a refused body spends nothing. */
+    clear();
+    const ORDER = 'order@example.test';
+    SECRETS.push(ORDER);
+    addUser(ORDER, PASSWORD);
+    const at0 = supa.calls.length;
+    const refusedFree = [];
+    for (const b of [
+      { email: 'not-an-address', code: '12345678', password: PASSWORD },      // no address
+      { email: ORDER, code: '1234567', password: 'short' },                // short password, code of a good shape
+      { email: ORDER, code: '1234567890123', password: PASSWORD },          // a code of 13 digits
+      { email: ORDER, code: '12 345 678', password: PASSWORD },             // a space inside
+      { email: ORDER, password: PASSWORD },                                   // no code
+      { code: '12345678', password: PASSWORD },                               // no address
+    ]) {
+      refusedFree.push((await call(confirm, 'POST', b)).status, (await call(resetFinish, 'POST', b)).status);
+    }
+    check('order: a body with no address, a wrong-shaped code, a short password or none is refused by confirm and by reset-finish before any count is spent and before Supabase is asked',
+      [refusedFree.every(c => c === 400), supa.calls.length - at0, blobs.keys('auth-ratelimit').length], [true, 0, 0]);
+    clear();
 
-    n = verifies();
-    let r = await call(resetFinish, 'POST', { token_hash: hash, password: 'a link-count password' });
-    check('link count: past the count a link is answered rate-limited, Supabase is not asked and the link is not used up',
-      [r.status, r.data.error, verifies() - n, supa.recovery.has(hash)], [429, 'rate-limited', 0, true]);
-    r = await call(confirm, 'POST', { token_hash: signupHash });
-    check('link count: a confirmation link shares the count', [r.status, r.data.error, verifies() - n], [429, 'rate-limited', 0]);
-    r = await call(confirm, 'POST', { email: NIA, code: '000000', password: PASSWORD });
-    check('link count: typed codes have their own count and still reach Supabase', [r.status, r.data.error, verifies() - n], [400, 'code-refused', 1]);
+    /* 1000 made-up token_hash bodies */
+    clear();
+    const at = supa.calls.length;
+    const confirmAnswers = new Set(), resetAnswers = new Set();
+    for (let i = 0; i < 1000; i++) {
+      const hash = (i % 2 ? 'e' : 'f').repeat(40) + String(i).padStart(16, '0');
+      if (i % 2) confirmAnswers.add(JSON.stringify((await call(confirm, 'POST', { token_hash: hash })).data));
+      else resetAnswers.add(JSON.stringify((await call(resetFinish, 'POST', { token_hash: hash, password: 'a link-flood password' })).data));
+    }
+    check('1000 made-up token_hash bodies: each is refused with the one plain sentence, none reaches Supabase, none is counted anywhere',
+      [confirmAnswers.size, resetAnswers.size, supa.calls.length - at, blobs.keys('auth-ratelimit').length], [1, 1, 0, 0]);
 
-    const counted = blobs.read('auth-ratelimit', linkKey).count;
-    r = await call(resetFinish, 'POST', { token_hash: hash, password: 'short' });
-    check('link count: a short password uses no try', [r.status, r.data.error, blobs.read('auth-ratelimit', linkKey).count], [400, 'bad-password', counted]);
-    const rec = blobs.stores.get('auth-ratelimit').get(linkKey);
-    rec.text = JSON.stringify({ start: Date.now() - 3601e3, count: 20 });
-    r = await call(resetFinish, 'POST', { token_hash: hash, password: 'a link-count password' });
-    check('link count: once the hour has ended the good link works', [r.status, r.data.status], [200, 'password-set']);
-    check('...and no console line holds the address, the password or the link',
-      logged.filter(l => [NIA, 'link-count password', hash].some(v => l.includes(v))), []);
+    /* ...and a real person's sign-up confirmation and recovery still work (8-digit codes: the length the dashboard is to be set to) */
+    const REAL = 'real-person@example.test', REAL_PW = 'the real person password';
+    SECRETS.push(REAL, REAL_PW, 'the new real password', '73920418', '20481937');
+    addUser(REAL, REAL_PW).unconfirmed = true;
+    supa.otp.set(`signup:${REAL}`, '73920418');
+    let x = await call(confirm, 'POST', { email: REAL, code: '73920418', password: REAL_PW });
+    check('after that flood, a real person\'s sign-up confirmation (the request the link page sends) works', [x.status, x.data, /^nose_session=/.test(x.cookie || '')], [200, { status: 'signed-in' }, true]);
+    supa.otp.set(`recovery:${REAL}`, '20481937');
+    x = await call(resetFinish, 'POST', { email: REAL, code: '20481937', password: 'the new real password' });
+    check('...and so does a recovery', [x.status, x.data.status], [200, 'password-set']);
+
+    /* an address with a plus or other special characters: typed, so it arrives byte for byte */
+    const PLUS = ['kim+nose@example.test', "o'brien+x.y@example.test"];
+    const plusResults = [];
+    for (const who of PLUS) {
+      SECRETS.push(who);
+      addUser(who, REAL_PW).unconfirmed = true;
+      supa.otp.set(`signup:${who}`, '55512344');
+      supa.otp.set(`recovery:${who}`, '55512344');
+      const a = await call(confirm, 'POST', { email: ` ${who.toUpperCase()} `, code: '55512344', password: REAL_PW });
+      const b = await call(resetFinish, 'POST', { email: who, code: '55512344', password: 'the new real password' });
+      plusResults.push([a.status, b.status, supa.calls.filter(c => c.path === '/auth/v1/verify').at(-1).body.email === who]);
+    }
+    check('an address with a "+" or an apostrophe (typed on the page, never read from a URL) confirms and resets, and reaches Supabase as typed (lower-cased)',
+      plusResults, [[200, 200, true], [200, 200, true]]);
+    check('...whereas reading it back from a URL would lose the plus: URLSearchParams turns "+" into a space (why the address is not in the link)',
+      [new URLSearchParams('email=kim+nose@example.test').get('email'), new URLSearchParams('email=' + encodeURIComponent('kim+nose@example.test')).get('email')], ['kim nose@example.test', 'kim+nose@example.test']);
+
+    /* 400 made-up typed codes from 100 invented addresses: the whole site's count */
+    clear();
+    const WHEN = verifyCalls();
+    for (let a = 0; a < 100; a++) for (let i = 0; i < 4; i++) await call(confirm, 'POST', { email: `invented${a}@example.test`, code: String(1000000 + a * 4 + i).slice(1) + '0', password: REAL_PW });
+    const reached = verifyCalls() - WHEN;
+    supa.otp.set(`recovery:${REAL}`, '20481937');
+    const n2 = verifyCalls();
+    const afterFlood = await call(resetFinish, 'POST', { email: REAL, code: '20481937', password: 'another new real password' });
+    check('the whole-site count (300 an hour) is NOT yet gone: of 400 made-up codes from 100 invented addresses, 300 reach Supabase',
+      reached, 300);
+    check('...so until the site count warns instead of refusing (the next change), such a flood refuses a real person\'s right code for the rest of the hour, without asking Supabase: pinned as the known residual',
+      [answer0(afterFlood), verifyCalls() - n2, supa.otp.has(`recovery:${REAL}`)], [REFUSED, 0, true]);
+    supa.otp.delete(`recovery:${REAL}`);
+    SECRETS.push('another new real password');
+    clear();
   }
 
   /* ---- sign-in tells nobody who has an account (since 2026-12-08) ----- */

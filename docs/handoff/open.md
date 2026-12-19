@@ -351,10 +351,10 @@ schema comment if wanted.
 - **`auth-reset`, `auth-reset-finish` and `auth-confirm` have no edge rate
   limit** (security audit item 9, the part left): Pro's five rules are in
   use.
-- **`js/account` after 2026-12-08:** two branches the server no longer feeds
-  (the reset page sends a Supabase session, sign-in waits for
-  "email-not-confirmed"), and the confirm page shows its own sentence, not the
-  server's, when a link is answered rate-limited.
+- **`js/account` after 2026-12-14:** the sign-in branch that waits for
+  "email-not-confirmed" and the reset page's Supabase-session path are
+  never fed by the server now; the confirm page shows its own sentence, not
+  the server's, when a link is answered rate-limited.
 - **An ACS scan is not saved to the archive** (2026-12-02, record "ACS's portal gets a longer fetch budget"):
   ACS's host now has 15 s to send its report, but the archive's deadline is 9 s
   from the handler's start (`ARCHIVE_DEADLINE_MS`), so a scan that took longer
@@ -673,4 +673,6 @@ Wanted work, not yet built.
 ## Pilot-readiness security work, 2026-12-14 (integrated on a branch; offline evidence only)
 
 Nothing below is proven against production; each item says what would prove it.
+
+- **Sign-in by code** (§13, "Sign-in by code"). Before the first pilot: the dashboard's Email OTP Length 8 to 10 and expiry 900 s; the new email templates; then set the Netlify variable `NOSE_CODE_LENGTH_VERIFIED` to the length checked live (until then the whole-site stop is 300 an hour). Direct calls to Supabase's verify route are not counted by NOSE. The auth-login handling of an upstream 5xx is reported as wrong credentials.
 - **Alerts** (`ops-status`, `ops-alerts`): prove delivery live with an on-purpose failure of the status workflow. `catalog-alert.sh` asks `ops-status` after `b2b-status`: deploy the function before the script change reaches `main`, or the daily run is red.
