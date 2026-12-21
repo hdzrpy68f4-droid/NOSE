@@ -31,6 +31,7 @@ const { execFileSync } = require('child_process');
 const path = require('path');
 const releases = require('../netlify/functions/lib/b2b-releases.js');
 const rel = require('./b2b-release.js');
+const need = require('./lib/need-secret');
 
 const ROOT = path.resolve(__dirname, '..');
 const USAGE = 'usage: node scripts/b2b-release-check.js [--site https://nose-app.com]';
@@ -66,7 +67,7 @@ function fromGit(row, root) {
   if (!has()) return [`commit ${row.commit.slice(0, 7)} is neither in this clone nor on origin`];
   let built;
   try { built = rel.build({ version: row.version, source: rel.commitSource(row.commit, root) }); }
-  catch (e) { return [`commit ${row.commit.slice(0, 7)} does not build: ${e.message}`]; }
+  catch (e) { return [`commit ${row.commit.slice(0, 7)} does not build: ${require('../netlify/functions/lib/db.js').scrub(e)}`]; }
   const problems = [];
   if (built.sri.js !== row.js) problems.push(`commit ${row.commit.slice(0, 7)} builds a ${releases.JS} other than the recorded one (${built.sri.js})`);
   if (built.sri.css !== row.css) problems.push(`commit ${row.commit.slice(0, 7)} builds a ${releases.CSS} other than the recorded one (${built.sri.css})`);
@@ -100,7 +101,7 @@ async function fromSite(row, site, fetchImpl) {
       res = await fetchImpl(url, { redirect: 'manual', credentials: 'omit', signal: ctl.signal });
       body = Buffer.from(await res.arrayBuffer());
     } catch (e) {
-      problems.push(`${file}: the site did not answer (${e && e.message ? e.message : e})`);
+      problems.push(`${file}: the site did not answer (${require('../netlify/functions/lib/db.js').scrub(e)})`);
       continue;
     } finally { clearTimeout(timer); }
     if (res.status === 404) { problems.push(`${file}: the site answers 404 - not served yet (B2B is off until Prompt 8 switches it on)`); continue; }
@@ -124,7 +125,8 @@ function sameHeader(v) {
 }
 
 function explain(err) {
-  const msg = err && err.message ? err.message : String(err);
+  /* lib/db.js's scrub(): no address, host, key or quoted value reaches the screen. */
+  const msg = require('../netlify/functions/lib/db.js').scrub(err);
   if (/\b(401|403)\b/.test(msg)) return `Netlify refused the token (${msg}). It may have expired: make a new one and update NETLIFY_AUTH_TOKEN.`;
   if (/\b404\b/.test(msg)) return `Netlify does not know that site (${msg}). Check NETLIFY_SITE_ID.`;
   return msg;
@@ -135,9 +137,10 @@ async function main(argv = process.argv.slice(2), { env = process.env, root = RO
   if (!args) { err(USAGE); return 2; }
   let rows;
   try { rows = rel.readRecord(root); }
-  catch (e) { err(`b2b-release-check: FAILED - ${e.message}`); return 1; }
+  catch (e) { err(`b2b-release-check: FAILED - ${require('../netlify/functions/lib/db.js').scrub(e)}`); return 1; }
   if (!env.NETLIFY_SITE_ID || !env.NETLIFY_AUTH_TOKEN) {
-    err('b2b-release-check: REFUSED - it downloads every release from Netlify Blobs, which needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN, the Codespaces secrets the archive scripts use');
+    err(`b2b-release-check: REFUSED - it downloads every release from Netlify Blobs, which needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN: ${
+      need.missingSentence(['NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'], env)}`);
     return 1;
   }
 

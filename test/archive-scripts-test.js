@@ -391,7 +391,7 @@ async function main() {
   await test('rerun helper: asks only for the secrets a script reads, and unpdf only when it extracts', async () => {
     const s = makeCheckout('rerun-noextractor', { unpdf: null });
     const one = rerun.stampsOrRefusal({ root: s, env: {}, needs: ['NOSE_DB_URL'] });
-    assert.match(one.refusal, /^NOSE_DB_URL is not set - it is a Codespaces secret/);
+    assert.match(one.refusal, /^NOSE_DB_URL is not set: to give it to this one session without saving it, type read -rs NOSE_DB_URL && export NOSE_DB_URL, paste the value and press Enter \(nothing shows on the screen\), run this command again, and close the terminal when you are done$/);
     const plain = rerun.stampsOrRefusal({ root: s, env: { NOSE_DB_URL: 'x' }, needs: ['NOSE_DB_URL'], extractor: false });
     assert.ok(plain.stamps, plain.refusal);
     assert.strictEqual(plain.stamps.extractorVersion, 'dev');

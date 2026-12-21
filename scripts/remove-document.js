@@ -353,5 +353,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { removeDocument, parseArgs, REASONS, USAGE, UsageError, Refusal, DELETE_SQL };
 if (require.main === module) {
-  main().catch(e => { console.error('remove-document failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('remove-document failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

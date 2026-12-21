@@ -565,8 +565,9 @@ async function mainStore(opts, { log, error, client, env }) {
   let own = false;
   try {
     if (!db) {
-      if (!env.NOSE_B2B_DB_URL) {
-        error('b2b-coverage: NOSE_B2B_DB_URL is not set - it is a Codespaces secret; add it, then restart the Codespace');
+      const missing = require('./lib/need-secret').missingSentence(['NOSE_B2B_DB_URL'], env);
+      if (missing) {
+        error(`b2b-coverage: ${missing}`);
         return 1;
       }
       const { Client } = require('pg');
@@ -624,7 +625,7 @@ module.exports = {
 
 if (require.main === module) {
   main().then(code => { process.exitCode = code; }, e => {
-    console.error(`b2b-coverage failed: ${e && e.message}`);
+    console.error(`b2b-coverage failed: ${require('../netlify/functions/lib/db.js').scrub(e)}`);
     process.exitCode = 1;
   });
 }

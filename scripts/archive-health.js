@@ -39,8 +39,6 @@ const { reason } = require(path.join(LIB, 'archive.js'));
 const INCLUDED_BYTES = 8 * 1000 * 1000 * 1000;   // decimal GB: never understates the share used
 const MB = n => `${(n / 1e6).toFixed(1)} MB`;
 const short = sha => `${String(sha).slice(0, 12)}...`;
-const secretHelp = n => (n === 1 ? 'is not set - it is a Codespaces secret; add it' : 'are not set - they are Codespaces secrets; add them') +
-  ', then restart the Codespace (PARSER-HANDOFF s13)';
 
 /* Dates come back as text: pg would turn a date column into a JavaScript Date
  * at local midnight, which prints as the previous day west of Greenwich. */
@@ -200,9 +198,9 @@ function explainBlobError(err) {
 
 async function main() {
   const verify = process.argv.includes('--verify');
-  const missing = ['NOSE_DB_URL', 'NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'].filter(k => !process.env[k]);
-  if (missing.length) {
-    console.error(`FAIL: ${missing.join(', ')} ${secretHelp(missing.length)}`);
+  const missing = require('./lib/need-secret').missingSentence(['NOSE_DB_URL', 'NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN']);
+  if (missing) {
+    console.error(`FAIL: ${missing}`);
     process.exit(1);
   }
 

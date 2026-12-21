@@ -173,6 +173,15 @@ gate 'vote export'    'export-votes clean'       '^export-votes clean$' \
 # The restore drill's guards and plumbing, the PostgreSQL programs stood in for.
 gate 'restore drill'  'restore-drill clean'      '^restore-drill clean$' \
   node test/restore-drill-test.js
+# What the operator scripts do with a credential: the one sentence when a value is
+# not set (before any connection), a dry run unless --apply for the password
+# setters, no address or password in an error. Offline, pg stood in for.
+gate 'credential hygiene' 'credential-hygiene clean' '^credential-hygiene clean$' \
+  node test/credential-hygiene-test.js
+# scripts/verify-rotation.js: after a rotation, an old value that still works is FAIL and
+# a dead network is never PASS. A stand-in for pg and a local HTTP server; no real value.
+gate 'verify rotation' 'verify-rotation clean' '^verify-rotation clean$' \
+  node test/verify-rotation-test.js
 gate 'catalog alert'    'catalog-alert clean'      '^catalog-alert clean$' \
   node test/catalog-alert-test.js
 # The operator's alert record (lib/ops-alerts.js), the public yes-or-no

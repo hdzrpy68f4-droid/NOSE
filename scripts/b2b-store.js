@@ -33,8 +33,8 @@
  *               deleted. If Blobs stops answering part way - or a vote sent
  *               in that same second lands after the listing - the same
  *               command run again deletes the votes left, store row or not.
- *               Needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN as well, the
- *               Codespaces secrets the archive scripts use.
+ *               Needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN as well, in the
+ *               environment of the session.
  *
  * KEYS ARE SHOWN ONCE AND KEPT NOWHERE. A new key is printed to this
  * terminal once, after the change has committed, and never written anywhere
@@ -53,6 +53,7 @@ const ROOT = path.resolve(__dirname, '..');
 const LIB = path.join(ROOT, 'netlify/functions/lib');
 const b2b = require(path.join(LIB, 'b2b-store.js'));
 const b2bVotes = require(path.join(LIB, 'b2b-votes.js'));
+const need = require('./lib/need-secret');
 
 const USAGE = `usage:
   node scripts/b2b-store.js create <slug> --name "<display name>" --origin https://<host> [--origin ...]
@@ -377,7 +378,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     return;
   }
   if (!env.NOSE_DB_ADMIN_URL) {
-    console.error('REFUSED: NOSE_DB_ADMIN_URL is not set - it is a Codespaces secret; add it, then restart the Codespace');
+    console.error(`REFUSED: ${need.missingSentence(['NOSE_DB_ADMIN_URL'], env)}`);
     process.exitCode = 1;
     return;
   }
@@ -387,7 +388,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   if (opts.command === 'delete-store') {
     if (!env.NETLIFY_SITE_ID || !env.NETLIFY_AUTH_TOKEN) {
       console.error('REFUSED: delete-store also deletes the store\'s votes from Netlify Blobs - it needs NETLIFY_SITE_ID ' +
-                    'and NETLIFY_AUTH_TOKEN, the Codespaces secrets the archive scripts use; nothing was changed');
+                    `and NETLIFY_AUTH_TOKEN: ${need.missingSentence(['NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'], env)}; nothing was changed`);
       process.exitCode = 1;
       return;
     }

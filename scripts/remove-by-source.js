@@ -324,5 +324,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { removeBySource, listSources, parseArgs, USAGE, DEFAULT_LIMIT, HOST };
 if (require.main === module) {
-  main().catch(e => { console.error('remove-by-source failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('remove-by-source failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

@@ -258,5 +258,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { duplicates, groupByText, parseArgs, DOCUMENTS_SQL, TEXTS_SQL, READINGS_SQL, USAGE, UsageError };
 if (require.main === module) {
-  main().catch(e => { console.error('duplicates failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('duplicates failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

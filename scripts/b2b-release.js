@@ -75,6 +75,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const releases = require('../netlify/functions/lib/b2b-releases.js');
+const need = require('./lib/need-secret');
 
 const ROOT = path.resolve(__dirname, '..');
 const DOC = 'docs/B2B-RELEASES.md';
@@ -266,7 +267,8 @@ function checkTree(root) {
 /* ------------------------------------------------------------ the store */
 
 function explain(err) {
-  const msg = err && err.message ? err.message : String(err);
+  /* lib/db.js's scrub(): no address, host, key or quoted value reaches the screen. */
+  const msg = require('../netlify/functions/lib/db.js').scrub(err);
   if (/\b(401|403)\b/.test(msg)) return `Netlify refused the token (${msg}). It may have expired: make a new one and update NETLIFY_AUTH_TOKEN.`;
   if (/\b404\b/.test(msg)) return `Netlify does not know that site (${msg}). Check NETLIFY_SITE_ID.`;
   return msg;
@@ -306,7 +308,7 @@ async function restore(version, { env, root, out, dryRun }) {
   out(`b2b-release: release ${version}, rebuilt from commit ${row.commit}: both sha384 as recorded`);
   if (dryRun) { out('b2b-release: dry run - the store was not opened, nothing written'); return 0; }
   if (!env.NETLIFY_SITE_ID || !env.NETLIFY_AUTH_TOKEN) {
-    throw new Refusal('restoring needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN, the Codespaces secrets the archive scripts use - nothing was written');
+    throw new Refusal(`restoring needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN: ${need.missingSentence(['NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'], env)} - nothing was written`);
   }
   const store = releases.open({ siteID: env.NETLIFY_SITE_ID, token: env.NETLIFY_AUTH_TOKEN });
   const files = [[releases.CSS, release.css], [releases.JS, release.js]];
@@ -360,7 +362,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, root = RO
       return 0;
     }
     if (!env.NETLIFY_SITE_ID || !env.NETLIFY_AUTH_TOKEN) {
-      throw new Refusal('publishing needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN, the Codespaces secrets the archive scripts use - nothing was uploaded');
+      throw new Refusal(`publishing needs NETLIFY_SITE_ID and NETLIFY_AUTH_TOKEN: ${need.missingSentence(['NETLIFY_SITE_ID', 'NETLIFY_AUTH_TOKEN'], env)} - nothing was uploaded`);
     }
     try { await publish(release, { env, out }); }
     catch (e) {

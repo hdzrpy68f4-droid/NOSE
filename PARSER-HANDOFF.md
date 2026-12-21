@@ -1336,7 +1336,7 @@ test/novelty-test.js                                  the parser's novelty notes
 test/probe-test.js                                    the probe's pass/fail rules, offline
 test/date-probe.js                                    read-only: the dates each accepted fixture prints, and which the parser reads
 scripts/embed-supabase-ca.js                          writes supabase-ca.js from the download
-scripts/set-writer-password.js                        rotates nose_writer, prints NOSE_DB_URL once
+scripts/set-writer-password.js                        rotates nose_writer, prints NOSE_DB_URL once; a dry run unless --apply
 scripts/probe-db.js                                   checks the real project
 scripts/archive-health.js                             both halves: rows, sizes, orphans, newest parse
 scripts/seed-from-fixtures.js                         every fixture PDF through storeScan, context seed
@@ -2303,7 +2303,7 @@ supabase/migrations/20261008020000_nose_b2b.sql   schema b2b, its four tables, r
 netlify/functions/lib/b2b-store.js                upsertBatches, upsertRead, storeForKey; the keys; coaLink
 netlify/functions/lib/b2b-flag.js                 b2bEnabled(): the one switch
 scripts/b2b-store.js                              admin: create, add-origin, rotate-keys, revoke, delete-store
-scripts/set-b2b-password.js                       nose_b2b's password by SCRAM verifier; prints NOSE_B2B_DB_URL once
+scripts/set-b2b-password.js                       nose_b2b's password by SCRAM verifier; prints NOSE_B2B_DB_URL once; a dry run unless --apply
 scripts/check-published.js                        an nsk_ key fails the build, tracked or published
 scripts/probe-db.js                               the b2b audit, as admin and as nose_b2b; the Data API refuses b2b
 test/b2b-store-test.js                            PGlite, offline, a gate: "b2b-store clean"
@@ -2536,3 +2536,4 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [What the pilot counts, written down, 2026-12-05](docs/handoff/14-records.md#what-the-pilot-counts-written-down-2026-12-05)
 - [One store never reaches another: a test of the boundaries, 2026-12-07](docs/handoff/14-records.md#one-store-never-reaches-another-a-test-of-the-boundaries-2026-12-07)
 - [Votes: capped days, raw and trusted counts, flagged days, a cap alert, 2026-12-14](docs/handoff/14-records.md#votes-capped-days-raw-and-trusted-counts-flagged-days-a-cap-alert-2026-12-14)
+- [Operator credentials, 2026-12-14](docs/handoff/14-records.md#operator-credentials-2026-12-14)

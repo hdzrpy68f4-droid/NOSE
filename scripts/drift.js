@@ -286,7 +286,7 @@ async function main(argv = process.argv.slice(2)) {
   let M;
   try { M = load(); }
   catch (e) {
-    console.error(`drift failed: ${e.message}`);
+    console.error(`drift failed: ${require('../netlify/functions/lib/db.js').scrub(e)}`);
     process.exit(1);
   }
   let db = null;
@@ -304,5 +304,5 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = { drift, parseArgs, days, comparisons, topShares, SERIES_SQL, DATE_KINDS, USAGE, UsageError };
 if (require.main === module) {
-  main().catch(e => { console.error('drift failed:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('drift failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }

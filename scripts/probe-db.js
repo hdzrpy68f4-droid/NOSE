@@ -22,6 +22,8 @@
 const crypto = require('crypto');
 const path = require('path');
 const { clientConfig } = require(path.resolve(__dirname, '../netlify/functions/lib/store.js'));
+const { scrub } = require(path.resolve(__dirname, '../netlify/functions/lib/db.js'));
+const need = require('./lib/need-secret');
 
 let failures = 0;
 const ok = (label, pass, detail = '') => {
@@ -65,7 +67,7 @@ async function expectDenied(c, label, sql) {
     await c.query(sql);
     ok(label, false, 'the statement was allowed (rolled back)');
   } catch (e) {
-    ok(label, e.code === '42501', `${e.code} ${e.message}`);
+    ok(label, e.code === '42501', `${e.code} ${scrub(e)}`);
   } finally {
     await c.query('rollback').catch(() => {});
   }
@@ -153,7 +155,7 @@ async function dataApiChecks({ ref, key, schema = 'nose', fetchImpl = globalThis
     try {
       res = await fetchImpl(base + pathname, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      return { failed: `request failed: ${(e && e.message) || e}` };
+      return { failed: `request failed: ${scrub(e)}` };
     }
     const text = await res.text().catch(() => '');
     let code = null;
@@ -238,7 +240,7 @@ async function b2bRoleChecks(c) {
       await c.query(sql);
       check(label, false, 'the statement was allowed (rolled back)');
     } catch (e) {
-      check(label, e.code === '42501' && String(e.message).endsWith(`permission denied for ${object}`), `${e.code} ${e.message}`);
+      check(label, e.code === '42501' && String(e.message).endsWith(`permission denied for ${object}`), `${e.code} ${scrub(e)}`);
     } finally {
       await c.query('rollback').catch(() => {});
     }
@@ -385,7 +387,7 @@ async function b2bAdminChecks(a) {
 async function main() {
   const writerUrl = process.env.NOSE_DB_URL;
   if (!writerUrl) {
-    console.error('FAIL: NOSE_DB_URL is not set - run scripts/set-writer-password.js, save the result as a Codespaces secret, rebuild');
+    console.error(`FAIL: ${need.missingSentence(['NOSE_DB_URL'])}`);
     process.exit(1);
   }
 
@@ -401,7 +403,7 @@ async function main() {
     w = await connect(writerUrl);
     ok('connected with TLS verified against the embedded Supabase root CA', true);
   } catch (e) {
-    ok('connected with TLS verified against the embedded Supabase root CA', false, e.message);
+    ok('connected with TLS verified against the embedded Supabase root CA', false, scrub(e));
     if (/certificate|self.signed|unable to verify|altnames/i.test(e.message)) {
       console.log('\n      TLS verification failed. Do NOT switch verification off. Stop here and report this message.');
     }
@@ -463,10 +465,10 @@ async function main() {
         ok('nose_writer can record a reparse run (same transaction)', false,
           /does not exist/.test(e.message)
             ? 'nose.reparse_runs is missing - push the migration: npx supabase db push --db-url "$NOSE_DB_ADMIN_URL"'
-            : e.message);
+            : scrub(e));
       }
     } catch (e) {
-      ok('nose_writer can save through save_scan (inside a transaction)', false, e.message);
+      ok('nose_writer can save through save_scan (inside a transaction)', false, scrub(e));
     } finally {
       await w.query('rollback');
     }
@@ -488,7 +490,7 @@ async function main() {
       } catch (e) {
         ok(label, false, /does not exist/.test(e.message)
           ? `nose.${view} is missing - push the migration: npx supabase db push --db-url "$NOSE_DB_ADMIN_URL"`
-          : e.message);
+          : scrub(e));
       }
     }
 
@@ -520,7 +522,7 @@ async function main() {
         await w.query('select 1 from nose.withheld limit 1');
         ok('nose_writer can read nose.withheld - save_scan reads it as the caller', true);
       } catch (e) {
-        ok('nose_writer can read nose.withheld - save_scan reads it as the caller', false, e.message);
+        ok('nose_writer can read nose.withheld - save_scan reads it as the caller', false, scrub(e));
       }
       await expectDenied(w, 'nose_writer cannot INSERT into withheld', `insert into nose.withheld (kind, sha256, removal_id) values ('file', '${'0'.repeat(64)}', 1)`);
       await expectDenied(w, 'nose_writer cannot UPDATE withheld', 'update nose.withheld set kind = kind where false');
@@ -545,7 +547,7 @@ async function main() {
   /* --- nose_b2b, the dispensary role (PARSER-HANDOFF s14) ------------------ */
   const b2bUrl = process.env.NOSE_B2B_DB_URL;
   if (!b2bUrl) {
-    skip('nose_b2b checks - NOSE_B2B_DB_URL is not set (scripts/set-b2b-password.js prints it)');
+    skip(`nose_b2b checks - ${need.missingSentence(['NOSE_B2B_DB_URL'])}`);
   } else {
     const bt = b2bTarget(b2bUrl);
     ok('NOSE_B2B_DB_URL user is nose_b2b.<project-ref>', !!bt.ref, `got "${bt.user}"`);
@@ -557,7 +559,7 @@ async function main() {
       b = await connect(b2bUrl, { name: 'NOSE_B2B_DB_URL' });
       ok('connected as nose_b2b with TLS verified against the embedded Supabase root CA', true);
     } catch (e) {
-      ok('connected as nose_b2b with TLS verified against the embedded Supabase root CA', false, e.message);
+      ok('connected as nose_b2b with TLS verified against the embedded Supabase root CA', false, scrub(e));
       if (/certificate|self.signed|unable to verify|altnames/i.test(e.message)) {
         console.log('\n      TLS verification failed. Do NOT switch verification off. Stop here and report this message.');
       }
@@ -577,10 +579,15 @@ async function main() {
   /* --- grant audit, as admin ---------------------------------------------- */
   const adminUrl = process.env.NOSE_DB_ADMIN_URL;
   if (!adminUrl) {
-    skip('grant audit - NOSE_DB_ADMIN_URL is not set');
+    skip(`grant audit - ${need.missingSentence(['NOSE_DB_ADMIN_URL'])}`);
   } else {
-    const a = await connect(adminUrl, { name: 'NOSE_DB_ADMIN_URL' });
-    try {
+    let a = null;
+    try { a = await connect(adminUrl, { name: 'NOSE_DB_ADMIN_URL' }); }
+    catch (e) {
+      ok('connected as the admin for the grant audit', false,
+        `${scrub(e)} - if this address was just rotated, the one in this session is the old one: type the new one, or unset NOSE_DB_ADMIN_URL to skip the audit`);
+    }
+    if (a) try {
       const role = (await a.query(
         `select rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication, rolcanlogin
            from pg_roles where rolname = 'nose_writer'`)).rows[0];
@@ -666,7 +673,7 @@ async function main() {
         verdict === 'off'
           ? 'plaintext got as far as the password check - turn on Enforce SSL (Project Settings -> Database -> SSL Configuration)'
           : 'inconclusive - wait a minute and run the probe again; report the message below if it repeats');
-      info(`plaintext attempt said: ${said}`);
+      info(`plaintext attempt said: ${scrub(said)}`);
     } finally {
       await c.end().catch(() => {});
     }
@@ -681,5 +688,5 @@ module.exports = {
   b2bTarget, b2bRoleChecks, b2bAdminChecks, B2B_TABLES, B2B_GRANTS, B2B_EXECUTE, DATA_API_REQUESTS
 };
 if (require.main === module) {
-  main().catch(e => { console.error('probe threw:', e && e.message); process.exit(1); });
+  main().catch(e => { console.error('probe threw:', scrub(e)); process.exit(1); });
 }

@@ -716,7 +716,7 @@ async function main() {
   const tree = tmp('nose-pilot-tree-');
   /* lib/db.js since 2026-10-16: store.js takes clientConfig from it (PARSER-HANDOFF
      s13, "One set of server helpers"). */
-  for (const f of ['scripts/b2b-pilot-report.js', 'scripts/b2b-sample-size.js', 'scripts/lib/rerun.js', 'netlify/functions/lib/b2b-catalog-format.js',
+  for (const f of ['scripts/b2b-pilot-report.js', 'scripts/b2b-sample-size.js', 'scripts/lib/rerun.js', 'scripts/lib/need-secret.js', 'netlify/functions/lib/b2b-catalog-format.js',
     'netlify/functions/lib/store.js', 'netlify/functions/lib/db.js', 'netlify/functions/lib/b2b-votes.js',
     'netlify/functions/lib/version.js']) {
     fs.mkdirSync(path.dirname(path.join(tree, f)), { recursive: true });
@@ -754,8 +754,8 @@ exports.getStore = o => {
     [per.status, /^refused: the header has a column that looks like it is about a person - "Customer Email"/.test(per.stderr), (per.stdout + per.stderr).includes('jane')],
     [1, true, false]);
   const nosecret = cli(treeReport, [exp, '--store', 'test-shop'], { cwd: tree });
-  check('...without the two Codespaces secrets it refuses, before asking Netlify anything',
-    [nosecret.status, nosecret.stderr.trim()], [1, 'REFUSED: NETLIFY_SITE_ID, NETLIFY_AUTH_TOKEN are not set - they are Codespaces secrets; add them, then restart the Codespace - the band table lists the store\'s votes in Netlify Blobs']);
+  check('...without the two Netlify values it refuses, saying how to give them to the session, before asking Netlify anything',
+    [nosecret.status, nosecret.stderr.trim()], [1, 'REFUSED: NETLIFY_SITE_ID, NETLIFY_AUTH_TOKEN are not set: to give them to this one session without saving them, type read -rs NETLIFY_SITE_ID && export NETLIFY_SITE_ID && read -rs NETLIFY_AUTH_TOKEN && export NETLIFY_AUTH_TOKEN, paste each value and press Enter (nothing shows on the screen), run this command again, and close the terminal when you are done - the band table lists the store\'s votes in Netlify Blobs']);
   const noplan = cli(treeReport, [exp, '--store', 'other-shop'], { cwd: tree, env: secrets });
   check('...a store with no plan is refused, saying where the plan goes',
     [noplan.status, noplan.stderr.trim()], [1, 'REFUSED: there is no plan at docs/pilots/other-shop.md - copy docs/B2B-PILOT-PLAN.md there, fill it in and commit it before the first day']);
