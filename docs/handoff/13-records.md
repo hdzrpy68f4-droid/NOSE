@@ -6834,6 +6834,7 @@ Branch work on `netlify/lib/auth.js`, the six `auth-*` functions and `js/account
 - **The whole-site count warns and stops only as a safety valve.** An alert (`auth-spike`, key `codes`) is raised from 100 tries an hour on (`>=`, so a lost write cannot skip it; one alert a day). The stop is **300 an hour**, and **2000 an hour only when the Netlify variable `NOSE_CODE_LENGTH_VERIFIED` is a number of 8 or more**: nothing in code can read the dashboard, so the owner states the length checked live. `siteStopAt()` in `auth.js`; `accounts-test` pins both.
 - **Sign-in tells nobody who has an account** (2026-12-08, kept): an unconfirmed address gets the wrong-password answer, word for word.
 - **Not covered by NOSE**: a direct call to Supabase's own verify route is counted nowhere in this code; only the dashboard's code length and expiry reduce it (open.md). A stranger can spend one address's five tries an hour (SV-10, accepted).
+- `scripts/staging-auth-harness.js` expects this design (6 to 10 digits, a hash refused unasked).
 
 ### A limit on reading a PDF, 2026-12-14
 
@@ -6861,3 +6862,7 @@ A reading that passes a limit throws an Error with `code === 'NOSE_EXTRACT_LIMIT
 - **One port** (FH-4): `lib/fetch-report.js` refuses a link that names a port other than 443, before any request and on every redirect hop and viewer-page candidate. The status sentences are unchanged.
 - **`scripts/remove-by-source.js`**: `--sources` lists where the last days' reports first came from and the days at the cap; `--host <host> [--day D]... --reason <word> [--limit N]` is a dry run; `--apply` removes through `remove-document.js`'s `removeDocument()`, one document at a time (limit 200 unless said). It matches `documents.first_source_url` exactly, or a `*.domain` and its subdomains; since 2026-12-14 a wildcard must name a whole domain (not `*.com`, not `*.co.uk`, not an address).
 - Offline only (PGlite, stand-ins). Tests: `ops-alerts-test`, `archive-wiring-test`, `remove-by-source-test`, `fetch-guard-test`, `catalog-alert-test`.
+
+### Supabase check tools and the staging harness, 2026-12-14
+
+`scripts/supabase-check.js` has modes `data-api`, `auth-headers`, `verify-keyless` (read-only) and `lifecycle`, `disable-check` (staging only: they refuse unless the word `staging` and the project host are typed, and refuse the two live projects, held as SHA-256 hashes). The address and keys come from hidden prompts or the env names `SBCHECK_URL`, `SBCHECK_KEY`, `SBCHECK_SERVICE_KEY`, `SBCHECK_EMAIL`, `SBCHECK_PASSWORD`, `SBCHECK_CONFIRM_WORD`, `SBCHECK_CONFIRM_HOST`; they print only status codes, class words and counts. Exit 0 clean, 1 FAIL, 2 refused, 3 inconclusive; a bare gateway 401 or a 429 is never a pass. `scripts/staging-auth-harness.js --tree <dir>` runs the six account functions of a source tree against a staging project with Blobs in memory. Tests `supabase-check-test` and `staging-harness-test` (offline, against `test/lib/fake-supabase.js`). Nothing has been run against real Supabase.

@@ -2255,6 +2255,7 @@ under the cap.
 - [Sign-in by code: links carry the code, codes of 6 to 10 digits, a site count that warns, 2026-12-14](docs/handoff/13-records.md#sign-in-by-code-links-carry-the-code-codes-of-6-to-10-digits-a-site-count-that-warns-2026-12-14)
 - [A limit on reading a PDF, 2026-12-14](docs/handoff/13-records.md#a-limit-on-reading-a-pdf-2026-12-14)
 - [The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14](docs/handoff/13-records.md#the-archive-cap-raises-an-alert-a-pdf-waits-for-the-database-one-port-2026-12-14)
+- [Supabase check tools and the staging harness, 2026-12-14](docs/handoff/13-records.md#supabase-check-tools-and-the-staging-harness-2026-12-14)
 
 ## 14. Dispensary integration
 
