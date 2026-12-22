@@ -236,9 +236,12 @@ export async function readSession(request) {
   return { id, ...record };
 }
 
+/** Deletes the record first and the index entry only once the record is gone:
+ *  an index entry whose record survived is the only way to find it again. A
+ *  failed record delete throws, with the index entry left in place. */
 export async function destroySession(id, userId) {
   const store = strongStore(SESSIONS_STORE);
-  await store.delete(`sessions/${id}`).catch(() => {});
+  await store.delete(`sessions/${id}`);
   if (userId) await store.delete(`by-user/${userId}/${id}`).catch(() => {});
 }
 
@@ -247,16 +250,28 @@ export async function destroySession(id, userId) {
  *
  *  Throws when the sessions cannot be listed. Until 2026-11-14 it answered 0,
  *  so account-delete reported every session destroyed when none had been
- *  looked at (PARSER-HANDOFF s13, "Sessions end when the privacy page says"). */
+ *  looked at (PARSER-HANDOFF s13, "Sessions end when the privacy page says").
+ *
+ *  Every session is tried. An index entry goes only after its session record
+ *  did, so a session that could not be deleted stays findable for a retry; if
+ *  any record could not be deleted it throws once, with counts and no ids. */
 export async function destroyAllSessions(userId) {
   const store = strongStore(SESSIONS_STORE);
   const listed = await store.list({ prefix: `by-user/${userId}/` });
-  const blobs = (listed && listed.blobs) || [];
+  if (!listed || !Array.isArray(listed.blobs)) throw new Error('session listing had no blobs');
+  const blobs = listed.blobs;
+  let failed = 0;
   for (const b of blobs) {
     const id = b.key.split('/').pop();
-    await store.delete(`sessions/${id}`).catch(() => {});
+    try {
+      await store.delete(`sessions/${id}`);
+    } catch {
+      failed++;
+      continue;
+    }
     await store.delete(b.key).catch(() => {});
   }
+  if (failed) throw new Error(`${failed} of ${blobs.length} sessions could not be deleted`);
   return blobs.length;
 }
 

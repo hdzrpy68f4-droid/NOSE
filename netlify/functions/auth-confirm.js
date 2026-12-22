@@ -114,7 +114,16 @@ async function byCode(request, d) {
   // Session rotation, as auth-login.js: a fixated cookie cannot survive.
   const existing = await readSession(request);
   if (existing) await destroySession(existing.id, existing.userId).catch(() => {});
-  const { id } = await createSession(user);
+  let id;
+  try {
+    ({ id } = await createSession(user));
+  } catch (err) {
+    console.error('[auth-confirm] could not create a session', String(err && err.name));
+    return json({
+      error: 'unavailable',
+      message: 'Your address is confirmed and that code is now used up, but we could not sign you in just now. Sign in with your password in a moment.',
+    }, 503);
+  }
   return json({ status: 'signed-in' }, 200, { 'set-cookie': sessionCookie(id) });
 }
 

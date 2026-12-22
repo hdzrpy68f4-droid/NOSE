@@ -372,8 +372,10 @@
     $('logout').addEventListener('click', function () {
       var btn = $('logout');
       busy(btn, true, 'Signing out…');
-      post('/auth-logout', {}).then(function () {
+      post('/auth-logout', {}).then(function (res) {
         busy(btn, false);
+        // Status 0: no reply came, so they may well still be signed in.
+        if (res.status === 0) { message($('session-message'), res.data.message, 'error'); return; }
         message($('session-message'), '', null);
         refresh();
       });
@@ -382,10 +384,15 @@
     $('logout-all').addEventListener('click', function () {
       var btn = $('logout-all');
       busy(btn, true, 'Signing out…');
-      post('/auth-logout', { everywhere: true }).then(function () {
+      post('/auth-logout', { everywhere: true }).then(function (res) {
         busy(btn, false);
+        if (res.status === 0) { message($('session-message'), res.data.message, 'error'); return; }
         message($('session-message'), '', null);
-        refresh();
+        // The cookie is cleared even when the sweep failed: show the signed-out
+        // view, then say why the other devices may still be signed in.
+        refresh().then(function () {
+          if (!res.ok && res.data && res.data.message) message($('login-message'), res.data.message, 'error');
+        });
       });
     });
 

@@ -196,8 +196,9 @@ async function persist(record) {
 //
 // So duplicates are resolved at READ time instead. The `ctx` field groups
 // records with identical context; a reload-and-revote shows up as the same ctx
-// with a different clientTs seconds apart, and can be collapsed in analysis
-// with the caveat above made explicit. This is the conservative direction:
+// on the same day (the record keeps the day, never a time, since 2026-11-14,
+// so repeats cannot be told apart by when they came), and can be collapsed in
+// analysis with the caveat above made explicit. This is the conservative direction:
 // over-counting is visible and fixable later, whereas a discarded vote is not.
 //
 // The corpus therefore counts VOTES, not VOTERS, and no headline figure should

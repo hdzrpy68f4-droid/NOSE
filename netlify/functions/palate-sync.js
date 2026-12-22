@@ -43,8 +43,13 @@ export default async (request) => {
     let doc = null;
     try {
       doc = await store.get(key, { type: 'json' });
-    } catch {
-      doc = null; // A missing key throws rather than returning null.
+    } catch (err) {
+      // A missing key resolves null; a throw is storage failing, not an empty palate.
+      console.error('[palate-sync] read failed', {
+        userId: session.userId,
+        error: err && err.message ? err.message : String(err),
+      });
+      return json({ error: 'storage-unavailable' }, 502);
     }
     if (!doc) return json({ status: 'empty', profiles: [], savedAt: null }, 200);
     return json({

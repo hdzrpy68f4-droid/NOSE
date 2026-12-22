@@ -371,8 +371,90 @@ async function main() {
   blobs.failList.add('auth-sessions');
   r = await call(logout, 'POST', { everywhere: true }, a3);
   blobs.failList.delete('auth-sessions');
-  check('logout: everywhere, when the sessions cannot be listed - one console line, the cookie still cleared',
-    [r.data, r.cookie, r.lines], [{ status: 'signed-out', everywhere: true }, CLEARED, ['error: [auth-logout] destroy failed stand-in: list refused']]);
+  const PARTIAL_LOGOUT = { status: 'partial', everywhere: false, message: 'This device is signed out, but your other devices could not be signed out just now. Sign in again and press “Log out on every device” once more.' };
+  check('logout: everywhere, when the sessions cannot be listed - 503 "partial" that says so, one console line, the cookie still cleared',
+    [r.status, r.data, r.cookie, r.lines], [503, PARTIAL_LOGOUT, CLEARED, ['error: [auth-logout] destroy failed stand-in: list refused']]);
+
+  /* A store whose named operations fail for some keys only: the harness's
+     failDelete/failList are per store, and these are per key or per call. */
+  const breakStore = (storeName, ops) => {
+    const open = blobs.getStore;
+    blobs.getStore = o => {
+      const st = open(o);
+      if ((typeof o === 'string' ? o : o.name) !== storeName) return st;
+      return new Proxy(st, { get: (t, k) => (ops[k] ? (...args) => ops[k](t[k].bind(t), ...args) : t[k]) });
+    };
+    return () => { blobs.getStore = open; };
+  };
+  const refuse = () => { throw new Error('stand-in: refused'); };
+  {
+    await call(logout, 'POST', { everywhere: true }, await signIn(ALICE));   // start with none
+    const c1 = await signIn(ALICE), c2 = await signIn(ALICE);
+    const id1 = c1.slice(13), id2 = c2.slice(13), uid = supa.users.get(ALICE).id;
+    const heal = breakStore('auth-sessions', { delete: (real, key) => (key === `sessions/${id1}` ? refuse() : real(key)) });
+    r = await call(logout, 'POST', { everywhere: true }, c2);
+    heal();
+    check('logout: everywhere, one of two session deletes failing - 503 "partial", the cookie cleared, a count in the console line and no id',
+      [r.status, r.data, r.cookie, r.lines], [503, PARTIAL_LOGOUT, CLEARED, ['error: [auth-logout] destroy failed 1 of 2 sessions could not be deleted']]);
+    check('logout: ...the session that failed keeps its record and its index entry, the other lost both',
+      sessions().filter(k => k.includes(id1) || k.includes(id2)).sort(), [`by-user/${uid}/${id1}`, `sessions/${id1}`].sort());
+    const c3 = await signIn(ALICE);
+    r = await call(logout, 'POST', { everywhere: true }, c3);
+    check('logout: ...and a retry finds it and removes both keys',
+      [r.status, r.data, sessions().filter(k => k.includes(uid))], [200, { status: 'signed-out', everywhere: true }, []]);
+
+    const d1 = await signIn(ALICE), d2 = await signIn(ALICE);
+    const heal2 = breakStore('auth-sessions', { delete: (real, key) => (key === `sessions/${d1.slice(13)}` ? refuse() : real(key)) });
+    r = await call(logout, 'POST', {}, d1);
+    heal2();
+    check('logout: this device, when its record cannot be deleted - still 200, the cookie cleared, one console line, the index entry kept',
+      [r.status, r.data, r.cookie, r.lines, sessions().includes(`by-user/${uid}/${d1.slice(13)}`)],
+      [200, { status: 'signed-out', everywhere: false }, CLEARED, ['error: [auth-logout] destroy failed stand-in: refused'], true]);
+    await call(logout, 'POST', { everywhere: true }, d2);
+    await call(logout, 'POST', { everywhere: true }, await signIn(ALICE));
+    check('logout: ...that one is swept up by the next log out on every device', sessions().filter(k => k.includes(uid)), []);
+
+    const e1 = await signIn(ALICE);
+    const heal3 = breakStore('auth-sessions', { list: () => Promise.resolve({}) });
+    r = await call(logout, 'POST', { everywhere: true }, e1);
+    heal3();
+    check('logout: everywhere, a listing with no "blobs" is not read as "no sessions"',
+      [r.status, r.data.status, r.lines], [503, 'partial', ['error: [auth-logout] destroy failed session listing had no blobs']]);
+    await call(logout, 'POST', { everywhere: true }, e1);
+  }
+
+  /* ---- a password reset whose sweep fails; a sign-in or a confirmation whose session cannot be saved ---- */
+  {
+    const REX = 'rex@example.test', SAM = 'sam@example.test', TED = 'ted@example.test';
+    SECRETS.push(REX, SAM, TED, '725018', '318406', 'a new long password');
+    addUser(REX, PASSWORD);
+    supa.otp.set(`recovery:${REX}`, '725018');
+    blobs.failList.add('auth-sessions');
+    r = await call(resetFinish, 'POST', { email: REX, code: '725018', password: 'a new long password' });
+    blobs.failList.delete('auth-sessions');
+    check('reset by code: the password set but the sessions not swept - 200 "password-set" that does not say every device was signed out',
+      [r.status, r.data, supa.users.get(REX).password === 'a new long password'],
+      [200, { status: 'password-set', message: 'Your password is changed, but some devices could not be signed out just now. Sign in with the new one, then press “Log out on every device”.' }, true]);
+
+    addUser(SAM, PASSWORD);
+    if (blobs.stores.has('auth-ratelimit')) blobs.stores.get('auth-ratelimit').clear();
+    const heal = breakStore('auth-sessions', { setJSON: refuse });
+    r = await call(login, 'POST', { email: SAM, password: PASSWORD });
+    heal();
+    check('login: a session that cannot be saved is a 503 "unavailable" with a sentence, no cookie, and one console line with no address',
+      [r.status, r.data, r.cookie, r.lines.length, r.lines.some(l => l.includes(SAM))],
+      [503, { error: 'unavailable', message: 'Sign-in is not available just now. Try again in a moment.' }, null, 1, false]);
+
+    const ted = addUser(TED, PASSWORD);
+    ted.unconfirmed = true;
+    supa.otp.set(`signup:${TED}`, '318406');
+    const heal2 = breakStore('auth-sessions', { setJSON: refuse });
+    r = await call(confirm, 'POST', { email: TED, code: '318406', password: PASSWORD });
+    heal2();
+    check('confirm: a session that cannot be saved is a 503 that says the address is confirmed and to sign in with the password, no cookie, one console line with no address',
+      [r.status, r.data, r.cookie, supa.users.get(TED).unconfirmed, supa.otp.has(`signup:${TED}`), r.lines.filter(l => /could not create a session/.test(l)).length, r.lines.some(l => l.includes(TED))],
+      [503, { error: 'unavailable', message: 'Your address is confirmed and that code is now used up, but we could not sign you in just now. Sign in with your password in a moment.' }, null, false, false, 1, false]);
+  }
 
   /* ---- palate-sync ---- */
   r = await call(palate, 'GET');
@@ -382,6 +464,13 @@ async function main() {
   const alice = await signIn(ALICE);
   r = await call(palate, 'GET', undefined, alice);
   check('palate-sync: GET with nothing saved is empty', [r.status, r.data], [200, { status: 'empty', profiles: [], savedAt: null }]);
+  {
+    const heal = breakStore('palates', { get: refuse });
+    const down = await call(palate, 'GET', undefined, alice);
+    heal();
+    check('palate-sync: GET when storage fails is a 502 "storage-unavailable", one console line, not "empty"',
+      [down.status, down.data, down.lines.length], [502, { error: 'storage-unavailable' }, 1]);
+  }
   const long = 'n'.repeat(300);
   r = await call(palate, 'PUT', { version: 9, extra: 'dropped', profiles: [
     { id: 'i'.repeat(300), name: long, subtitle: long, note: 'dropped', terps: { limonene: 0.5, myrcene: '0.25', over: 101, under: -1, text: 'x', ['k'.repeat(41)]: 1, edge: 100, zero: 0 } },
@@ -963,6 +1052,12 @@ async function main() {
   check('account-delete: the sessions cannot be listed - 500 "partial", naming sessions, the cookie cleared',
     [f.out.status, f.out.data, f.out.cookie, blobs.keys('palates').includes(`palates/${f.user.id}`), !!byId(f.user.id)],
     [500, { status: 'partial', failed: ['sessions'], message: PARTIAL }, CLEARED, false, false]);
+  {
+    let heal;
+    f = await failing('partial-sessions', () => { heal = breakStore('auth-sessions', { delete: (real, key) => (key.startsWith('sessions/') ? refuse() : real(key)) }); }, () => heal());
+    check('account-delete: a session record that cannot be deleted - 500 "partial", naming sessions, the cookie cleared',
+      [f.out.status, f.out.data, f.out.cookie], [500, { status: 'partial', failed: ['sessions'], message: PARTIAL }, CLEARED]);
+  }
   f = await failing('identity', () => { supa.failDelete = true; }, () => { supa.failDelete = false; });
   check('account-delete: Supabase refusing the delete is 500 "partial", naming identity, the cookie cleared',
     [f.out.status, f.out.data, f.out.cookie], [500, { status: 'partial', failed: ['identity'], message: PARTIAL }, CLEARED]);
@@ -1110,7 +1205,7 @@ async function main() {
     const byCode = await call(resetFinish, 'POST', { email: HELD, code: '614207', password: LEAKED });
     check('reset by code: a breached password is refused, and the person is told the code is used up',
       [byCode.status, byCode.data, supa.users.get(HELD).password === PASSWORD, supa.otp.has(`recovery:${HELD}`)],
-      [400, { error: 'bad-password', message: `${BREACH} Your password is unchanged, and that code is now used up: press “Back to sign in”, then “Forgot password”, for a new one.` }, true, false]);
+      [400, { error: 'bad-password', message: `${BREACH} Your password is unchanged, and that code is now used up. Ask for a new one on the account page (“Forgot password”).` }, true, false]);
 
     SECRETS.push('nobody leaked');
     check('no console line from these holds an address, a code or a password',

@@ -90,6 +90,6 @@ export default async (request) => {
 // single visitor cannot flood this. A distributed flood is not rate-limited
 // here on purpose — the only usable key would be the IP address, and storing
 // or hashing one to build a counter would put a pseudo-identifier into a store
-// that currently has none. The 4KB body cap and strict validation are the
+// that currently has none. The 16KB body cap and strict validation are the
 // mitigation; a spike is visible as an unusual day-prefix count and a day's
 // keys can be deleted wholesale.
