@@ -277,13 +277,15 @@ async function b2bRoleChecks(c) {
 
   const fnThere = (await c.query(`select to_regprocedure('b2b.schedule_stores()') is not null as present`)).rows[0];
   check('the schedule_stores migration is pushed: b2b.schedule_stores() exists', fnThere.present === true, B2B_PUSH);
-  if (fnThere.present !== true) return out;
 
-  const fns = [...B2B_EXECUTE, ...B2B_NOT_EXECUTE];
+  /* A missing function is that one failed check, not an early stop: naming it to
+     has_function_privilege() would be an error, so it is left out of the rest. */
+  const present = f => fnThere.present === true || f !== 'b2b.schedule_stores()';
+  const fns = [...B2B_EXECUTE, ...B2B_NOT_EXECUTE].filter(present);
   const can = (await c.query(`select ${fns.map((f, i) => `has_function_privilege('${f}', 'EXECUTE') as f${i}`).join(', ')}`)).rows[0];
   const executes = fns.filter((f, i) => can[`f${i}`] === true);
   check(`nose_b2b executes ${B2B_EXECUTE.join(' and ')}, and not ${B2B_NOT_EXECUTE.join(' or ')}`,
-    JSON.stringify(executes) === JSON.stringify(B2B_EXECUTE), `executes ${executes.join(', ') || 'none of them'}`);
+    JSON.stringify(executes) === JSON.stringify(B2B_EXECUTE.filter(present)), `executes ${executes.join(', ') || 'none of them'}`);
 
   /* With the policies on, a connection that has named no store sees no batch
      and no reading: the setting is unset (or '' after a transaction that set
@@ -291,8 +293,13 @@ async function b2bRoleChecks(c) {
   const rls = (await c.query(`select c.relname, c.relrowsecurity as on from pg_class c
                                where c.oid in ('b2b.batches'::regclass, 'b2b.batch_reads'::regclass)`)).rows;
   if (rls.every(t => t.on === true)) {
-    const seen = (await c.query('select (select count(*) from b2b.batches)::int as b, (select count(*) from b2b.batch_reads)::int as r')).rows[0];
-    check('with no store named, nose_b2b sees no batch and no reading (row level security is on)', seen.b === 0 && seen.r === 0, `sees ${seen.b} batches, ${seen.r} readings`);
+    const label = 'with no store named, nose_b2b sees no batch and no reading (row level security is on)';
+    try {
+      const seen = (await c.query('select (select count(*) from b2b.batches)::int as b, (select count(*) from b2b.batch_reads)::int as r')).rows[0];
+      check(label, seen.b === 0 && seen.r === 0, `sees ${seen.b} batches, ${seen.r} readings`);
+    } catch (e) {
+      check(label, false, `the policy errors with no store named (${e.code}): it must read current_setting('b2b.store_id', true) through nullif`);
+    }
   }
   return out;
 }

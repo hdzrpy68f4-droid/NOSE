@@ -503,8 +503,9 @@ async function runEach(fn, { client, timeoutMs, _Client } = {}) {
 /* ---------------------------------------- row level security: the store's turn
 
    b2b.batches and b2b.batch_reads carry a row level security policy
-   (the owner applies it last, after this code is live): a row is visible and writable to nose_b2b only when its store_id is the
-   transaction's own b2b.store_id. NOTHING outside a transaction can satisfy it:
+   (the owner applies them last, after this code is live). A row is visible
+   and writable to nose_b2b only when its store_id is the transaction's own
+   b2b.store_id. NOTHING outside a transaction can satisfy it:
    the transaction pooler (6543) lends a server connection for one transaction,
    so a setting must live exactly as long as one - set_config(..., TRUE).
    Never FALSE (it would stay on the pooled connection for the next caller) and
@@ -581,18 +582,20 @@ async function upsertUnfetched(storeId, batchId, readUrl, reason, opts = {}) {
 }
 
 /* { today, stores: [{ storeId, slug, lastListedOn }] }.
-   Through b2b.schedule_stores() - migration 20261209121000 - and, only while
-   that function does not exist yet (42883 undefined_function), through the
-   plain join as before: a deploy that outruns the migration then still finds
-   the stores, as it did. Once the policies are on, that join would see no
-   batch at all (every store "never listed"), which is why the policies' own
-   script refuses to run without the function, and its owner. */
+   Through b2b.schedule_stores() - migration 20261209121000. Only while that
+   function does not exist (42883 undefined_function) AND row level security
+   is still off on b2b.batches does it use the plain join, as before: a deploy
+   that outruns the migration then still finds the stores. With the policies
+   on, that join would see no batch (every store "never listed"), so the
+   error is thrown instead. */
 async function storesForSchedule(opts = {}) {
   if (!opts.client && !configured()) return NOT_CONFIGURED;
   let res;
   try { res = await run(SCHEDULE_STORES_FN_SQL, [], opts); }
   catch (e) {
     if (e.code !== '42883') throw e;
+    const rls = await run("select relrowsecurity as on from pg_class where oid = 'b2b.batches'::regclass", [], opts);
+    if (!rls.rows.length || rls.rows[0].on !== false) throw e;
     res = await run(SCHEDULE_STORES_SQL, [], opts);
   }
   const rows = res.rows;

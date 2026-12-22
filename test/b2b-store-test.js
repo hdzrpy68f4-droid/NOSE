@@ -440,6 +440,26 @@ async function run(db, log = console.log) {
     const L = { SCHED: SCHED_LABEL, RLSALL: RLSALL_LABEL, FORCE: FORCE_LABEL };
     check(`...and fails on ${what}`, broken.failed, expect.map(x => L[x] || x));
   }
+  /* As nose_b2b alone: a missing function, and a policy that errors when no store is named, are one failed check each - not an early stop, not a crash. */
+  const asB2bAudit = async () => { const out = await asRole('nose_b2b', () => probe.b2bRoleChecks(client)); return { failed: out.filter(x => !x.pass).map(x => x.label), n: out.length }; };
+  const nWhole = (await asB2bAudit()).n;
+  await db.exec('alter function b2b.schedule_stores() rename to schedule_stores_away');
+  const noFn = await asB2bAudit();
+  await db.exec('alter function b2b.schedule_stores_away() rename to schedule_stores');
+  check('...with b2b.schedule_stores() missing, one check fails and every later one still runs', [noFn.failed, noFn.n],
+    [['the schedule_stores migration is pushed: b2b.schedule_stores() exists'], nWhole]);
+  const POLICY_TABLES = ['batches', 'batch_reads'];
+  for (const [what, using, fails] of [
+    ['a policy that errors with no store named', `store_id = current_setting('b2b.store_id')::bigint`, true],
+    ['a policy that lets every row through', 'true', true],
+    ['a policy that reads the setting through nullif', `store_id = nullif(current_setting('b2b.store_id', true), '')::bigint`, false]
+  ]) {
+    for (const t of POLICY_TABLES) await db.exec(`alter table b2b.${t} enable row level security; create policy probe_p on b2b.${t} to nose_b2b using (${using})`);
+    const seen = await asB2bAudit();
+    for (const t of POLICY_TABLES) await db.exec(`drop policy probe_p on b2b.${t}; alter table b2b.${t} disable row level security`);
+    check(`...with row level security on, ${what}: ${fails ? 'one failed check, no crash' : 'passes'}`, [seen.failed, seen.n],
+      [fails ? ['with no store named, nose_b2b sees no batch and no reading (row level security is on)'] : [], nWhole + 1]);
+  }
   check('...a wrongly granted TRUNCATE ran inside a transaction the probe rolled back: no reading was lost',
     [readsNow > 0, await count('select count(*)::int as n from b2b.batch_reads')], [true, readsNow]);
   check('...and passes again once each is put right', (await audit()).failed, []);

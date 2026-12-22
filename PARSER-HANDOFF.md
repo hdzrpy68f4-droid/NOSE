@@ -2539,3 +2539,4 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [Votes: capped days, raw and trusted counts, flagged days, a cap alert, 2026-12-14](docs/handoff/14-records.md#votes-capped-days-raw-and-trusted-counts-flagged-days-a-cap-alert-2026-12-14)
 - [Operator credentials, 2026-12-14](docs/handoff/14-records.md#operator-credentials-2026-12-14)
 - [Row level security: an offline rehearsal and a real-driver check, 2026-12-14](docs/handoff/14-records.md#row-level-security-an-offline-rehearsal-and-a-real-driver-check-2026-12-14)
+- [Row level security: the scheduled read fails closed, the probe runs on, 2026-12-22](docs/handoff/14-records.md#row-level-security-the-scheduled-read-fails-closed-the-probe-runs-on-2026-12-22)

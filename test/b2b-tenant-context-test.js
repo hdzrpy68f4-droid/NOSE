@@ -391,15 +391,27 @@ async function scenario(mode, policies, seed) {
   return w;
 }
 
-/* The scheduled read when the function is not there yet: 42883 falls back to the plain join, once; any other error is not swallowed. */
+/* The scheduled read when the function is not there yet: 42883 falls back to the plain join, once, while row level security is off; any other error is not swallowed. */
 async function fallback() {
   const b2b = require(path.join(ROOT, 'netlify/functions/lib/b2b-store.js'));
   const calls = [];
   const rowsOf = [{ store_id: '1', slug: 'alpha', last_listed_on: '2026-12-01', today: '2026-12-09' }];
-  const missing = { query: async sql => { calls.push(sql); if (sql === b2b.SCHEDULE_STORES_FN_SQL) throw Object.assign(new Error('function b2b.schedule_stores() does not exist'), { code: '42883' }); return { rows: rowsOf }; } };
-  const r = await b2b.storesForSchedule({ client: missing });
-  check('before the function exists (42883): the scheduled read falls back to the plain join, once, and finds the stores',
-    [calls, r], [[b2b.SCHEDULE_STORES_FN_SQL, b2b.SCHEDULE_STORES_SQL], { today: '2026-12-09', stores: [{ storeId: '1', slug: 'alpha', lastListedOn: '2026-12-01' }] }]);
+  const stub = (rlsRows, log) => ({ query: async sql => {
+    log.push(/relrowsecurity/.test(sql) ? 'rls' : sql);
+    if (sql === b2b.SCHEDULE_STORES_FN_SQL) throw Object.assign(new Error('function b2b.schedule_stores() does not exist'), { code: '42883' });
+    if (/relrowsecurity/.test(sql)) return { rows: rlsRows };
+    return { rows: rowsOf };
+  } });
+  const r = await b2b.storesForSchedule({ client: stub([{ on: false }], calls) });
+  check('before the function exists (42883) and with row level security off: the scheduled read falls back to the plain join, once, and finds the stores',
+    [calls, r], [[b2b.SCHEDULE_STORES_FN_SQL, 'rls', b2b.SCHEDULE_STORES_SQL], { today: '2026-12-09', stores: [{ storeId: '1', slug: 'alpha', lastListedOn: '2026-12-01' }] }]);
+  for (const [what, rlsRows] of [['row level security on', [{ on: true }]], ['no answer about row level security', []]]) {
+    const log = [];
+    let e3 = null;
+    try { await b2b.storesForSchedule({ client: stub(rlsRows, log) }); } catch (e) { e3 = e; }
+    check(`the function missing and ${what}: the error comes through, and the plain join (every store "never listed") is not tried`,
+      [e3 && e3.code, log], ['42883', [b2b.SCHEDULE_STORES_FN_SQL, 'rls']]);
+  }
   const calls2 = [];
   const slow = { query: async sql => { calls2.push(sql); throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }); } };
   let err = null;
