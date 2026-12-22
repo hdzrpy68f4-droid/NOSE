@@ -95,7 +95,7 @@ export default async (request) => {
         ? 'That password was refused. Choose a different one, at least 10 characters.' : null);
     if (!why) return json({ error: 'unavailable' }, 503);
     /* /verify above used up the code, so choosing again needs a new email. */
-    const spent = ' Your password is unchanged, and that code is now used up: press “Back to sign in”, then “Forgot password”, for a new one.';
+    const spent = ' Your password is unchanged, and that code is now used up. Ask for a new one on the account page (“Forgot password”).';
     return json({ error: 'bad-password', message: why + spent }, 400);
   }
 
@@ -105,11 +105,18 @@ export default async (request) => {
   const confirmedId = updated.data && updated.data.id;
   if (confirmedId) userId = confirmedId;
   if (!out.ok) console.warn('[auth-reset-finish] supabase logout refused', { status: out.status });
+  let swept = true;
   try {
     await destroyAllSessions(userId);
   } catch (err) {
+    swept = false;
     console.error('[auth-reset-finish] session sweep failed', String(err && err.message));
   }
 
-  return json({ status: 'password-set', message: 'Your password is changed, and every device was signed out. Sign in with the new one.' }, 200);
+  return json({
+    status: 'password-set',
+    message: swept
+      ? 'Your password is changed, and every device was signed out. Sign in with the new one.'
+      : 'Your password is changed, but some devices could not be signed out just now. Sign in with the new one, then press “Log out on every device”.',
+  }, 200);
 };

@@ -181,13 +181,17 @@ async function record(store, { slug, day, band, vote, candidate, score, palateSi
      cap kept all of them: more than the cap, which the privacy page says is
      the most kept. A vote that finds the day over its cap takes itself back
      out. Two that land together may both go, leaving the day one short;
-     never over. */
+     never over. The vote goes out before the cap is noted: the note can
+     take CAP_NOTE_MS, the caller (b2b-vote.js) gives all of record() a time
+     limit and answers when it runs out, and a function may be frozen after
+     that - a slow note must not leave the excess vote stored. */
   const after = await countDay(store, slug, day);
-  if (after >= cap) await noteCap(store, { slug, day, cap, onCap });
   if (after > cap) {
-    await store.delete(key);
+    try { await store.delete(key); }
+    finally { await noteCap(store, { slug, day, cap, onCap }); }
     return 'capped';
   }
+  if (after === cap) await noteCap(store, { slug, day, cap, onCap });
   return 'kept';
 }
 

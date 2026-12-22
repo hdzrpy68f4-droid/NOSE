@@ -1167,8 +1167,7 @@
             palateMessage('');
             return;
           }
-          state.saved=profiles.filter(item=>item&&item.name&&item.terps)
-            .map(item=>({...item,id:item.id||`saved-${slugify(item.name)}-${Date.now()}`}));
+          state.saved=withUniqueIds(profiles);
           persistSaved();
           updateSavedSummary();
           dropMissingJars();
@@ -1177,8 +1176,26 @@
         .catch(()=>palateMessage('Network problem. Try again.'));
     }
 
+    /* Jars that arrive without a usable id (a hand-made file, or an account copy
+       that stored null) get `saved-<slug>-<ts>` plus a counter, so every id in
+       the list is unique. The first jar with a good string id keeps it; a repeat
+       or a non-string id counts as missing. Same prefix as a jar saved here, which
+       reportableId() relies on. */
+    function withUniqueIds(profiles){
+      const list=profiles.filter(item=>item&&item.name&&item.terps);
+      const used=new Set(), keep=list.map(item=>{ const ok=typeof item.id==='string'&&item.id&&!used.has(item.id); if(ok) used.add(item.id); return ok; });
+      const stamp=Date.now();
+      return list.map((item,i)=>{
+        if(keep[i]) return item;
+        const base=`saved-${slugify(item.name)}-${stamp}`; let id=base;
+        for(let n=2;used.has(id);n++) id=`${base}-${n}`;
+        used.add(id);
+        return {...item,id};
+      });
+    }
+
     function exportSaved(){ const blob=new Blob([JSON.stringify({version:1,profiles:state.saved},null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='nose-palate.json'; a.click(); URL.revokeObjectURL(url); }
-    function importSaved(file){ const reader=new FileReader(); reader.onload=()=>{ try { const data=JSON.parse(String(reader.result)); const profiles=Array.isArray(data)?data:data.profiles; if(!Array.isArray(profiles)) throw new Error('Invalid format'); const incoming=profiles.filter(item=>item&&item.name&&item.terps).map(item=>({...item,id:item.id||`saved-${slugify(item.name)}-${Date.now()}`})); if(state.saved.length&&!confirm('Replace the '+state.saved.length+' jar'+(state.saved.length===1?'':'s')+' in this browser with '+incoming.length+' from this file? What is here now will be lost.')) return; state.saved=incoming; const persisted=persistSaved(); updateSavedSummary(); dropMissingJars(); palateMessage(`Imported ${state.saved.length} profiles${persisted?' into this browser':' for this session'}.`); } catch { alert('That file is not a valid NOSE palate export.'); } }; reader.readAsText(file); }
+    function importSaved(file){ const reader=new FileReader(); reader.onload=()=>{ try { const data=JSON.parse(String(reader.result)); const profiles=Array.isArray(data)?data:data.profiles; if(!Array.isArray(profiles)) throw new Error('Invalid format'); const incoming=withUniqueIds(profiles); if(state.saved.length&&!confirm('Replace the '+state.saved.length+' jar'+(state.saved.length===1?'':'s')+' in this browser with '+incoming.length+' from this file? What is here now will be lost.')) return; state.saved=incoming; const persisted=persistSaved(); updateSavedSummary(); dropMissingJars(); palateMessage(`Imported ${state.saved.length} profiles${persisted?' into this browser':' for this session'}.`); } catch { alert('That file is not a valid NOSE palate export.'); } }; reader.readAsText(file); }
 
     /* The same check is reused by the QR scanner. */
     function checkCoaUrl(value){
@@ -1191,9 +1208,11 @@
          rejected exactly the files people actually hold.
          The guard moved to the server (/api/coa), which blocks
          private address ranges, caps size and time, verifies PDF magic bytes, and
-         then trusts the CONTENT: a recognised lab template whose terpene mass
-         reconciles against the total the lab printed itself. That is a stronger
-         test than a domain name, which anyone can borrow. */
+         then trusts the CONTENT: the terpene values it reads must add up to the
+         total the report printed itself. A lab the parser knows is recorded, not
+         required. That is a stronger test than a domain name, which anyone can
+         borrow, though it shows the report was read consistently, not that it
+         is genuine. */
       const host=url.hostname.toLowerCase();
       return {ok:true,url,message:`${host} looks like a valid secure link.`};
     }

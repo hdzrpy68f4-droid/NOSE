@@ -71,7 +71,11 @@
  *   - /account/ with every account function stood in for (since 2026-11-25,
  *     "Six-digit email codes on /account/"): the code step after sign-up and
  *     after a sign-in not yet confirmed, "Start again", the reset by code and
- *     new password, and exactly what each sends
+ *     new password, and exactly what each sends; and "Log out" and "Log out on
+ *     every device" answered 503 partial, answered 200, and not answered
+ *   - saved jars that arrive without an id (an imported file, an account copy
+ *     with id null) or with a repeated one: each gets its own id, and Remove
+ *     takes only the jar clicked (since 2026-12-21)
  *   - no uncaught error on the page
  *
  * coa-link.png encodes https://lab.example/coa/input-paths-test.pdf (a
@@ -1046,6 +1050,55 @@ try {
     check('a jar that is gone: after Remove, a vote names only the jars on screen',
       !!body && JSON.stringify(body.palate) === '["lemon-tart"]' && body.candidate === 'cold-creek', JSON.stringify(body));
 
+    /* Jars that arrive without an id, or with one already used, still get an id
+       each, so Remove takes only the jar clicked (since 2026-12-21). Until then
+       two same-name jars got the same id and Remove took both. The twins hold
+       different compounds, so the stored list says which one is left. */
+    const storedJars = () => p.evaluate(() => JSON.parse(localStorage.getItem('nose-palate-v1') || '[]'));
+    const jarCount = n => p.waitForFunction(k => document.querySelectorAll('#savedPalateList .saved-item').length === k, n);
+    const removeJar = async (nth, left) => { await p.click('#savedPalateList .saved-item:nth-child(' + nth + ') .saved-item-remove'); await jarCount(left); };
+    const clearJars = async () => { while (await p.locator('#savedPalateList .saved-item').count()) await p.locator('#savedPalateList .saved-item-remove').first().click(); await jarCount(0); };
+    const noIds = { name: 'nose-palate.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ version: 1, profiles: [
+        { name: 'Twin jar', subtitle: '1 measured compounds', terps: { linalool: 0.3 } },
+        { name: 'Twin jar', subtitle: '1 measured compounds', terps: { myrcene: 0.3 } },
+        { id: 'dup', name: 'Dup one', subtitle: '1 measured compounds', terps: { limonene: 0.3 } },
+        { id: 'dup', name: 'Dup two', subtitle: '1 measured compounds', terps: { pinene_a: 0.3 } },
+        { id: 7, name: 'Number id', subtitle: '1 measured compounds', terps: { humulene: 0.3 } }] })) };
+    await p.setInputFiles('#importFile', noIds);
+    await jarCount(5);
+    let jars = await storedJars();
+    check('Import without ids: every saved jar has its own string id, a good id is kept, and the order is the file\'s',
+      jars.length === 5 && jars.every(j => typeof j.id === 'string' && j.id) && new Set(jars.map(j => j.id)).size === 5
+        && jars[2].id === 'dup' && jars.map(j => j.name).join() === 'Twin jar,Twin jar,Dup one,Dup two,Number id',
+      JSON.stringify(jars.map(j => [j.id, j.name])));
+    check('Import without ids: a jar given an id has the shape of a jar saved here',
+      jars.filter(j => j.id !== 'dup').every(j => /^saved-[a-z0-9-]+-\d+(-\d+)?$/.test(j.id)), JSON.stringify(jars.map(j => j.id)));
+    await removeJar(1, 4);
+    jars = await storedJars();
+    check('Import without ids: Remove on one same-name jar takes only that jar',
+      jars.length === 4 && jars[0].name === 'Twin jar' && Object.keys(jars[0].terps).join() === 'myrcene', JSON.stringify(jars));
+    await removeJar(3, 3);
+    jars = await storedJars();
+    check('Import with a repeated id: Remove on the second takes only the second',
+      jars.map(j => j.name).join() === 'Twin jar,Dup one,Number id', JSON.stringify(jars.map(j => j.name)));
+    await clearJars();
+
+    /* Load from account: the same, from an account copy that stored id null. */
+    account = [
+      { id: null, name: 'Account twin', subtitle: '1 measured compounds', terps: { linalool: 0.3 } },
+      { id: null, name: 'Account twin', subtitle: '1 measured compounds', terps: { myrcene: 0.3 } }];
+    await p.click('#palateRestoreButton');
+    await jarCount(2);
+    jars = await storedJars();
+    check('Load from account with id null: two same-name jars have two different ids',
+      jars.length === 2 && jars.every(j => typeof j.id === 'string' && j.id) && jars[0].id !== jars[1].id, JSON.stringify(jars.map(j => j.id)));
+    await removeJar(2, 1);
+    jars = await storedJars();
+    check('Load from account with id null: Remove on one takes only that jar',
+      jars.length === 1 && Object.keys(jars[0].terps).join() === 'linalool', JSON.stringify(jars));
+    await clearJars();
+
     /* Load from account: the reply stood in for. */
     await saveManual('Gone jar three');
     await chip('candidate', 'Gone jar three').click();
@@ -1575,6 +1628,49 @@ try {
         'Your password is changed, and every device was signed out. Sign in with the new one.', 'login-password']);
     check('account page: none of it sent a token_hash, and the reset went to auth-reset once',
       [JSON.stringify(posted).includes('token_hash'), posted['.netlify/functions/auth-reset']], [false, [{ email: 'kim@example.test' }]]);
+    /* Log out: what the page shows when the server answers, and when it does not
+       (since 2026-12-21). A refused sweep still signs this browser out. */
+    const SWEEP_TEXT = 'You are signed out here, but we could not sign out your other devices. Try again, or change your password.';
+    const NET_TEXT = 'Network problem. Check your connection and try again.';
+    const logouts = [];
+    let logoutAnswer = null;   // [status, body], or null to abort the request
+    await p.route('**/.netlify/functions/auth-logout', async route => {
+      logouts.push(JSON.parse(route.request().postData() || '{}'));
+      if (!logoutAnswer) return route.abort();
+      const [status, body] = logoutAnswer;
+      if (status === 200 || status === 503) signedIn = false;
+      await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    const openSignedIn = async () => { signedIn = true; logouts.length = 0; await p.goto(BASE + '/account/'); await p.waitForSelector('#state-signedin', { state: 'visible' }); };
+    const outcome = async () => [await p.isVisible('#state-signedin'), await p.isVisible('#state-signedout'),
+      await p.isVisible('#login-message') ? await t('#login-message') : null, await p.isVisible('#session-message') ? await t('#session-message') : null];
+    await openSignedIn();
+    logoutAnswer = [503, { status: 'partial', everywhere: false, message: SWEEP_TEXT }];
+    await p.click('#logout-all');
+    await p.waitForSelector('#state-signedout', { state: 'visible' });
+    await p.waitForSelector('#login-message:not([hidden])');
+    check('account page: "Log out on every device" answered 503 partial shows signed out, with the server\'s sentence in the sign-in message',
+      [logouts, ...await outcome()], [[{ everywhere: true }], false, true, SWEEP_TEXT, null]);
+    await openSignedIn();
+    logoutAnswer = null;
+    await p.click('#logout-all');
+    await p.waitForSelector('#session-message:not([hidden])');
+    check('account page: "Log out on every device" with no reply stays signed in and says it was a network problem',
+      await outcome(), [true, false, null, NET_TEXT]);
+    await p.goto(BASE + '/account/');
+    await p.waitForSelector('#state-signedin', { state: 'visible' });
+    await p.click('#logout');
+    await p.waitForSelector('#session-message:not([hidden])');
+    check('account page: "Log out" with no reply stays signed in and says it was a network problem',
+      await outcome(), [true, false, null, NET_TEXT]);
+    await openSignedIn();
+    logoutAnswer = [200, { status: 'signed-out', everywhere: true }];
+    await p.click('#logout-all');
+    await p.waitForSelector('#state-signedout', { state: 'visible' });
+    check('account page: "Log out on every device" answered 200 shows signed out with no message',
+      [logouts, ...await outcome()], [[{ everywhere: true }], false, true, null, null]);
+    await p.unroute('**/.netlify/functions/auth-logout');
+
     for (const name of ['.netlify/functions/auth-me', ...Object.keys(posted)]) await p.unroute(`**/${name}`);
 
     /* A result across product forms says so (since 2026-11-16). Three jars

@@ -6866,3 +6866,17 @@ A reading that passes a limit throws an Error with `code === 'NOSE_EXTRACT_LIMIT
 ### Supabase check tools and the staging harness, 2026-12-14
 
 `scripts/supabase-check.js` has modes `data-api`, `auth-headers`, `verify-keyless` (read-only) and `lifecycle`, `disable-check` (staging only: they refuse unless the word `staging` and the project host are typed, and refuse the two live projects, held as SHA-256 hashes). The address and keys come from hidden prompts or the env names `SBCHECK_URL`, `SBCHECK_KEY`, `SBCHECK_SERVICE_KEY`, `SBCHECK_EMAIL`, `SBCHECK_PASSWORD`, `SBCHECK_CONFIRM_WORD`, `SBCHECK_CONFIRM_HOST`; they print only status codes, class words and counts. Exit 0 clean, 1 FAIL, 2 refused, 3 inconclusive; a bare gateway 401 or a 429 is never a pass. `scripts/staging-auth-harness.js --tree <dir>` runs the six account functions of a source tree against a staging project with Blobs in memory. Tests `supabase-check-test` and `staging-harness-test` (offline, against `test/lib/fake-supabase.js`). Nothing has been run against real Supabase.
+
+### When storage fails, say so, 2026-12-21
+
+A review of the whole tree found replies that claimed more than had happened when Netlify Blobs failed. Reproduced offline first, except where marked "by reading".
+
+- **Sessions.** `destroyAllSessions()` ignored each failed delete and removed the `by-user/` entry anyway, so a session that survived could not be found by a retry, and "Log out on every device" answered that all were signed out. An entry now goes only after its session record has gone; every session is tried; then it throws, with counts only. A listing without a list throws too. `destroySession()` has the same order. This finishes what "Sessions end when the privacy page says" (2026-11-14) began.
+- **`auth-logout`** with `everywhere` answers 503 `partial` when that fails, the cookie still cleared, and the account page shows the sentence. **`auth-reset-finish`** (by reading) no longer says every device was signed out when that step failed; the password is still changed. `account-delete` reports `sessions` in its `partial` for a failed delete, as it did for a failed listing.
+- **`auth-login`, `auth-confirm`** (the second by reading): a session that cannot be saved is a 503 with a sentence, not the platform's crash page.
+- **`palate-sync` GET**: a storage error is 502 `storage-unavailable`; it was read as "Nothing is saved to your account yet."
+- **The refused-password sentence** named two buttons that `/account/reset/` does not have. It now points to the account page.
+- **Votes** (§14): a vote found over the daily cap is deleted before the cap is noted. The note may take 1.5 s, and the function may be frozen once `b2b-vote` has answered.
+- **Saved jars**: `withUniqueIds()` in `js/nose` gives each jar loaded from a file or an account its own id. Two jars with one name and no id used to share one, so Remove could act on the wrong jar.
+- `semver` 7.8.5 to 7.8.6 in the lockfile (GHSA-rfgr-cjwv-66j6).
+- Tests: `accounts-test`, `b2b-endpoints-test`, and `input-paths-test` for the jars and the account page's log-out messages.

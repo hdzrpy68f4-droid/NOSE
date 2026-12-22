@@ -784,6 +784,28 @@ async function main() {
     const hanging = await rec({ onCap: () => new Promise(() => {}) });
     check('...an onCap that throws, rejects or never answers does not change the answer, and is waited for no more than 1.5 seconds',
       [throwing, rejecting, hanging, Date.now() - t0 < 3000], ['capped', 'capped', 'capped', true]);
+    /* A vote found over the cap is deleted before the cap is noted: a note that never answers must not hold the delete back. Judged by order of events, not by time. */
+    const events = [];
+    let written = false;
+    const over = {
+      list: async ({ prefix }) => ({ blobs: prefix.includes('/Good/up/') ? Array.from({ length: written ? 3 : 1 }, (_, i) => ({ key: `${prefix}k${i}` })) : [] }),
+      setJSON: async () => { written = true; return { modified: true, etag: 'e' }; },
+      delete: async () => { events.push('delete'); }
+    };
+    const overOut = await votesLib.record(over, { slug: 'over-shop', day: today, band: 'Good', vote: 'up', candidate: 'P-1', score: 80, palateSize: 2 }, { cap: 2, onCap: () => { events.push('note'); return new Promise(() => {}); } });
+    check('a vote found over the cap is deleted before the cap is noted, so a note that never answers cannot leave it stored',
+      [overOut, events], ['capped', ['delete', 'note']]);
+    let failWritten = false;
+    const noted = [];
+    const failing = {
+      list: async ({ prefix }) => ({ blobs: prefix.includes('/Good/up/') ? Array.from({ length: failWritten ? 3 : 1 }, (_, i) => ({ key: `${prefix}k${i}` })) : [] }),
+      setJSON: async () => { failWritten = true; return { modified: true, etag: 'e' }; },
+      delete: async () => { throw new Error('delete failed'); }
+    };
+    let thrown = null;
+    try { await votesLib.record(failing, { slug: 'over-shop', day: today, band: 'Good', vote: 'up', candidate: 'P-1', score: 80, palateSize: 2 }, { cap: 2, onCap: () => { noted.push('note'); } }); }
+    catch (e) { thrown = e.message; }
+    check('...a delete that fails still leaves the cap noted, and its error reaches the caller', [thrown, noted], ['delete failed', ['note']]);
   }
   process.env.B2B_VOTE_DAILY_CAP = '0';
   const none = await sendVote(ballot({ key: otherPublic, candidate: 'P-O1' }), { origin: OTHER });

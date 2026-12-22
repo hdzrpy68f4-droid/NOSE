@@ -72,7 +72,13 @@ export default async (request) => {
   const existing = await readSession(request);
   if (existing) await destroySession(existing.id, existing.userId).catch(() => {});
 
-  const { id } = await createSession(user);
+  let id;
+  try {
+    ({ id } = await createSession(user));
+  } catch (err) {
+    console.error('[auth-login] could not create a session', String(err && err.name));
+    return json({ error: 'unavailable', message: 'Sign-in is not available just now. Try again in a moment.' }, 503);
+  }
 
   return json(
     { status: 'signed-in', email: user.email },
