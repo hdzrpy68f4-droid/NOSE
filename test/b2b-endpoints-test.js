@@ -310,7 +310,7 @@ async function main() {
   const storeLibCode = codeOf(fs.readFileSync(STORE_LIB, 'utf8'));
   check('the reading NOSE stands by has one rule and the window one condition, each in one place: the listing and the feed read the same two',
     [b2b.LISTED_SQL.includes(`${b2b.CURRENT_READ_SQL} as current`), b2b.FEED_SQL.includes(b2b.CURRENT_READ_SQL),
-     b2b.FEED_SQL.includes(b2b.IN_WINDOW_SQL), b2b.VOTE_TARGET_SQL.includes(b2b.IN_WINDOW_SQL),
+     b2b.FEED_SQL.includes(b2b.IN_WINDOW_SQL), b2b.VOTE_LISTED_SQL.includes(b2b.IN_WINDOW_SQL),
      (storeLibCode.match(/r\.fetched and r\.read_url = b\.coa_url/g) || []).length], [true, true, true, true, 1]);
   check('the feed selects no lab-report link, no sale, no quantity, no reason, warning, form or freshness figure',
     /coa_url[^=]|read_url\b(?! = b)|reject|warning|moisture|water_activity|product_class|read_by|quantit|sales?\b|price/i
@@ -653,7 +653,9 @@ async function main() {
   }
   check('each bad value refused with its reason: a secret or malformed key, a padded or overlong product, a score off 0-100 or not whole, a band matchBand() never gives (Partial, Weak), a palate size off 1-1000, a vote neither up nor down',
     badValues.filter(([, , status, ok]) => status !== 400 || !ok), []);
-  check('...and none of those reached the database or the vote store', [pgLog.length - q3 - plainOk.length, voteKeys().length - ballots,
+  /* an accepted vote: the key's store, then BEGIN, the store's setting, the listing check, COMMIT */
+  const VOTE_STATEMENTS = 5;
+  check('...and none of those reached the database or the vote store', [pgLog.length - q3 - plainOk.length * VOTE_STATEMENTS, voteKeys().length - ballots,
     blobs.calls.slice(c3).filter(c => c[0] === 'setJSON').length - plainOk.length], [0, 0, 0]);
 
   /* --- the vote: where it goes ----------------------------------------------- */
@@ -828,7 +830,7 @@ async function main() {
   process.env.NOSE_B2B_DB_URL = fakeB2bUrl();
   pgFails = 'connect';
   const dbDown = await sendVote(ballot());
-  pgFails = b2b.VOTE_TARGET_SQL;
+  pgFails = b2b.VOTE_LISTED_SQL;
   const dbSlow = await sendVote(ballot());
   pgFails = null;
   blobs.fail = 'list';

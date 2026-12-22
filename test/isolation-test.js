@@ -501,9 +501,9 @@ async function main() {
     { batch_reads: 'SELECT INSERT UPDATE', batches: 'SELECT INSERT UPDATE', store_keys: 'SELECT', stores: 'SELECT' });
   const runnable = async (role, schema) => (await rows(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = $2 and has_function_privilege($1, p.oid, 'EXECUTE') order by 1`, [role, schema])).map(r => r.f);
-  check('nose_b2b may execute no function of nose, nose_writer none of b2b, and nose_b2b only the two checks in b2b',
+  check('nose_b2b may execute no function of nose, nose_writer none of b2b, and nose_b2b only the two checks and the scheduled run\'s b2b.schedule_stores() in b2b',
     [await runnable('nose_b2b', 'nose'), await runnable('nose_writer', 'b2b'), await runnable('nose_b2b', 'b2b')],
-    [[], [], ['holds_no_person', 'terps_ok']]);
+    [[], [], ['holds_no_person', 'schedule_stores', 'terps_ok']]);
   const call_b2b = `select b2b.holds_no_person('{}'::jsonb)`;
   check('...so nose_writer calling one is 42501', [await tryAs(null, call_b2b), await tryAs('nose_writer', call_b2b)], ['ran', '42501']);
   check('neither role may use or create in the other\'s schema, or create in its own or in public',
@@ -515,8 +515,12 @@ async function main() {
      await rows(`select rolname, rolsuper or rolcreaterole or rolcreatedb or rolbypassrls or rolreplication as powerful
                    from pg_roles where rolname in ('nose_b2b','nose_writer') order by 1`)],
     [0, [{ rolname: 'nose_b2b', powerful: false }, { rolname: 'nose_writer', powerful: false }]]);
-  check('no function of b2b or nose runs with its owner\'s rights',
-    await rows(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('nose','b2b') and p.prosecdef`), []);
+  /* One exception, since 20261209121000: b2b.schedule_stores(), the scheduled run's read across stores, which row
+     level security on batches would otherwise empty. It is pinned: an empty search_path, owned by the owner of b2b.batches. */
+  check('no function of b2b or nose runs with its owner\'s rights, but b2b.schedule_stores() - with an empty search_path, owned by the owner of b2b.batches',
+    await rows(`select n.nspname, p.proname, p.proconfig, p.proowner = (select relowner from pg_class where oid = 'b2b.batches'::regclass) as owns_batches
+                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('nose','b2b') and p.prosecdef`),
+    [{ nspname: 'b2b', proname: 'schedule_stores', proconfig: ['search_path=""'], owns_batches: true }]);
 
   /* ------------------------------------------- delete-store */
 
