@@ -6954,3 +6954,14 @@ The lab report matters more than the name, so a strain can now hold several batc
 
 - Tests: `batch-history-test` (new gate), `accounts-test` for the account copy, `input-paths-test` for the screen.
 - **Not checked**: a real phone; a real account.
+
+### Liked, beside the vote, 2026-12-23
+
+The vote asks whether the score was right, so an up vote on a Low match says the jar smelled different, not that it was liked (`docs/match-score-validation.md`). No vote could test whether the score predicts liking.
+
+- **The question**: "Did you like how it smelled and tasted?", above the vote, optional, two buttons, pressed again to take back. `#feedbackLiked` is hidden on a built-in sample, which nobody has smelled, and then `liked` is not sent.
+- **Sent with the vote, in the one request**, so no second record has to be joined to the first. An answer without a vote is not sent.
+- **Stored** as `liked`: true, false, or null (not answered, or never asked), record v 5. Anything else is refused with `bad-liked`. The key, the band and the vote do not move; `feedback-read`'s CSV ends with `liked`.
+- **Apart from the thumb on a saved jar**, which still stays in the browser.
+- `match-validation.js` reports it by label, with an AUC. The privacy page names it (twenty-first change).
+- Tests: `match-feedback-test`, `match-validation-test`, `input-paths-test`.

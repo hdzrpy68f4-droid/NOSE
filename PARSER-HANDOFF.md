@@ -342,7 +342,7 @@ a stale one fails the lint rather than misleading the next session.
 | `remove-document.js <fingerprint> --reason <word> [--yes]` | **admin, by hand**: takes one report out on request - its rows, every copy of it, its PDF - records the day and the word (`request`, `personal`, `notreport`, `legal`) and withholds its file and text fingerprints; database first, then the PDF; a dry run without `--yes`; needs `NOSE_DB_ADMIN_URL` |
 | `download-twice.js <link>...` | each link fetched as the scanner fetches it, twice, 65 seconds apart: whether the bytes and the extracted text changed, and the lines that did; writes nothing, needs no secrets |
 | `export-votes.js` | both vote stores in Blobs to `b2b-out/votes/votes.jsonl`, the latest only; reads only; prints counts (§14) |
-| `match-validation.js [file]` | what an export of the votes says about the score: share up per label with intervals, the widget's AUC, votes needed; one local file in, totals out; neither vote asks about liking (`docs/match-score-validation.md`) |
+| `match-validation.js [file]` | what an export of the votes says about the score: share up per label with intervals, the widget's AUC, votes needed; the app's `liked` answer is the one about liking; one local file in, totals out (`docs/match-score-validation.md`) |
 | `restore-drill.sh [--dry-run]` | dump `nose` and `b2b`, restore into a throwaway local cluster, compare row counts; needs `NOSE_DB_ADMIN_URL`; passed 2026-12-05 against PostgreSQL 17 (§14) |
 | `catalog-alert.sh <site>` | asks `b2b-status`, then `ops-status`; exit 1 unless both 200 (an alert is pending, §13); the daily workflow `catalog-status.yml` runs it (§14) |
 | `remove-by-source.js --sources` / `--host <host> [--day D] --reason <word> [--apply]` | **admin, by hand**: where the last days' reports first came from; takes every stored report first fetched from one host back out through `remove-document.js`; a dry run unless `--apply`; a wildcard must be a whole domain; `--limit` 200 (§13) |
@@ -2265,6 +2265,7 @@ under the cap.
 - [Signing in, tested in a browser, 2026-12-22](docs/handoff/13-records.md#signing-in-tested-in-a-browser-2026-12-22)
 - [Starter picks, 2026-12-22](docs/handoff/13-records.md#starter-picks-2026-12-22)
 - [Several batches of one strain, 2026-12-22](docs/handoff/13-records.md#several-batches-of-one-strain-2026-12-22)
+- [Liked, beside the vote, 2026-12-23](docs/handoff/13-records.md#liked-beside-the-vote-2026-12-23)
 
 ## 14. Dispensary integration
 

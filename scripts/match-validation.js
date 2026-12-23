@@ -11,24 +11,26 @@
  * writes nothing. It prints totals only: never a record, a product or a
  * store's name.
  *
- * NEITHER VOTE ASKS WHETHER A PERSON LIKED THE JAR, so nothing here can say
- * the score predicts liking:
+ * THREE QUESTIONS, never added together:
  *
+ *   liking      "Did you like how it smelled and tasted?" Beside the app's vote
+ *               since December 2026, optional, and only on a jar the person
+ *               brought. The one answer that can say the score predicts liking.
  *   the app     "Did the smell and taste match the score?" Up means the score
  *               was right. A right Low score is an up vote, so a good score
  *               gives a high share in EVERY band, not a share that climbs.
  *   the widget  "Was the aroma close?" Up means it smelled close. Here a good
  *               score does give a share that climbs with the score.
  *
- * So the two are never added together, and the AUC is for the widget alone.
+ * So the AUC is for liking and for the widget, never for the app's vote.
  *
  * Set aside from the app's votes: any up to 2026-10-14, the day the question
  * changed and the owner's two deploy checks were pressed (13-records, "Every
  * vote stored"); and any that names a built-in sample, on either side - nobody
  * has that jar in hand. What a person scanned or typed arrives as 'custom'.
  *
- * The score is the one stored with the vote, never worked out again. Votes
- * are not verified and carry no voter, so the intervals treat each as its own
+ * The score is the one stored with the vote, never worked out again. No vote
+ * carries a voter, so the intervals treat each as its own
  * person's; repeats make them too narrow. */
 
 const fs = require('fs');
@@ -100,6 +102,16 @@ function auc(records) {
 const perBand = ([p1, p2]) => Math.ceil(sampleSize({ p1, p2 }));
 const pct = p => `${(p * 100).toFixed(1)}%`;
 
+/* The answers about liking, as up and down. */
+const likedOf = counted => counted.filter(r => typeof r.liked === 'boolean').map(r => ({ ...r, vote: r.liked ? 'up' : 'down' }));
+
+function aucLine(records) {
+  const r = auc(records);
+  return r ? `  AUC ${r.auc.toFixed(3)} (0.5 is chance, 1 is perfect), ${r.interval ? `95% interval ${r.interval.map(v => v.toFixed(3)).join(' to ')}` : `no interval: fewer than ${FEW} up or down votes`}`
+    : '  AUC: needs at least one up and one down vote';
+}
+const enoughLine = records => `  ${enough(records) ? 'Close match and Different profile hold enough votes to compare.' : 'NOT ENOUGH VOTES to say anything.'}`;
+
 function table(records, heading) {
   const lines = [`  ${'label'.padEnd(20)}${'score'.padEnd(10)}${'up'.padStart(5)}${'votes'.padStart(7)}   ${heading}`];
   const ranges = { Strong: '90-100', Good: '75-89', Moderate: '55-74', Low: '0-54' };
@@ -121,22 +133,20 @@ function enough(records) {
 function report({ app, widget }) {
   const a = sortApp(app);
   const w = widget.filter(valid);
-  const out = ['match-validation: does the match score predict a thumbs up?', '',
-    'LIKING: not measured. Neither vote asks whether a person liked the jar.', '',
+  const liked = likedOf(a.counted);
+  const out = ['match-validation: does the match score predict liking?', '',
+    `LIKING - "Did you like how it smelled and tasted?"   ${liked.length} answered of the app's ${a.counted.length} counted votes`,
+    ...table(liked, 'share who liked it (should climb with the score)'), aucLine(liked), enoughLine(liked), '',
     `THE APP - "Did the smell and taste match the score?"   ${a.counted.length} counted of ${app.length} stored`,
     `  set aside: ${a.early} up to ${QUESTION_CHANGED} (an older question, and deploy checks), ${a.samples} on built-in samples, ${a.unreadable} unreadable`,
     ...table(a.counted, 'share who said the score was right (high in every band is good)'),
-    `  ${enough(a.counted) ? 'Close match and Different profile hold enough votes to compare.' : 'NOT ENOUGH VOTES to say anything.'}`, '',
+    enoughLine(a.counted), '',
     `THE STORE WIDGET - "Was the aroma close?"   ${w.length} counted of ${widget.length} stored`,
-    ...table(w, 'share who said it was close (should climb with the score)')];
-  const r = auc(w);
-  out.push(r ? `  AUC ${r.auc.toFixed(3)} (0.5 is chance, 1 is perfect), ${r.interval ? `95% interval ${r.interval.map(v => v.toFixed(3)).join(' to ')}` : `no interval: fewer than ${FEW} up or down votes`}`
-    : '  AUC: needs at least one up and one down vote');
-  out.push(`  ${enough(w) ? 'Close match and Different profile hold enough votes to compare.' : 'NOT ENOUGH VOTES to say anything.'}`, '',
+    ...table(w, 'share who said it was close (should climb with the score)'), aucLine(w), enoughLine(w), '',
     'VOTES NEEDED in Close match and again in Different profile (95% confidence, 80% power):',
     ...PLAN.map(p => `  to tell ${pct(p[0])} from ${pct(p[1])}: ${perBand(p)} each`),
     '  Those shares are planning assumptions, not findings.', '',
-    'Votes are not verified and carry no voter: one person can vote more than once, which makes the intervals too narrow.');
+    'No vote carries a voter, a verified one included: one person can vote more than once, which makes the intervals too narrow.'];
   return out.join('\n');
 }
 

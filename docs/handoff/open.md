@@ -687,4 +687,4 @@ Nothing below is proven against production; each item says what would prove it.
 
 ## Does the score predict liking, 2026-12-22
 
-- **No vote asks it.** The app asks if the smell matched the score, the widget if the aroma was close, and no usable vote was stored on 2026-12-22 (`docs/match-score-validation.md`). Owner decision: add "Did you like how it smelled and tasted?" to the vote, the privacy page first.
+- **No answers yet.** The app asks "Did you like how it smelled and tasted?" beside its vote (13-records, "Liked, beside the vote"). Run `export-votes.js`, then `match-validation.js`, when answers exist; about 93 are needed in Close match and again in Different profile. The store widget does not ask it.

@@ -915,8 +915,8 @@ try {
     check('smell words: the vote sends one POST to match-feedback', votes.length === 1 && !!body, `${votes.length} sent: ${votes.join(' | ')}`);
     check('smell words: its body carries exactly those two slugs, in the list\'s order - Skunk, then Hay',
       !!body && JSON.stringify(body.notes) === '["skunk","hay"]', body && JSON.stringify(body.notes));
-    check('smell words: ...and no other new field: R1\'s six, then notes',
-      !!body && JSON.stringify(Object.keys(body)) === JSON.stringify(['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes']),
+    check('smell words: ...and no other new field: R1\'s six, then notes and liked',
+      !!body && JSON.stringify(Object.keys(body)) === JSON.stringify(['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes', 'liked']),
       body && JSON.stringify(Object.keys(body)));
     check('smell words: ...with the vote, and nothing anyone typed - no jar name from this run, the jars added here sent as custom',
       !!body && body.vote === 'down' && !/Input paths/i.test(votes[0]) && body.palate.includes('custom')
@@ -956,7 +956,7 @@ try {
     await p.goto(`${BASE}/app`);
     await p.click('.ag-yes');
     /* Scan, change one value or not, compare, vote: the vote's body. */
-    const voteOn = async (receipt, batch, edit) => {
+    const voteOn = async (receipt, batch, edit, answers = []) => {
       give = { receipt, batch };
       const n = votes.length;
       await p.click('#urlTab');
@@ -966,14 +966,17 @@ try {
       await p.fill('#coaConfirmName', 'Verified jar');
       if (edit) await p.fill('#coaConfirmRows input >> nth=0', '0.123');
       await p.click('#coaConfirmCompare');
+      for (const a of answers) await p.click(`#feedbackLiked [data-liked="${a}"]`);
+      if (SHOTS && answers.length === 1) await p.locator('#matchFeedback').screenshot({ path: path.join(SHOTS, `liked-${answers[0]}.png`) });
       await p.click('#matchFeedback [data-vote="up"]');
       for (let i = 0; i < 60 && votes.length === n; i++) await p.waitForTimeout(50);
       return votes[n] || {};
     };
     const plain = await voteOn('receipt-1', 'batch-1');
     check('verified votes: a compared scan sends its receipt with the vote, last, and nothing else new',
-      JSON.stringify(Object.keys(plain)) === JSON.stringify(['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes', 'receipt'])
+      JSON.stringify(Object.keys(plain)) === JSON.stringify(['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes', 'liked', 'receipt'])
         && plain.receipt === 'receipt-1' && plain.candidate === 'custom', JSON.stringify(plain));
+    check('liked: not answered, a vote on a jar they brought says null', plain.liked === null, JSON.stringify(plain));
     await p.click('#resultAddButton');
     const kept = await p.evaluate(() => localStorage.getItem('nose-palate-v1'));
     /* A saved jar holds the batch number its report prints (13-records, "Several
@@ -987,6 +990,18 @@ try {
     check('verified votes: a jar whose values were changed on the card sends none', edited.vote === 'up' && !('receipt' in edited), JSON.stringify(edited));
     const other = await voteOn('receipt-4', 'batch-3');
     check('verified votes: ...and that batch, scanned again and left as printed, sends its receipt', other.receipt === 'receipt-4', JSON.stringify(other));
+    /* Whether they liked it is apart from the vote, starts empty on each result,
+       and is asked only of a jar they brought. */
+    const no = await voteOn('receipt-5', 'batch-5', false, ['false']);
+    check('liked: No goes with an up vote as false', no.liked === false && no.vote === 'up', JSON.stringify(no));
+    check('liked: ...and is fixed once sent', (await p.$$eval('#feedbackLiked .note-btn', bs => bs.every(b => b.disabled))) === true);
+    const yes = await voteOn('receipt-6', 'batch-6', false, ['false', 'true']);
+    check('liked: a changed mind sends the last answer', yes.liked === true, JSON.stringify(yes));
+    const back = await voteOn('receipt-7', 'batch-7', false, ['true', 'true']);
+    check('liked: pressed twice is not answered', back.liked === null, JSON.stringify(back));
+    await p.click('#sampleTab');
+    await p.click('#candidateSamples .sample-chip[data-profile="pepper-grove"]');
+    check('liked: not asked of a built-in sample', await p.locator('#feedbackLiked').isHidden());
     await ctx.close();
   }
 
