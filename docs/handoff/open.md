@@ -313,6 +313,9 @@ schema comment if wanted.
   (the owner, 2026-12-08), so `/verify` with type `signup` is right. Not seen
   either: an email with the new subject (13-records, "The emails lead with the
   code").
+- **`sign-in-e2e-test.mjs` has not run against a real staging site** (13-records,
+  "Signing in, tested in a browser"): only against the local stand-in, which is
+  not Supabase. The staging site must be a Netlify site of its own.
 - **Two real scans have no PDF** (documents #3 and #184, found 2026-11-19 by
   `export-candidate.js --real`): kept before PDFs were, or their PDF write
   failed. Neither can be checked by hand or become a fixture unless its jar

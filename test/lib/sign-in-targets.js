@@ -159,7 +159,9 @@ async function localTarget() {
   };
 }
 
-/* Refuses before any request: the live site, the live Supabase projects
+/* It cannot see which project the SITE uses; the test's first scenario finds out
+   (sign-in-e2e-test.mjs stops there on a mismatch).
+   Refuses before any request: the live site, the live Supabase projects
    (supabase-check.js's list), and a host that does not call itself staging. */
 function stagingTarget(env = process.env) {
   const sc = require('../../scripts/supabase-check.js');

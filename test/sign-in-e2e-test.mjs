@@ -302,9 +302,9 @@ for (const engine of ENGINES) {
        and thrown away first. No check rests on it, and none is retried. */
     for (let i = 1; i <= 3; i++) {
       const c = await browser.newContext({ ignoreHTTPSErrors: new URL(t.base).hostname === '127.0.0.1' });
-      try { await (await c.newPage()).goto(`${t.base}/account/`, { timeout: 15000 }); break; }
+      /* A stuck page is left to browser.close(): closing it here could hang. */
+      try { await (await c.newPage()).goto(`${t.base}/account/`, { timeout: 15000 }); await c.close(); break; }
       catch { console.log(`note  ${engine}: warm-up page ${i} did not finish loading`); }
-      finally { await c.close(); }
     }
     for (const [name, needs, run] of SCENARIOS) {
       where = `${engine}: ${name}: `;
@@ -317,6 +317,10 @@ for (const engine of ENGINES) {
         failures++;
         console.log(`FAIL  ${where}stopped: ${e.message}`);
       } finally { for (const d of devices) await d.context.close(); }
+      /* 'two devices' uses only accounts made in the project named, so it fails
+         when the site uses another one. The next scenarios write through the
+         site, so on staging nothing runs after a failure. */
+      if (STAGING && failures) { console.log(`note  stopped here: check that the site uses the project in SBCHECK_URL. Nothing was signed up or emailed after this.`); break; }
     }
     where = `${engine}: `;
     check('no uncaught error, and no request to another site', errors, []);
