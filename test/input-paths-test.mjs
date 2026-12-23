@@ -931,6 +931,58 @@ try {
     await page.unroute('**/api/match-feedback');
   }
 
+  /* ---- A scan receipt goes with a vote on that jar (since 2026-12-22) -------- */
+  /* The archive is off here, so the handler gives none: each reply is a real
+     one with a receipt added. PARSER-HANDOFF s13, "Verified votes". */
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addInitScript(BEACON_RECORDER);
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(ENGINE === 'chromium' ? 8000 : 15000);
+    p.on('pageerror', e => pageErrors.push(e.message));
+    const votes = [];
+    let give = null;
+    await p.route('**/api/match-feedback', async route => {
+      votes.push(JSON.parse(await bodyOf(p, route.request())));
+      await route.fulfill({ status: 204, body: '' });
+    });
+    await p.route('**/api/coa', async route => {
+      const reply = await handlerReply(FIXTURES.plain, route.request().postData() || '');
+      await route.fulfill({ status: 200, headers: reply.headers, body: JSON.stringify({ ...JSON.parse(reply.body), voteReceipt: give }) });
+    });
+    await p.goto(`${BASE}/app`);
+    await p.click('.ag-yes');
+    /* Scan, change one value or not, compare, vote: the vote's body. */
+    const voteOn = async (receipt, batch, edit) => {
+      give = { receipt, batch };
+      const n = votes.length;
+      await p.click('#urlTab');
+      await p.fill('#coaUrl', LINK_URL);
+      await p.click('#validateUrlButton');
+      await p.waitForSelector('#coaConfirm:not([hidden])');
+      await p.fill('#coaConfirmName', 'Verified jar');
+      if (edit) await p.fill('#coaConfirmRows input >> nth=0', '0.123');
+      await p.click('#coaConfirmCompare');
+      await p.click('#matchFeedback [data-vote="up"]');
+      for (let i = 0; i < 60 && votes.length === n; i++) await p.waitForTimeout(50);
+      return votes[n] || {};
+    };
+    const plain = await voteOn('receipt-1', 'batch-1');
+    check('verified votes: a compared scan sends its receipt with the vote, last, and nothing else new',
+      JSON.stringify(Object.keys(plain)) === JSON.stringify(['score', 'band', 'palate', 'palateSize', 'candidate', 'vote', 'notes', 'receipt'])
+        && plain.receipt === 'receipt-1' && plain.candidate === 'custom', JSON.stringify(plain));
+    await p.click('#resultAddButton');
+    const kept = await p.evaluate(() => localStorage.getItem('nose-palate-v1'));
+    check('verified votes: the jar added after it is saved without the receipt or its batch', !!kept && !/receipt|batch/.test(kept), kept);
+    const again = await voteOn('receipt-2', 'batch-1');
+    check('verified votes: the same batch scanned again sends none', again.vote === 'up' && !('receipt' in again), JSON.stringify(again));
+    const edited = await voteOn('receipt-3', 'batch-3', true);
+    check('verified votes: a jar whose values were changed on the card sends none', edited.vote === 'up' && !('receipt' in edited), JSON.stringify(edited));
+    const other = await voteOn('receipt-4', 'batch-3');
+    check('verified votes: ...and that batch, scanned again and left as printed, sends its receipt', other.receipt === 'receipt-4', JSON.stringify(other));
+    await ctx.close();
+  }
+
   /* ---- Upload: gone since 2026-11-17 ----------------------------------------
      Reading an uploaded file was never built; the tab offered a file picker
      that read nothing, so it was taken out, and the matcher opens on Scan QR. */

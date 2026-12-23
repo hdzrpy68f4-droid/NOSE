@@ -6880,3 +6880,34 @@ A review of the whole tree found replies that claimed more than had happened whe
 - **Saved jars**: `withUniqueIds()` in `js/nose` gives each jar loaded from a file or an account its own id. Two jars with one name and no id used to share one, so Remove could act on the wrong jar.
 - `semver` 7.8.5 to 7.8.6 in the lockfile (GHSA-rfgr-cjwv-66j6).
 - Tests: `accounts-test`, `b2b-endpoints-test`, and `input-paths-test` for the jars and the account page's log-out messages.
+
+### Verified votes, 2026-12-22
+
+A vote in the app can be tied to a lab report this server read. The owner chose the anonymous form on 2026-12-22: no sign-in, no account and no cookie read, so the promises in the privacy page's match feedback section stand.
+
+**How a vote becomes verified**
+
+1. `coa.js` reads a report. When the reading is usable, on the production deploy, `lib/vote-receipts.js` `issue()` makes a random receipt and keeps its SHA-256 with the batch code in the Blobs store `vote-receipts`. The reply carries `voteReceipt: { receipt, batch }`.
+2. `js/nose` holds it for the visit, by jar id, when the person presses "Compare with my palate" with the values left as printed. It is never on the saved jar.
+3. The vote carries `receipt`. `match-feedback.js` spends it (`onlyIfNew`, ETag required) and stores the batch the server recorded.
+
+Anything else - no receipt, a made-up, spent or expired one (it works on its UTC day and the next), a built-in sample, storage not answering - is stored as before with `verified: false` and gets the same 204. A `verified` or `batch` field in the body is never read.
+
+**The fields, for anyone reading the votes** (store `match-feedback`)
+
+| field | value |
+|---|---|
+| `v` | 4; a record with v 1 to 3 has neither field below and counts as not verified |
+| `verified` | `true` or `false` |
+| `batch` | 64 hex when verified, else `null` |
+| the key | ends `-v` when verified, so it can be counted without reading a blob |
+
+`feedback-read`: the summary has `verified` (up, down, total, upShare); `?verified=1` and `?verified=0` filter; the CSV ends with `verified,batch`.
+
+**Matching a store's batch.** `batch` is `batchRef({ lab, batch, labId, text })` in `lib/vote-receipts.js`: the lab with the printed batch number, else the lab with its sample ID, else the report's text. `b2b.batch_reads` holds `lab`, `report_batch` and `report_lab_id`, so the same call gives the same code for the first two (that table cuts an identifier at 200 characters and turns control characters into spaces; one that long would not match). Not built. A match says the store listed that batch, not that the vote came from its shopper. Whoever builds it shows a store totals only, with nothing under a minimum count, never a single vote or its day.
+
+**Dispensary votes are never verified.** `b2b-vote` runs on the store's page, takes exactly six fields from pinned releases, and has no scan. The store `b2b-votes` has no verified field: treat all of it as not verified.
+
+**What it does not prove.** Not a purchase, not that the report is genuine, not that a different person cast each vote. The server checks only the link to the report: the score, the band and the palate are what the page sent, as on every vote.
+
+Tests: `vote-receipts-test`, `input-paths-test` (the card), and the pins in `match-feedback-test` and `archive-wiring-test`. Offline only; nothing has run against real Netlify Blobs.
