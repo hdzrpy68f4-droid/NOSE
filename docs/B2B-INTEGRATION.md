@@ -23,6 +23,7 @@ program is set out on its privacy page: https://nose-app.com/privacy/#dispensari
 | The feed, once per page | your store's public key; your page's origin | anything about the shopper, a purchase, a cookie, your page's address |
 | A vote, when a shopper taps | your public key, the product voted on, the score and band shown, how many batches made the palate, up or down; your page's origin | the shopper, the purchase list, the palate, a time, a cookie, your page's address |
 | Your catalog upload, from your server | the CSV below, with your secret key | anything about a shopper: a column that looks personal refuses the whole file |
+| Only with `demand="on"`, and only after the shopper agrees to its own question: an aroma mix, at most once a week per browser | your public key, six aroma percentages, the product IDs in stock that match; your page's origin | the shopper, the purchase list, which batches or how many, a cookie, your page's address |
 
 The widget also keeps two lists in the shopper's browser, in storage on your
 own origin, and sends them nowhere: `nose-matches-removed` (batches the
@@ -143,6 +144,7 @@ page's text never takes them. The profile in each card is drawn on a canvas.
 | `display` | `inline` (the default): the widget sits in the page as before. `discreet`: only a launcher shows, and the widget sends **no request of any kind** until the shopper opens it. Does not apply to `mode="vote"`. |
 | `launcher` | `display="discreet"` only: `chip` (the default, a pill under your title), `strip` (a slim full-width button, the panel directly below), `link` (a text link, the panel below) or `corner` (a fixed button at the corner of the window, opening a side panel at 768px and wider and a bottom panel on a phone). |
 | `feed` | For NOSE's demo only: a file on NOSE's own origin read in place of the feed. A file on any other origin and the widget shows nothing. Leave it out. |
+| `demand` | `on`: under the rail, the widget asks the shopper whether to share their aroma mix with you, for your aroma demand page (below). Left out, or anything else: off, and nothing about the widget changes. Needs a release that has it. |
 
 - **Looks and sizes.** With none of `look`, `tailor`, `size`, `display` and `launcher` the widget is exactly the one the earlier releases drew. `group="control"` and `consent="denied"` show no launcher either, and send nothing. With `display="discreet"` and `consent="unknown"`, the launcher shows first and the consent button appears in the opened panel; once open, the widget behaves as an inline one (purchases are ignored unless `consent="granted"`).
 - **Colours in `look="native"`.** If your page's text, or a colour you offered with `tailor="tokens"`, would fall below WCAG AA contrast (4.5 for text, 3 for a button's fill or border), the widget moves it to the nearest colour that reaches it, keeping the hue, and writes one console line, once per page: `nose-matches: a colour was adjusted for contrast`.
@@ -185,6 +187,31 @@ widget.addEventListener('nose:consent', async (e) => {
   widget.setAttribute('consent', 'granted');
 });
 ```
+
+### Aroma demand: a second question, off unless you turn it on
+
+**Not switched on yet.** NOSE turns this on store by store; until then the
+attribute gets a refusal and your page shows nothing.
+
+With `demand="on"` (and `consent="granted"`, `mode="rail"`), the widget asks
+"Share my aroma mix with this store?" under the matches. This is a separate
+answer: a yes to `consent` is not a yes to this. After a yes, and only when
+three or more batches make the palate, the shopper's browser sends NOSE six
+aroma percentages and the IDs of the in-stock products that match, at most once
+a week. NOSE adds them to your store's weekly totals and keeps no copy of any
+one shopper's. "Stop sharing" is always there. The answer and the week last
+sent stay in the shopper's browser as `nose-matches-demand`, on your origin.
+
+- Add `https://nose-app.com/.netlify/functions/b2b-demand` to your
+  `connect-src`.
+- Read the totals at `https://nose-app.com/b2b/demand/` with your **view key**
+  (`nvk_...`), which NOSE gives you. It opens that page and nothing else. Treat
+  it as private; never put it in a page.
+- A week shows once it is over, and only with 10 or more shoppers. A shopper is
+  one browser, counted once a week. These counts are **not verified**, as votes
+  are not.
+- Have your compliance counsel read the question's wording, the Florida one
+  included, before you turn this on, and describe it in your own privacy notice.
 
 ## 5. The events
 

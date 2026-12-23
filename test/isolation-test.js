@@ -477,7 +477,7 @@ async function main() {
   const noseRelations = await relations('nose'), b2bRelations = await relations('b2b');
   check('control: both schemas have the tables expected',
     [noseRelations.some(r => r.name === 'documents' && r.kind === 'r'), b2bRelations.map(r => r.name)],
-    [true, ['batch_reads', 'batches', 'store_keys', 'stores']]);
+    [true, ['batch_reads', 'batches', 'demand_products', 'demand_weeks', 'store_keys', 'stores']]);
   for (const t of noseRelations) await denied('nose_b2b', 'nose', t, EVERY);
   for (const t of b2bRelations) {
     await denied('nose_writer', 'b2b', t, EVERY);
@@ -498,7 +498,8 @@ async function main() {
   check('nose_b2b holds no privilege on any table or view of nose', await held('nose_b2b', 'nose'), nothing(noseRelations));
   check('nose_writer holds none on any of b2b', await held('nose_writer', 'b2b'), nothing(b2bRelations));
   check('nose_b2b holds exactly these in b2b', await held('nose_b2b', 'b2b'),
-    { batch_reads: 'SELECT INSERT UPDATE', batches: 'SELECT INSERT UPDATE', store_keys: 'SELECT', stores: 'SELECT' });
+    { batch_reads: 'SELECT INSERT UPDATE', batches: 'SELECT INSERT UPDATE', demand_products: 'SELECT INSERT UPDATE',
+      demand_weeks: 'SELECT INSERT UPDATE', store_keys: 'SELECT', stores: 'SELECT' });
   const runnable = async (role, schema) => (await rows(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = $2 and has_function_privilege($1, p.oid, 'EXECUTE') order by 1`, [role, schema])).map(r => r.f);
   check('nose_b2b may execute no function of nose, nose_writer none of b2b, and nose_b2b only the two checks in b2b',

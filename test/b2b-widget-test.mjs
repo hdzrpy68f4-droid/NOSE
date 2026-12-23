@@ -1254,8 +1254,8 @@ const widgetEffect = effectWords(prose(SRC.widget.replace(RING_SELECTOR, '')));
 check('the widget holds no maths, no rounding, no band and no label of its own',
   !/\bfunction\s+(cosine|normalize|matchBand|shownScore|averageProfiles)\s*\(|Math\.(round|floor|ceil)|\*\s*100\b|'(Strong|Good|Moderate|Low)'/.test(SRC.widget.replace(CHANNEL_ROUNDING, ''))
     && !S.SHOWN_FROM_OTHER_FILES.matchLabels.some(l => SRC.widget.includes(l)));
-check('...asks for nothing but the feed, the vote and its two fonts: three fetch() - the feed\'s, the vote\'s and the fonts\' - no sendBeacon(), no other way out',
-  (SRC.widget.match(/\bfetch\(/g) || []).length === 3 && !/\bsendBeacon\b/.test(SRC.widget)
+check('...asks for nothing but the feed, the vote, the shared aroma mix and its two fonts: four fetch() - no sendBeacon(), no other way out',
+  (SRC.widget.match(/\bfetch\(/g) || []).length === 4 && !/\bsendBeacon\b/.test(SRC.widget)
     && !/XMLHttpRequest|WebSocket|EventSource|new Image|import\(|\beval\(|new Function|innerHTML|document\.cookie|\.style\.|setAttribute\('style'/.test(SRC.widget),
   JSON.stringify([(SRC.widget.match(/\bfetch\(/g) || []).length, (SRC.widget.match(/\bsendBeacon\b/g) || []).length]));
 check('...each in cors mode, with no cookie and no referrer; the vote kept alive',

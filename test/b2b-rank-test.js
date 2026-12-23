@@ -72,8 +72,8 @@ if (files.length !== 1) {
 const FILE = path.join(JS, files[0]);
 const SRC = fs.readFileSync(FILE, 'utf8');
 const R = require(FILE);
-check('in Node it exports the engine, frozen: palateFrom, rank, soldOut, voteScore and the skip reasons',
-  [Object.keys(R), Object.isFrozen(R), Object.isFrozen(R.REASONS)], [['palateFrom', 'rank', 'soldOut', 'voteScore', 'REASONS'], true, true]);
+check('in Node it exports the engine, frozen: palateFrom, rank, soldOut, voteScore, demand and the skip reasons',
+  [Object.keys(R), Object.isFrozen(R), Object.isFrozen(R.REASONS)], [['palateFrom', 'rank', 'soldOut', 'voteScore', 'demand', 'REASONS'], true, true]);
 check("...the reasons: the prompt's five, and 'not inhalable', which the catalog upload makes impossible",
   Object.values(R.REASONS), ['not listed', 'not inhalable', 'no read', 'refused', 'outside the window', 'removed']);
 check('...and in Node it takes its maths through scripts/lib/match.js, the loader every script uses',
