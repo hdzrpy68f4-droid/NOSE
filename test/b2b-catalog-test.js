@@ -337,6 +337,21 @@ async function main() {
     await pglite.exec('set role nose_b2b');
     try { return await pglite.query(sql, params); } finally { await pglite.exec('reset role'); }
   } };
+  /* nose_b2b's own raw statement, as the application makes it: in a transaction that names the
+     store, transaction-local - so it reads the same with the row level security policies on (the
+     owner's last step) or off. Whatever the statement raises is the CHECK's or the grant's, not a policy's. */
+  const asB2bInStore = async (storeId, sql, params) => {
+    await pglite.exec('set role nose_b2b');
+    try {
+      await pglite.exec('begin');
+      try {
+        await pglite.query("select set_config('b2b.store_id', $1, true)", [String(storeId)]);
+        const out = await pglite.query(sql, params);
+        await pglite.exec('commit');
+        return out;
+      } catch (e) { await pglite.exec('rollback'); throw e; }
+    } finally { await pglite.exec('reset role'); }
+  };
   const say = () => { const lines = []; return { lines, log: l => lines.push(String(l)) }; };
   const adminCmd = async argv => { const out = say(); await admin.runCommand(admin.parseArgs(argv), { db: adminDb, log: out.log }); return out.lines.join('\n'); };
   const keysIn = text => [...text.matchAll(/n[sp]k_[0-9a-f]{64}/g)].map(m => m[0]);
@@ -650,7 +665,7 @@ async function main() {
     reads.every(r => r.read_url === stored.find(b => b.batch_id === r.batch_id).coa_url), true);
   check('values only for accepted readings: no refused or unfetched one carries terpenes or a total',
     reads.filter(r => !r.usable && (r.terps !== null || r.total !== null)).length, 0);
-  const unfetchedRow = (cols, vals) => asB2b.query(`insert into b2b.batch_reads (store_id, batch_id, usable, fetched, reject_reasons, ${cols})
+  const unfetchedRow = (cols, vals) => asB2bInStore(storeId, `insert into b2b.batch_reads (store_id, batch_id, usable, fetched, reject_reasons, ${cols})
                                                    values ($1::bigint, 'B-NOLINK-1', false, false, '{"The lab server returned 404 for that link."}', ${vals})`, [storeId])
     .then(() => 'written', e => (/"nothing_read_unless_fetched"/.test(e.message) ? 'refused' : e.message));
   check('the database holds a link that gave no report to that: its link, one sentence, and nothing read - no lab, form, identifier or note',
@@ -661,7 +676,7 @@ async function main() {
   /* Its own CHECK, since 2026-10-14: nothing_read_unless_fetched stays as
      pushed, and this row satisfies it - only tested_on_only_when_fetched
      refuses it. */
-  const unfetchedTested = await asB2b.query(`insert into b2b.batch_reads (store_id, batch_id, usable, fetched, reject_reasons, read_url, tested_on)
+  const unfetchedTested = await asB2bInStore(storeId, `insert into b2b.batch_reads (store_id, batch_id, usable, fetched, reject_reasons, read_url, tested_on)
                                              values ($1::bigint, 'B-NOLINK-1', false, false, '{"The lab server returned 404 for that link."}',
                                                      'https://coa.example/x.pdf', '2026-08-31')`, [storeId])
     .then(() => 'written', e => (/"tested_on_only_when_fetched"/.test(e.message) ? 'refused by tested_on_only_when_fetched' : e.message));
