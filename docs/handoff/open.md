@@ -191,6 +191,8 @@ promise that NOSE keeps nothing.
   report day, if it prints one the parser reads, or listed as undated.
   TerpLife's finish day is in `report_on`, not `tested_on`, by choice: a
   question about when labs finished reads `coalesce(tested_on, report_on)`.
+- **The widget's test-date line reaches no store until a new release is
+  published**, and the pictures on /dispensaries/ predate it (2026-12-22).
 - **The date row's note was watched in Chromium only**, at 1280 and 390 px.
   Its normal weight comes from the element's `style` property, which MDN
   says `style-src` does not block; Safari and Firefox have not been looked

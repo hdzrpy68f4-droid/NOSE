@@ -55,6 +55,7 @@
        before this file, so that the app and the dispensary widget draw one
        bar. Moved there verbatim on 2026-10-08. PARSER-HANDOFF s14. */
     const { FAMILIES, FAMILY_ORDER, familyShares, renderBar } = window.NoseBar;
+    const { reportAge } = window.NoseBar;
     /* The matching algorithm - TERPENES, the spec-compliance rules
        (sanitizeTerps), normalize, averageProfiles, cosine and matchBand - lives
        in js/match-math.*.js, which the page loads before this file, so that the
@@ -126,8 +127,8 @@
        else its place in the list. */
     function batchLabel(jar){
       if(printed(jar.batch)) return `Batch ${printed(jar.batch)}`;
-      const dated=reportDateRow({testedOn:jar.testedOn,reportOn:jar.reportOn});
-      if(dated) return `${dated[0]} ${dated[1].split(' \u00b7 ')[0]}`;
+      const dated=testDate(jar);
+      if(dated) return `${dated.label} ${dayText(dated.age).split(' \u00b7 ')[0]}`;
       const at=batchesNamed(jar.name).findIndex(b=>b.id===jar.id);
       return at<0?'new batch':`saved batch ${at+1}`;
     }
@@ -600,6 +601,13 @@
       document.getElementById('resultExplanation').textContent=seeded?describeStarter(b):describeMatch(a,b,score);
       const formLine=document.getElementById('resultFormNote');
       if(formLine){ const said=formNote(palateProfiles(),b); formLine.textContent=said; formLine.hidden=!said; }
+      /* When the compared jar was tested. A sample jar has no report, so no
+         line; any other jar without a day NOSE can read says so. */
+      const found=testDate(b), isSample=PROFILES.some(p=>p.id===b.id);
+      const dateLine=document.getElementById('resultDate');
+      dateLine.textContent=isSample?'':found?`${found.label} ${dayText(found.age)}`:'Test date unknown for this jar';
+      if(!isSample) dateLine.append(...freshTag(found));
+      dateLine.hidden=isSample;
       document.getElementById('matchFeedback').hidden=seeded;
       if(seeded) feedbackContext=null; else resetFeedback(score,b);
       document.getElementById('sharedBackbone').textContent=shared.length?shared.slice(0,2).map(key=>FAMILIES[key].label).join(' + '):'No strong shared family';
@@ -792,31 +800,31 @@
     const DRIER_GUIDE='/learn/why-your-jar-is-drier-than-its-report/';
     function waterActivityLink(aw){ return {text:aw==null?NO_NUMBER:AW_RANGE,href:DRIER_GUIDE}; }
 
-    /* When the jar was harvested - or, without that, when the lab finished
-       testing it, or else when its report is dated - and how long ago, so an
-       old report reads as old. Shown only: age never reaches the shape or the
-       score (PARSER-HANDOFF s4). The reply's harvestOn, testedOn (since
-       2026-10-14, "When the lab finished") and reportOn are ISO days from
-       lib/coa-dates.js, or null; a value that is not a real calendar day
-       shows no row. The age is whole calendar days from that day to the
-       person's own today, in their time zone. A day after it shows the date
-       alone: the parser bounds dates by its UTC today, which a US evening has
-       not reached yet. */
+    /* The days a report prints, each with how long ago it was. Shown only: age never reaches the shape or the
+       score (PARSER-HANDOFF s4). harvestOn, testedOn and reportOn are ISO days
+       from lib/coa-dates.js, or null. The test date always has a row (since
+       2026-12-22): the day the lab finished, else the day the report is dated,
+       else that it is unknown. A harvest day is a different fact, so it keeps
+       its own row and never stands in for the test date. NoseBar.reportAge()
+       counts the days and says which test dates are fresh; an older one shows
+       its date and no label (the owner's choice, 2026-12-23). */
     const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const AGE_NOTE='A report describes the jar on test day. Terpenes keep evaporating after that, so an older jar can smell quieter than its numbers.';
-    function reportDateRow(data){
-      const pick=data.harvestOn?['Harvested',data.harvestOn]:data.testedOn?['Tested',data.testedOn]
-        :data.reportOn?['Report dated',data.reportOn]:null;
-      const m=pick&&/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(pick[1]));
-      if(!m) return null;
-      const y=Number(m[1]), mo=Number(m[2]), d=Number(m[3]);
-      const day=new Date(Date.UTC(y,mo-1,d));
-      if(day.getUTCFullYear()!==y||day.getUTCMonth()!==mo-1||day.getUTCDate()!==d) return null;
-      const now=new Date();
-      const days=Math.round((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-day.getTime())/86400000);
-      const date=`${MONTHS[mo-1]} ${d}, ${y}`;
-      const ago=days===0?'today':days===1?'1 day ago':days>1?`${days} days ago`:'';
-      return [pick[0],ago?`${date} · ${ago}`:date];
+    const NO_TEST_DATE='unknown \u2014 NOSE could not read a test date on this report';
+    function dayText(age){
+      const date=`${MONTHS[age.month]} ${age.day}, ${age.year}`;
+      const ago=age.days===0?'today':age.days===1?'1 day ago':age.days>1?`${age.days} days ago`:'';
+      return ago?`${date} \u00b7 ${ago}`:date;
+    }
+    function testDate(jar){
+      const tested=reportAge(jar.testedOn), dated=tested?null:reportAge(jar.reportOn);
+      return tested?{label:'Tested',age:tested}:dated?{label:'Report dated',age:dated}:null;
+    }
+    /* The Fresh tag. Of a test date only: a report's own day can be later than its tests. */
+    function freshTag(found){
+      if(!found||found.label!=='Tested'||!found.age.fresh) return [];
+      const tag=document.createElement('span'); tag.className='fresh-tag'; tag.textContent='Fresh';
+      return [' ',tag];
     }
 
     function renderCoaConfirmation(data,messageId){
@@ -843,9 +851,11 @@
         rows.push(['Moisture',data.moisture!=null?`${data.moisture}%`:NO_NUMBER]);
         rows.push(['Water activity',waterActivityText(data.waterActivity),null,waterActivityLink(data.waterActivity)]);
       }
-      const dated=reportDateRow(data);
-      if(dated) rows.splice(rows.findIndex(([label])=>label==='Batch')+1,0,[...dated,AGE_NOTE]);
-      rows.forEach(([label,value,note,link])=>{
+      const harvested=reportAge(data.harvestOn), found=testDate(data);
+      rows.splice(rows.findIndex(([label])=>label==='Batch')+1,0,
+        ...(harvested?[['Harvested',dayText(harvested)]]:[]),
+        found?[found.label,dayText(found.age),AGE_NOTE,null,freshTag(found)]:['Tested',NO_TEST_DATE]);
+      rows.forEach(([label,value,note,link,tag])=>{
         const dt=document.createElement('dt'); dt.textContent=label;
         const dd=document.createElement('dd');
         const at=link?value.lastIndexOf(link.text):-1;
@@ -856,6 +866,7 @@
           a.setAttribute('aria-label',`${link.text}, opens in a new tab`);
           dd.append(...[value.slice(0,at),a,value.slice(at+link.text.length)].filter(part=>part!==''));
         }
+        if(tag) dd.append(...tag);
         /* The note sits under its row, in the row's own cell, in the card's
            muted small type. Set through the style property, as the family
            panels above do: the CSP's style-src 'self' does not block it. */
@@ -1344,8 +1355,8 @@
       button.addEventListener('click',()=>removeSavedProfile(jar.id));
       li.append(button);
 
-      const dated=reportDateRow({testedOn:jar.testedOn,reportOn:jar.reportOn});
-      const facts=[!grouped&&printed(jar.batch)?label:'',dated?dated.join(' '):'',printed(jar.lab),FORM_WORDS[jar.form]?jar.form:''].filter(Boolean);
+      const dated=testDate(jar);
+      const facts=[!grouped&&printed(jar.batch)?label:'',dated?`${dated.label} ${dayText(dated.age)}`:'',printed(jar.lab),FORM_WORDS[jar.form]?jar.form:''].filter(Boolean);
       const link=typeof jar.source==='string'?checkCoaUrl(jar.source):{ok:false};   // an imported file can hold anything
       if(facts.length||link.ok){
         const meta=savedNode('p','saved-item-meta',facts.join(' \u00b7 '));
