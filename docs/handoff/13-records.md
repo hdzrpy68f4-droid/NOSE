@@ -6887,7 +6887,7 @@ Until now every merge to `main` went straight to nose-app.com. The owner asked f
 
 - **Why a second Netlify project.** Netlify's Blobs page says a `getStore` store is "available on all deploy contexts" and that "Each blob belongs to a single site" (read 2026-12-22). A `staging` branch deploy of the live project would have written to live votes, sessions and palates even with its own database. Its monorepo page links several sites to one repository; it shows each in its own subdirectory, so two sites on the same folder is expected to work and is not yet seen.
 - **Cost.** A production deploy is 15 credits ("How credits work", read 2026-12-22), and a staging deploy is one, of its own project.
-- **The sign-in functions are unchanged.** They send `redirect_to` naming nose-app.com, but the email templates build their links from `{{ .SiteURL }}`, which is the Supabase project's own setting.
+- **The sign-in functions are unchanged.** They send `redirect_to` naming nose-app.com, but the email templates, as recorded on 2026-11-16, build their links from `{{ .SiteURL }}`, which is the Supabase project's own setting. They were changed again on 2026-12-18 and not read here.
 - **`live-check.sh`** without `--staging` asks what it asked before; run against nose-app.com on 2026-12-22, clean.
 - **Not proven:** nothing has run on Netlify or as a GitHub workflow. Open: `open.md`, "The staging site".
 - Test: `staging-site-test` (gate `staging-site clean`), offline.

@@ -17,6 +17,8 @@ This order is a habit, not a lock: GitHub does not stop a merge that skipped sta
 
 ## Setting it up, part A: the site
 
+Start only when the pull request that added this page is merged and live: before that the workflow has no button and `main` has no build guard.
+
 Enough for pages, scanning, matching and app votes. Sign-in, saved palates, the report archive and the dispensary module stay off. Each staging deploy uses 15 Netlify credits, as a live one does.
 
 1. **Make the branch.** On GitHub, open the repository's **Code** tab, click the branch menu (it says `main`), type `staging`, and click **Create branch staging from main**.
@@ -29,6 +31,20 @@ Enough for pages, scanning, matching and app votes. Sign-in, saved palates, the 
 4. **Copy the address** of the new project, such as `https://something.netlify.app`.
 5. **Tell GitHub the address.** On GitHub: **Settings** → **Secrets and variables** → **Actions** → the **Variables** tab → **New repository variable**. Name `STAGING_URL`, value the address. **Add variable**.
 6. **Try it** with any open pull request, as in "Trying a change". The run must end `live-check clean`.
+
+## Before parts B and C: does the guard know the live projects?
+
+The build refuses a live address by comparing it with two stored fingerprints, which have not been checked against the real projects. In the Codespace, in a new terminal, after `git pull --ff-only`:
+
+1. The archive's project. It must say `NOSE_DB_URL is a LIVE project's address`.
+   ```bash
+   NETLIFY=true BRANCH=staging CONTEXT=production node scripts/staging-site.js check
+   ```
+2. The accounts project. Type this, paste the live project's address (Supabase → the accounts project → **Connect**, or its API settings), and press Enter. Then run the command of step 1 again. It must say `SUPABASE_URL is a LIVE project's address`.
+   ```bash
+   read -rs SUPABASE_URL && export SUPABASE_URL
+   ```
+3. Close the terminal. **If either was not recognised, stop**: do not start part B or C until that is fixed.
 
 ## Part B, later: sign-in and saved palates
 
@@ -44,7 +60,7 @@ Needs a third Supabase project. On the paid plan that is about $10 more a month;
 
 ## Part C, later: the archive and the dispensary module
 
-Uses the same `nose-staging` project. Run in one new Codespace terminal, and close it afterwards.
+Uses the same `nose-staging` project. Run in one new Codespace terminal, after `git pull --ff-only`, and close it afterwards.
 
 1. Type this, paste the NEW project's **Session pooler** address (Supabase → **Connect**), and press Enter. Nothing shows.
    ```bash
