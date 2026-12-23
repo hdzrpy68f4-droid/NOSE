@@ -77,7 +77,7 @@ function main(mode, env = process.env) {
   if (!isTestBuild(env)) return 0;
   if (mode === 'mark') {
     try { fs.writeFileSync(HEADERS, marked(fs.readFileSync(HEADERS, 'utf8'), env.COMMIT_REF)); }
-    catch (e) { console.log(`FAIL: staging: ${e.message}`); return 1; }
+    catch { console.log('FAIL: staging: could not mark dist/_headers - it needs a /* block, and COMMIT_REF a full commit id'); return 1; }
     console.log('==> staging: dist/_headers marked with the commit, and noindex');
     return 0;
   }
