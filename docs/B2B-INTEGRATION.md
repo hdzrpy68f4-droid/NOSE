@@ -205,8 +205,8 @@ sent stay in the shopper's browser as `nose-matches-demand`, on your origin.
 - Add `https://nose-app.com/.netlify/functions/b2b-demand` to your
   `connect-src`.
 - Read the totals at `https://nose-app.com/b2b/demand/` with your **view key**
-  (`nvk_...`), which NOSE gives you. It opens that page and nothing else. Treat
-  it as private; never put it in a page.
+  (`nvk_...`), which NOSE gives you. It opens that page and nothing else. Keep
+  it private; never put it in a page.
 - A week shows once it is over, and only with 10 or more shoppers. A shopper is
   one browser, counted once a week. These counts are **not verified**, as votes
   are not.

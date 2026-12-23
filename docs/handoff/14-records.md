@@ -3480,4 +3480,5 @@ changed.
 - **The gap rule is chosen, not proven**: 5 points and 1.25 times the menu's share, from 30 shoppers. The page says so.
 - **The maths is the existing maths**: `palateFrom()`, `rank()`, `familyShares()`, `averageProfiles()`. New: `NoseRank.demand()`, `NoseBar.tenths()`. `renderBar()` is untouched.
 - Migration `20261222120000_nose_b2b_demand.sql`: apply it **before** the switch, and re-run `probe-db.js`. Gates `b2b demand` (sums, the rule of ten, A never B through the endpoints and in the database) and `b2b demand page` (the page and the widget's question in a browser).
+- **Known limit**: ten can be got round with made-up contributions (open.md, "Aroma demand"). To be decided before the switch.
 - **Not covered**: the real pooler and login, real shoppers, and whether a contribution is genuine.

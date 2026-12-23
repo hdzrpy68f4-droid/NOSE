@@ -685,6 +685,9 @@ Nothing below is proven against production; each item says what would prove it.
 
 - **To switch on, in this order, each at the owner's word**: apply migration `20261222120000`, run `probe-db.js`; publish the privacy wording as in force and set `B2B_DEMAND_ENABLED=1`; publish a widget release that has `demand`; make the store's view key.
 - **Contributions are not verified**: a public key and its origin pass, as for votes. Someone determined could add false ones, up to the weekly cap.
+- **DECIDE BEFORE SWITCHING ON: the rule of ten does not hold against made-up contributions.** Anyone who reads the page, the store included, could send nine contributions whose contents they know (a public key and a forged `Origin` are enough) and take them away from a week of ten: what is left is one real shopper's six shares and matched products, though not who they are. The rule holds against an honest store and page, not against that. What would help: verified contributions, or a store's own promise in its contract, or noise added to the totals.
+- **Until the migration is applied**, `delete-store` fails (it clears the new tables, and refuses whole) and `probe-db.js` reports the missing tables. Apply it soon after the merge.
+- **Migration order**: the row level security branch (PR #32) holds migrations dated 2026-12-09, before this one. Whichever is applied second: do `npx supabase db push --dry-run` first; an older-dated one may need `--include-all`.
 - **The gap rule** (5 points, 1.25 times, 30 shoppers) is a choice. Judge it once a store has real weeks.
 - **Row level security**: the two demand tables only. The older b2b tables wait for their own rollout.
 - **Compliance counsel** should read the question's wording, Florida's above all, before a store shows it.

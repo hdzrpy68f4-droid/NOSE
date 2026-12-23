@@ -205,6 +205,18 @@ async function run(engine) {
   check('...then never asked again, nothing sent', [await asks(w), sent().length], [0, 0]);
   check('no page error', w.errors, []);
   await w.context().close();
+  const nat = await visit({ ...on, look: 'native' });
+  check('the native look, compact as it is, asks too', [await nat.locator('.nm-demand button').allInnerTexts(), sent().length], [[S.default.demandYes, S.default.demandNo], 0]);
+  if (SHOTS) await nat.screenshot({ path: path.join(SHOTS, `${engine}-native.png`) });
+  await nat.context().close();
+  const quiet = await visit({ ...on, look: 'native', display: 'discreet' });
+  check('discreet: before it is opened no question and no request at all', [await asks(quiet), received.length], [0, 0]);
+  await quiet.locator('nose-matches button').first().click();
+  await quiet.waitForSelector('.nm-demand');
+  check('...opened: the question, and still nothing sent', [await asks(quiet), sent().length], [1, 0]);
+  await quiet.locator('.nm-demand button').first().click(); await quiet.waitForTimeout(300);
+  check('...and a yes sends once', sent().length, 1);
+  await quiet.context().close();
   const fl = await visit({ ...on, strings: 'florida' });
   check('Florida\'s words: dispensary and order, never store or purchase', [await fl.locator('.nm-demand p').allInnerTexts(), /store|purchase/.test(await fl.innerText('.nm-demand'))], [[S.florida.demandQuestion, S.florida.demandNote], false]);
   await fl.context().close();

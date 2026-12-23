@@ -164,6 +164,13 @@ const WHEN = Object.freeze({
   voteUp: 'the vote: its first button',
   voteDown: 'the vote: its second button',
   voteThanks: 'the vote, once answered',
+  demandQuestion: 'only when the store sets demand="on" (not switched on yet), under the rail: its question about sharing an aroma mix, asked apart from the opt-in',
+  demandNote: 'under that question: what is sent and what is kept',
+  demandYes: 'that question: its first button',
+  demandNo: 'that question: its second button',
+  demandOn: 'in place of that question, after a yes and on every later visit',
+  demandStop: 'beside that line: the button that ends the sharing',
+  demandOff: 'in place of that line, once, when the shopper says no or stops',
   categories: 'the line that opens what the rail is based on: the category, as {category}',
   months: 'that line: the month of the earliest order used, as {month}'
 });
