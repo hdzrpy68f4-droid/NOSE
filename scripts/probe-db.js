@@ -208,8 +208,12 @@ function classifyPlaintext(message) {
 /* --- schema b2b and nose_b2b (PARSER-HANDOFF s14) ----------------------------
  *
  * Exactly what nose_b2b holds, and nothing else: it reads the stores and their
- * keys, reads, adds and updates batches and readings, and executes the two
- * checks on the tables it writes. Never DELETE or TRUNCATE, never anything in
+ * keys, reads, adds and updates batches and readings, executes the two
+ * checks on the tables it writes, and executes b2b.schedule_stores() - the
+ * scheduled run's one read across stores, a definer function that runs as the
+ * tables' owner (20261209121000). Row level security on batches and
+ * batch_reads is all or nothing: off until the owner applies its last step,
+ * then on for both with the one-store policy and never FORCEd. Never DELETE or TRUNCATE, never anything in
  * schema nose. A migration that changes what it holds changes these lists in
  * the same commit, so the probe fails loudly rather than drifting quietly.
  *
@@ -220,7 +224,7 @@ const B2B_GRANTS = Object.freeze({
   stores: ['SELECT'], store_keys: ['SELECT'],
   batches: ['INSERT', 'SELECT', 'UPDATE'], batch_reads: ['INSERT', 'SELECT', 'UPDATE']
 });
-const B2B_EXECUTE = Object.freeze(['b2b.holds_no_person(jsonb)', 'b2b.terps_ok(jsonb)']);
+const B2B_EXECUTE = Object.freeze(['b2b.holds_no_person(jsonb)', 'b2b.schedule_stores()', 'b2b.terps_ok(jsonb)']);
 const B2B_NOT_EXECUTE = Object.freeze(['b2b.https_origins(text[])', 'b2b.refuse_personal_fields()']);
 const TABLE_PRIVILEGES = Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']);
 const B2B_PUSH = 'push the migration: npx supabase db push --db-url "$NOSE_DB_ADMIN_URL"';
@@ -271,11 +275,32 @@ async function b2bRoleChecks(c) {
   await denied('nose_b2b cannot read schema nose', 'select 1 from nose.parses limit 1', 'schema nose');
   await denied('nose_b2b cannot call nose.save_scan', `select nose.save_scan('{}'::jsonb)`, 'schema nose');
 
-  const fns = [...B2B_EXECUTE, ...B2B_NOT_EXECUTE];
+  const fnThere = (await c.query(`select to_regprocedure('b2b.schedule_stores()') is not null as present`)).rows[0];
+  check('the schedule_stores migration is pushed: b2b.schedule_stores() exists', fnThere.present === true, B2B_PUSH);
+
+  /* A missing function is that one failed check, not an early stop: naming it to
+     has_function_privilege() would be an error, so it is left out of the rest. */
+  const present = f => fnThere.present === true || f !== 'b2b.schedule_stores()';
+  const fns = [...B2B_EXECUTE, ...B2B_NOT_EXECUTE].filter(present);
   const can = (await c.query(`select ${fns.map((f, i) => `has_function_privilege('${f}', 'EXECUTE') as f${i}`).join(', ')}`)).rows[0];
   const executes = fns.filter((f, i) => can[`f${i}`] === true);
   check(`nose_b2b executes ${B2B_EXECUTE.join(' and ')}, and not ${B2B_NOT_EXECUTE.join(' or ')}`,
-    JSON.stringify(executes) === JSON.stringify(B2B_EXECUTE), `executes ${executes.join(', ') || 'none of them'}`);
+    JSON.stringify(executes) === JSON.stringify(B2B_EXECUTE.filter(present)), `executes ${executes.join(', ') || 'none of them'}`);
+
+  /* With the policies on, a connection that has named no store sees no batch
+     and no reading: the setting is unset (or '' after a transaction that set
+     it), which matches no store_id. Vacuous while they are off. */
+  const rls = (await c.query(`select c.relname, c.relrowsecurity as on from pg_class c
+                               where c.oid in ('b2b.batches'::regclass, 'b2b.batch_reads'::regclass)`)).rows;
+  if (rls.every(t => t.on === true)) {
+    const label = 'with no store named, nose_b2b sees no batch and no reading (row level security is on)';
+    try {
+      const seen = (await c.query('select (select count(*) from b2b.batches)::int as b, (select count(*) from b2b.batch_reads)::int as r')).rows[0];
+      check(label, seen.b === 0 && seen.r === 0, `sees ${seen.b} batches, ${seen.r} readings`);
+    } catch (e) {
+      check(label, false, `the policy errors with no store named (${e.code}): it must read current_setting('b2b.store_id', true) through nullif`);
+    }
+  }
   return out;
 }
 
@@ -354,8 +379,33 @@ async function b2bAdminChecks(a) {
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace, aclexplode(p.proacl) g
      where n.nspname = 'b2b' and g.grantee = 'nose_b2b'::regrole and g.privilege_type = 'EXECUTE'
      order by 1`)).rows.map(r => r.f);
-  check(`nose_b2b executes exactly ${B2B_EXECUTE.join(' and ')}`,
+  check(`nose_b2b executes exactly ${B2B_EXECUTE.join(', ')}`,
     JSON.stringify(executes) === JSON.stringify([...B2B_EXECUTE].sort()), `executes ${executes.join(', ') || 'nothing'}`);
+  /* Row level security (supabase/rollout), all or nothing. */
+  const rlsRows = (await a.query(`
+    select c.relname, c.relrowsecurity as on, c.relforcerowsecurity as forced,
+           (select json_agg(json_build_object('name', p.polname, 'cmd', p.polcmd,
+                    'roles', (select json_agg(r.rolname order by r.rolname) from pg_roles r where r.oid = any (p.polroles)),
+                    'public', 0 = any (p.polroles),
+                    'using', pg_get_expr(p.polqual, p.polrelid), 'check', pg_get_expr(p.polwithcheck, p.polrelid)))
+              from pg_policy p where p.polrelid = c.oid) as policies
+      from pg_class c where c.oid in ('b2b.batches'::regclass, 'b2b.batch_reads'::regclass) order by c.relname`)).rows;
+  check('FORCE ROW LEVEL SECURITY is off on batches and batch_reads: the owner (admin scripts, db push, pg_dump, schedule_stores) must see every row',
+    rlsRows.length === 2 && rlsRows.every(t => t.forced === false), JSON.stringify(rlsRows.map(t => [t.relname, t.forced])));
+  const policyOk = t => t.on === true && Array.isArray(t.policies) && t.policies.length === 1 && t.policies[0].cmd === '*' &&
+    JSON.stringify(t.policies[0].roles) === '["nose_b2b"]' && t.policies[0].public === false &&
+    /b2b\.store_id/.test(t.policies[0].using || '') && /b2b\.store_id/.test(t.policies[0].check || '');
+  const allOn = rlsRows.length === 2 && rlsRows.every(t => t.on === true), noneOn = rlsRows.length === 2 && rlsRows.every(t => t.on === false);
+  check('row level security on batches and batch_reads is all or nothing: off on both, or on both with one policy each - FOR ALL, TO nose_b2b alone, USING and WITH CHECK on b2b.store_id',
+    (noneOn && rlsRows.every(t => !t.policies)) || (allOn && rlsRows.every(policyOk)),
+    JSON.stringify(rlsRows.map(t => [t.relname, t.on, t.policies])));
+  const fn = await one(`select p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) as owner,
+                              p.proowner = (select relowner from pg_class where oid = 'b2b.batches'::regclass) as owns_batches,
+                              p.proowner = (select relowner from pg_class where oid = 'b2b.batch_reads'::regclass) as owns_reads
+                         from pg_proc p where p.oid = to_regprocedure('b2b.schedule_stores()')`);
+  check('b2b.schedule_stores() exists, is SECURITY DEFINER with an empty search_path, and is owned by the owner of both tables - owned by anyone else the policies would hide every batch from it (NULL days, no error)',
+    !!fn && fn.prosecdef === true && fn.owns_batches === true && fn.owns_reads === true && fn.owner !== 'nose_b2b' &&
+    Array.isArray(fn.proconfig) && fn.proconfig.some(x => /^search_path=("")?$/.test(x)), JSON.stringify(fn));
   const defaults = await one(`select count(*)::int as n from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace
                                where n.nspname = 'b2b'`);
   check('schema b2b has no default privileges: a new table there is granted nothing until its migration says so',

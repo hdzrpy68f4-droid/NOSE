@@ -175,10 +175,24 @@ gate 'b2b catalog'    'b2b-catalog clean'        '^b2b-catalog clean$' \
   node test/b2b-catalog-test.js
 gate 'b2b endpoints'  'b2b-endpoints clean'      '^b2b-endpoints clean$' \
   node test/b2b-endpoints-test.js
+# Every statement on the two store-owned tables runs inside a transaction that
+# names the authenticated store, transaction-local: through an emulated
+# transaction pooler, two stores at once, with the row level security policies
+# off and on, and negative controls.
+gate 'b2b tenant context' 'b2b-tenant-context clean' '^b2b-tenant-context clean$' \
+  node test/b2b-tenant-context-test.js
+# The rehearsal script for a throwaway Supabase project (scripts/rls-rehearsal.js): its refusals,
+# its checks and their negative controls, PGlite behind a mini transaction pooler over a real
+# socket. The script, not Supavisor.
+gate 'rls rehearsal'  'rls-rehearsal clean'      '^rls-rehearsal clean$' \
+  node test/rls-rehearsal-test.js
 # One store, or one account, never reaches another's: the real handlers on
 # PGlite, two stores sharing ids, two accounts, the two database roles.
 gate 'isolation'      'isolation clean'          '^isolation clean$' \
   node test/isolation-test.js
+# The same with row level security on, as supabase/rollout/store-policies.sql leaves it.
+gate 'isolation rls'  'isolation clean'          '^isolation clean$' \
+  node test/isolation-test.js --policies
 # A rehearsal of a logical restore of schema b2b, PGlite to PGlite, made-up data:
 # rows, grants, keys and the feed. Not a test of Supabase's backups.
 # The scheduled reader and the public catalog status: PGlite, an injected

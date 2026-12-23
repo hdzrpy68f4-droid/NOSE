@@ -5,6 +5,7 @@
  *
  *   node test/isolation-test.js             -> "isolation clean", or FAIL lines and exit 1
  *   node test/isolation-test.js --verbose   every check by name
+ *   node test/isolation-test.js --policies  the same, with row level security on (supabase/rollout)
  *
  * The real handlers, on PGlite with every migration: b2b-catalog, b2b-feed,
  * b2b-vote, b2b-status, b2b-read-scheduled, scripts/b2b-store.js (delete-store,
@@ -42,6 +43,7 @@ const { ROOT, makeBlobs, loadFunctions, quietly } = require('./lib/functions-har
 const LIB = path.join(ROOT, 'netlify/functions/lib');
 const MIGRATIONS = path.join(ROOT, 'supabase/migrations');
 const VERBOSE = process.argv.includes('--verbose');
+const POLICIES = process.argv.includes('--policies');
 
 let finished = false;
 process.on('exit', code => {
@@ -128,6 +130,7 @@ async function main() {
   for (const f of fs.readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()) {
     await pglite.exec(fs.readFileSync(path.join(MIGRATIONS, f), 'utf8'));
   }
+  if (POLICIES) await pglite.exec(fs.readFileSync(path.join(ROOT, 'supabase/rollout/store-policies.sql'), 'utf8'));
   const rows = async (sql, params) => (await pglite.query(sql, params)).rows;
 
   require(path.join(LIB, 'version.js')).pin({ deployContext: 'production', parserVersion: 'test', extractorVersion: 'test' });
@@ -168,9 +171,9 @@ async function main() {
   });
   const getFeed = (key, origin, { query = `?key=${key}`, method = 'GET' } = {}) =>
     dispensary(feed, `${FN}b2b-feed${query}`, { method, headers: origin === null ? {} : { origin } });
-  const sendVote = (key, origin, candidate, { extra = {}, method = 'POST' } = {}) => dispensary(vote, `${FN}b2b-vote`, {
+  const sendVote = (key, origin, candidate, { extra = {}, method = 'POST', query = '', headers = {} } = {}) => dispensary(vote, `${FN}b2b-vote${query}`, {
     method,
-    headers: { 'content-type': 'text/plain;charset=UTF-8', ...(origin === null ? {} : { origin }) },
+    headers: { 'content-type': 'text/plain;charset=UTF-8', ...(origin === null ? {} : { origin }), ...headers },
     ...(method === 'POST' ? { body: JSON.stringify({ key, candidate, score: 80, band: 'Good', palateSize: 2, vote: 'up', ...extra }) } : {})
   });
 
@@ -293,6 +296,9 @@ async function main() {
   check('...the sweep took A\'s LOT-2 and left B\'s LOT-2 and B-only LOT-B in stock', [await stock(idA), await stock(idB)],
     [{ 'LOT-1': true, 'LOT-2': false, 'LOT-A': true, 'LOT-B': true }, { 'LOT-1': true, 'LOT-2': true, 'LOT-B': true }]);
   await bUntouched('after A\'s upload');
+  const listing = async id => (await b2b.listedInWindow(id)).map(x => [x.batchId, x.reading && x.reading.lab]).sort();
+  check('A\'s listing carries A\'s readings only: none for its new LOT-B, though B has read a LOT-B', await listing(idA),
+    [['LOT-1', 'alpha lab LOT-1'], ['LOT-2', 'alpha lab LOT-2'], ['LOT-A', 'alpha lab LOT-A'], ['LOT-B', null]]);
   check('the next run reads only A\'s two new links', await runReader(), [linkOf('alpha', 'LOT-1-v2'), linkOf('alpha', 'LOT-B')]);
   check('...into A\'s rows', (await readings()).filter(r => r.slug === SLUG_A), [
     expected(SLUG_A, 'alpha', 'LOT-1', 'LOT-1-v2'), expected(SLUG_A, 'alpha', 'LOT-2'), expected(SLUG_A, 'alpha', 'LOT-A'),
@@ -371,6 +377,13 @@ async function main() {
     [under(SLUG_A).filter(noRecord).length, under(SLUG_B).filter(noRecord).length], [2, 3]);
   check('...and B\'s day is the one recorded as at its cap, under B\'s own slug only',
     [under(SLUG_A).filter(k => !noRecord(k)), under(SLUG_B).filter(k => !noRecord(k)).length], [[], 1]);
+  for (const [what, options] of [['the query', { query: `?slug=${SLUG_B}&store=${SLUG_B}&store_id=${idB}` }],
+                                 ['a header', { headers: { 'x-nose-store': SLUG_B, 'x-store-id': idB } }]]) {
+    const was = [under(SLUG_A).length, under(SLUG_B).length];
+    const r = await sendVote(A.public, ORIGIN_A, 'SKU-1', options);
+    check(`A's vote naming B in ${what} is filed under A all the same`,
+      [r.status, under(SLUG_A).length - was[0], under(SLUG_B).length - was[1]], [204, 1, 0]);
+  }
   check('a slug cannot be written so as to reach outside its folder', ['', 'rose/', 'rose/..', 'rose%', 'Rose'].map(s => {
     try { return votesLib.storePrefix(s); } catch (e) { return 'refused'; }
   }), Array(5).fill('refused'));
@@ -501,9 +514,9 @@ async function main() {
     { batch_reads: 'SELECT INSERT UPDATE', batches: 'SELECT INSERT UPDATE', store_keys: 'SELECT', stores: 'SELECT' });
   const runnable = async (role, schema) => (await rows(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = $2 and has_function_privilege($1, p.oid, 'EXECUTE') order by 1`, [role, schema])).map(r => r.f);
-  check('nose_b2b may execute no function of nose, nose_writer none of b2b, and nose_b2b only the two checks in b2b',
+  check('nose_b2b may execute no function of nose, nose_writer none of b2b, and nose_b2b only the two checks and the scheduled run\'s b2b.schedule_stores() in b2b',
     [await runnable('nose_b2b', 'nose'), await runnable('nose_writer', 'b2b'), await runnable('nose_b2b', 'b2b')],
-    [[], [], ['holds_no_person', 'terps_ok']]);
+    [[], [], ['holds_no_person', 'schedule_stores', 'terps_ok']]);
   const call_b2b = `select b2b.holds_no_person('{}'::jsonb)`;
   check('...so nose_writer calling one is 42501', [await tryAs(null, call_b2b), await tryAs('nose_writer', call_b2b)], ['ran', '42501']);
   check('neither role may use or create in the other\'s schema, or create in its own or in public',
@@ -515,8 +528,12 @@ async function main() {
      await rows(`select rolname, rolsuper or rolcreaterole or rolcreatedb or rolbypassrls or rolreplication as powerful
                    from pg_roles where rolname in ('nose_b2b','nose_writer') order by 1`)],
     [0, [{ rolname: 'nose_b2b', powerful: false }, { rolname: 'nose_writer', powerful: false }]]);
-  check('no function of b2b or nose runs with its owner\'s rights',
-    await rows(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('nose','b2b') and p.prosecdef`), []);
+  /* One exception, since 20261209121000: b2b.schedule_stores(), the scheduled run's read across stores, which row
+     level security on batches would otherwise empty. It is pinned: an empty search_path, owned by the owner of b2b.batches. */
+  check('no function of b2b or nose runs with its owner\'s rights, but b2b.schedule_stores() - with an empty search_path, owned by the owner of b2b.batches',
+    await rows(`select n.nspname, p.proname, p.proconfig, p.proowner = (select relowner from pg_class where oid = 'b2b.batches'::regclass) as owns_batches
+                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('nose','b2b') and p.prosecdef`),
+    [{ nspname: 'b2b', proname: 'schedule_stores', proconfig: ['search_path=""'], owns_batches: true }]);
 
   /* ------------------------------------------- delete-store */
 
