@@ -94,6 +94,9 @@ gate 'novelty'        'novelty clean'            '^novelty clean$' \
   node test/novelty-test.js
 gate 'coa dates'      'coa-dates clean'          '^coa-dates clean$' \
   node test/coa-dates-test.js
+# When a report counts as old: one setting, one count, for the app and the widget.
+gate 'report age'     'report-age clean'         '^report-age clean$' \
+  node test/report-age-test.js
 # A terpene printed both as a total and as its isomers counts once, or the
 # report is refused - on made-up reports; no fixture prints both.
 gate 'summed rows'    'summed-rows clean'        '^summed-rows clean$' \

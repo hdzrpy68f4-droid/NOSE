@@ -6954,3 +6954,22 @@ The lab report matters more than the name, so a strain can now hold several batc
 
 - Tests: `batch-history-test` (new gate), `accounts-test` for the account copy, `input-paths-test` for the screen.
 - **Not checked**: a real phone; a real account.
+
+### The test date and fresh reports, 2026-12-22
+
+The parser has read the test date since 2026-10-14 and no parser, database or function changed here: this is what the pages show. On the corpus 100 of 106 fixtures carry `testedOn`; of the 103 accepted, the two TerpLife reports show their report day instead and `MTL-FLW-011` alone is unknown.
+
+```
+js/aroma-bar.*.js      FRESH_REPORT_DAYS (120) and reportAge(): the one setting and the one count, for the app and the widget
+js/nose.*.js           testDate(), dayText(), freshTag(); the card, the result, and testedOn / reportOn kept with a jar
+app.html               #resultDate
+js/b2b-widget.*.js     testedLine() on each card with a match
+js/b2b-strings.*.js    four strings in both variants: tested, fresh, reportDated, testedUnknown
+test/report-age-test.js  a new gate; input-paths-test and b2b-widget-test extended
+```
+
+- **The card.** The test date always has a row; a harvest day has its own above it. Before, a harvest day hid the test date, on most Kaycha jars. A harvest day never stands in for the test date and is never called fresh. No readable date reads "unknown".
+- **The result.** The compared jar's test date, under the score. The two days are kept with a jar in this browser, beside `form` and never in `terps`. A sample jar has no report and shows no line. A jar typed by hand with no date, or saved before this, reads "Test date unknown for this jar".
+- **The widget.** Each card with a match has the date, with "fresh" beside it when it is. The compact list has a height limit: there the date sits on the name's line, which adds nothing at 1280px. On a 390px phone the date needs a line of its own: 289 to 328px in NOSE's own look, and 249 to 289px in the native look under Windows' system font. Native takes the page's font: under a wide one it stood at about 300 already and is about 340 now (CI's Linux font showed it). So both phone limits in `b2b-widget-modes-test` went from 300 (310 with both figures) to 345. Nothing is ranked or left out by age. A store sees this only in a release published after it.
+- **Fresh is said, old is not (2026-12-23).** The first version called a report past 120 days an "older report", with a box in the app and a line under the widget's cards. The owner chose to show what is fresh and leave the rest unlabelled: a dispensary would not want the warning on its shelf. The date itself always shows, whatever its age. The tag is bold and green, at the owner's ask: `#5FE08C` on dark, `#0B7A3B` on light, and in a native widget moved in lightness until it reads at 4.5:1 on the store's own ground (`resolveLook()`). Only a test date is called fresh, never a report's own day, which can be later than its tests.
+- **120 days, and why.** In the storage study the learn pages cite (Milay et al., 2020; §4), terpenoids in dried flower fell on average by more than half within four months. That is an average over compounds and conditions, for stored dried flower: it picks a day to stop saying fresh, and does not say what one jar kept or lost. Fresh is FEWER than 120 days since the test. It says nothing about the harvest day. To change it, edit `FRESH_REPORT_DAYS` and run `build.sh`; the tests read it from the bundle, so any whole number from 14 to 730 passes the gates.

@@ -270,7 +270,10 @@ curl -sS -X POST https://nose-app.com/.netlify/functions/b2b-catalog \
 - Batches you stop listing are kept, marked out of stock: a shopper's past
   purchases are usually sold out, and the widget still needs their profiles.
 - NOSE then reads each listed batch's lab report once. A batch's card shows
-  only what its own report says, never a guess from a strain name.
+  only what its own report says, never a guess from a strain name. A card with
+  a match also shows the day the report says the batch was tested, "Test date
+  unknown" when NOSE cannot read one, and "fresh" beside a recent test date.
+  An older one has its date and no label (in releases published after 2026-12-22). Age never changes a match.
 
 ## If nothing shows
 
