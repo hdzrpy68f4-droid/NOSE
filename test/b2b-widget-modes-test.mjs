@@ -1068,8 +1068,8 @@ async function group8() {
         m.profiles >= 3 && m.canvases === m.profiles && !m.fallbacks && px.count >= 1 && px.nonblank === px.count, JSON.stringify([m, px.count, px.nonblank]));
     }
     if (size === 'compact') {
-      /* On a phone the row has no spare width for the test date (2026-12-22), so NOSE's own look takes a third line a row. */
-      const budget = width === 390 ? (look === 'nose' ? 345 : 300) : 280;
+      /* On a phone the row has no spare width for the test date (2026-12-22), so it takes a line of its own: 300 until then, 345 since. Native takes the page's font, and a wide one (Linux's, Verdana) stood at about 300 before it. */
+      const budget = width === 390 ? 345 : 280;
       ck(g, `${label}: collapsed height ${Math.round(m.height)}px is within ${budget}px, ${m.shownRows} rows showing`, m.height <= budget && m.shownRows === 3, JSON.stringify(m));
       /* The test date (2026-12-22): on every row with a match; what "older report" means is folded with the method line. */
       const dates = await page.evaluate(() => {
@@ -1171,9 +1171,9 @@ async function group10() {
       return { height: h.getBoundingClientRect().height, rows: rows.length, both: rows.every(li => li.querySelectorAll('.nm-facts span').length === 2), scroll: document.documentElement.scrollWidth <= window.innerWidth };
     }));
     /* 310, not group 8's 300: Firefox on Linux measured 300.5 (CI, 2026-12-03); one more wrapped line still fails. Owner's choice. */
-    const budget = width === 390 ? [310, 345] : [280, 280];   /* native, nose: 345 with the test date's line (2026-12-22) */
-    ck(g, `every compact row showing both figures at ${width}px: collapsed height ${m.map(x => Math.round(x.height)).join(' and ')}px (native, look="nose") is within ${budget.join(' and ')}px, three rows each, the page does not scroll sideways`,
-      m.every((x, i) => x.height <= budget[i] && x.rows === 3 && x.both && x.scroll), JSON.stringify(m));
+    const budget = width === 390 ? 345 : 280;   /* 310 until the test date's line (2026-12-22) */
+    ck(g, `every compact row showing both figures at ${width}px: collapsed height ${m.map(x => Math.round(x.height)).join(' and ')}px (native, look="nose") is within ${budget}px, three rows each, the page does not scroll sideways`,
+      m.every(x => x.height <= budget && x.rows === 3 && x.both && x.scroll), JSON.stringify(m));
     await finish(c, g, `both figures, ${width}px`, 0);
   }
 }

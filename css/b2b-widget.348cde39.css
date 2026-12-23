@@ -283,7 +283,7 @@
 .nm-compact .nm-foot .nm-attribution { margin: 0 0 0 auto; font-size: .6875em; }
 .nm-compact .nm-quiet { min-height: 32px; padding: 2px 10px; }
 .nm-compact .nm-method { margin: 6px 0 0; }
-.nm-compact .nm-tested { font-size: .6875em; line-height: 1.2; }
+.nm-compact .nm-tested { font-size: .6875em; font-weight: 400; line-height: 1.2; }
 .nm-compact .nm-oldnote { margin: 6px 0 0; }
 .nm-compact .nm-basis { margin-top: 2px; font-size: .8125em; }
 .nm-compact .nm-basis summary { padding: 4px 0; }
