@@ -6881,6 +6881,17 @@ A review of the whole tree found replies that claimed more than had happened whe
 - `semver` 7.8.5 to 7.8.6 in the lockfile (GHSA-rfgr-cjwv-66j6).
 - Tests: `accounts-test`, `b2b-endpoints-test`, and `input-paths-test` for the jars and the account page's log-out messages.
 
+### Signing in, tested in a browser, 2026-12-22
+
+The owner checked sign-in by hand after each change, on two devices. `test/sign-in-e2e-test.mjs` (gate `sign-in e2e`, so CI runs it on every pull request, in Chromium, WebKit and Firefox) now does those checks: a "device" is a browser context, on the built pages with the real account functions.
+
+- **What it checks.** "Log out" ends one device only; "Log out on every device" ends the other, which still holds its cookie, and nobody else; signing back in on a browser with no jars loads the palate jar for jar. Sign-up and reset by emailed code: wrong, used and expired codes refused, a newer one works, a reset signs every device out. The limits: 9th sign-in in 15 minutes, 6th sign-up, 4th reset email and 6th code try in an hour, each stopped by NOSE before Supabase is asked.
+- **How.** `test/lib/sign-in-targets.js` serves `dist/` with its `_headers` over HTTPS on 127.0.0.1 (the session cookie is `Secure`; the certificate is made by `openssl` for the run and deleted), with Blobs in memory and `test/lib/fake-supabase.js` for Supabase, whose mailbox gives the codes. That stand-in gained `GET /admin/users/<id>`, which `auth-me` reads, and mints a sign-up code for an address not yet confirmed, as GoTrue's `internal/api/mail.go` does (read 2026-12-22).
+- **It can fail.** In a throwaway copy, seven faults were put in: the all-devices sweep, the code count, the palate read, the sign-in, sign-up and reset limits, and the cookie's HttpOnly. Each turned its own check red.
+- **Not covered:** Supabase itself, its dashboard settings and templates, whether an email arrives, and Netlify's limit per IP address.
+- **A staging site.** `NOSE_E2E_URL`, `SBCHECK_URL` and `SBCHECK_SERVICE_KEY` point the same test at one; with `NOSE_E2E_EMAIL`, a mailbox of the owner's, sign-up and reset run too (they send real email). Before any request it refuses the live site, a host not called staging, and `SBCHECK_URL` naming either live project. It cannot see which project the site itself uses, so the first scenario signs in only with accounts made in `SBCHECK_URL`'s project, and the run stops there if that fails: tried with two stand-ins, the site's own got no sign-up and no email. It deletes the Supabase accounts it makes, not their session, palate and count records in the site's Blobs. Expired codes and limits are skipped, by name.
+- **Blobs are shared by every deploy of one Netlify site** (Netlify's docs, `getStore`, read 2026-12-22): a staging deploy of the live site would share its sessions, palates and counts. A staging site needs to be a Netlify site of its own.
+
 ### Verified votes, 2026-12-22
 
 A vote in the app can be tied to a lab report this server read. The owner chose the anonymous form on 2026-12-22: no sign-in, no account and no cookie read, so the promises in the privacy page's match feedback section stand.
