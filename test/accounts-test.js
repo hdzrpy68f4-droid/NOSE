@@ -485,6 +485,21 @@ async function main() {
       { id: null, name: 'No id', subtitle: '', terps: { linalool: 1 } }]]);
   r = await call(palate, 'GET', undefined, alice);
   check('palate-sync: GET returns what PUT kept', [r.data.status, r.data.count, r.data.profiles, r.data.savedAt], ['ok', 2, kept.profiles, kept.savedAt]);
+  {
+    /* Batches (since 2026-12-22): the thumb and the report's own names come back; every other shape is dropped. */
+    const terps = { limonene: 1 };
+    const mine = blobs.read('palates', `palates/${aliceUser}`);
+    const cookie = bobCookie;
+    await call(palate, 'PUT', { profiles: [
+      { id: 'a', name: 'G', subtitle: 's', terps, liked: false, lab: 'Lab', labId: 'L1', batch: 'B1', testedOn: '2026-11-03', reportOn: '2026-11-05', source: 'https://x.example/r.pdf', form: 'flower' },
+      { id: 'b', name: 'G', subtitle: 's', terps, liked: 'no', lab: 7, labId: ' ', batch: 'b'.repeat(200), testedOn: 'yesterday', reportOn: null }] }, cookie);
+    const back = (await call(palate, 'GET', undefined, cookie)).data.profiles;
+    check('palate-sync: a batch keeps its thumbs down, lab, lab ID, batch and dates; the report address, the form and wrong shapes are dropped', back, [
+      { id: 'a', name: 'G', subtitle: 's', terps, liked: false, lab: 'Lab', labId: 'L1', batch: 'B1', testedOn: '2026-11-03', reportOn: '2026-11-05' },
+      { id: 'b', name: 'G', subtitle: 's', terps, batch: 'b'.repeat(120) }]);
+    check('palate-sync: ...and saving it left the other account alone', blobs.read('palates', `palates/${aliceUser}`), mine);
+    await call(palate, 'DELETE', undefined, cookie, { 'sec-fetch-site': 'same-origin' });
+  }
   r = await call(palate, 'GET', undefined, bobCookie);
   check('palate-sync: one user never reads another\'s', [r.data, blobs.keys('palates')], [{ status: 'empty', profiles: [], savedAt: null }, [`palates/${aliceUser}`]]);
   const jar = { name: 'j', terps: { limonene: 1 } };

@@ -79,6 +79,7 @@
       heroPalate:'lemon-tart', heroCandidate:'cold-creek',
       palateIds:['lemon-tart'], appCandidate:'cold-creek',
       saved:loadSaved(),
+      starter:loadStarter(), starterOpen:false,
       compared:[]   // the jar met through "Compare with my palate": kept for this visit, never saved
     };
     state.palateIds=savedPalate();
@@ -86,7 +87,89 @@
     /* Your palate is every jar in Saved palate, and a new jar is compared with
        it (the owner, 2026-11-19); the sample stands in while nothing is saved.
        Until then each visit's palate was the sample, and a scanned jar joined it. */
-    function savedPalate(){ return state.saved.length ? state.saved.map(profile=>profile.id) : ['lemon-tart']; }
+    function savedPalate(){ const liked=state.saved.filter(isLiked); return liked.length ? liked.map(profile=>profile.id) : state.starter.picks.length ? [] : ['lemon-tart']; }
+
+    /* ---- Batches (2026-12-22) ------------------------------------------------
+       A saved jar IS one batch: one lab report, its own terpene profile, dates
+       and thumbs up or down. The list and its key (nose-palate-v1) are as they
+       were; a jar only gained optional fields, so a jar saved before is already
+       one batch, nothing is rewritten on load, and older code reads the list
+       still. A strain is only a heading: the saved batches with one name, worked
+       out when drawn. A name proves nothing (PARSER-HANDOFF s4), so it groups
+       and never scores. PARSER-HANDOFF s13, "Several batches of one strain". */
+    /* Only a thumbs down leaves the palate: a jar saved before thumbs existed
+       was added to the palate by hand, so it still counts. */
+    function isLiked(jar){ return jar.liked!==false; }
+    /* Case and spaces do not split a strain. Not slugify(), which gives every
+       name without Latin letters the same slug. */
+    function strainKey(name){ return String(name).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase(); }
+    function printed(value){ return typeof value==='string' ? value.trim().slice(0,120) : ''; }
+    function isoDay(value){ return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ''; }
+    function batchDay(jar){ return isoDay(jar.testedOn)||isoDay(jar.reportOn); }
+    /* The saved batches by strain, in the order the strains were first saved.
+       Within one: by test day, oldest first, then those with no day as saved. */
+    function strainGroups(){
+      const groups=new Map();
+      state.saved.forEach(jar=>{
+        const key=strainKey(jar.name);
+        if(!groups.has(key)) groups.set(key,{key,name:jar.name,batches:[]});
+        groups.get(key).batches.push(jar);
+      });
+      groups.forEach(group=>group.batches.sort((a,b)=>{
+        const x=batchDay(a)||'9999', y=batchDay(b)||'9999';
+        return x<y?-1:x>y?1:0;
+      }));
+      return [...groups.values()];
+    }
+    function batchesNamed(name){ const key=strainKey(name), group=strainGroups().find(g=>g.key===key); return group?group.batches:[]; }
+    /* What tells one batch from another: the lab's batch number, else the day,
+       else its place in the list. */
+    function batchLabel(jar){
+      if(printed(jar.batch)) return `Batch ${printed(jar.batch)}`;
+      const dated=reportDateRow({testedOn:jar.testedOn,reportOn:jar.reportOn});
+      if(dated) return `${dated[0]} ${dated[1].split(' \u00b7 ')[0]}`;
+      const at=batchesNamed(jar.name).findIndex(b=>b.id===jar.id);
+      return at<0?'new batch':`saved batch ${at+1}`;
+    }
+    /* A jar's name, with its batch when another saved jar has the same name. */
+    function jarName(jar){ return !PROFILES.includes(jar)&&batchesNamed(jar.name).some(b=>b.id!==jar.id) ? `${jar.name} (${batchLabel(jar)})` : jar.name; }
+    /* How one batch's aroma families differ from another's: the largest three
+       differences, in points of share, from the shares the bars draw. */
+    function batchShift(from,to){
+      const a=familyShares(from.terps), b=familyShares(to.terps);
+      const moved=FAMILY_ORDER.map(key=>[key,b[key]-a[key]]).filter(([,d])=>Math.round(d*100)!==0)
+        .sort((x,y)=>Math.abs(y[1])-Math.abs(x[1])).slice(0,3);
+      return moved.length?moved.map(([key,d])=>`${FAMILIES[key].label} ${signedPoints(d)}`).join(', '):'the same balance of families';
+    }
+    /* One report saved twice would count twice in the palate. A lab's own ID
+       names a report; without one, the lab, the batch and every value agree. */
+    function sameReport(a,b){
+      if(!printed(a.lab)||printed(a.lab)!==printed(b.lab)) return false;
+      if(printed(a.labId)||printed(b.labId)) return printed(a.labId)===printed(b.labId);
+      const values=jar=>JSON.stringify(Object.entries(jar.terps).sort());
+      return !!printed(a.batch)&&printed(a.batch)===printed(b.batch)&&values(a)===values(b);
+    }
+    /* Every way a jar is saved ends here. Gives what to tell the person. */
+    function saveBatch(jar){
+      const twin=state.saved.find(saved=>sameReport(saved,jar));
+      if(twin) return {saved:false,text:`This lab report is already saved, as ${jarName(twin)}. Nothing was added.`};
+      jar.liked=true;
+      state.saved.push(jar);
+      const persisted=persistSaved(), count=batchesNamed(jar.name).length;
+      state.palateIds=savedPalate();
+      return {saved:true,text:`${jar.name} was added to your palate ${persisted?'and saved in this browser':'for this session'}.${count>1?` You now have ${count} batches of it.`:''}`};
+    }
+    /* The account copy of a jar: these fields and no others. A field the jar
+       does not have is not sent. The product form and the report's address stay
+       in this browser. palate-sync.js keeps the same list, and the privacy page
+       names it. */
+    function accountCopy(jar){
+      const copy={id:jar.id,name:jar.name,subtitle:jar.subtitle,terps:jar.terps};
+      if(typeof jar.liked==='boolean') copy.liked=jar.liked;
+      ['lab','labId','batch'].forEach(key=>{ if(printed(jar[key])) copy[key]=printed(jar[key]); });
+      ['testedOn','reportOn'].forEach(key=>{ if(isoDay(jar[key])) copy[key]=jar[key]; });
+      return copy;
+    }
     /* A jar that is not a sample, saved or being compared is undefined, never
        another jar: until 2026-11-14 it was read as the first sample
        (PARSER-HANDOFF s13, "A jar that is gone"). */
@@ -100,6 +183,99 @@
       if($id('palateSamples')) step('samples after a jar left',renderSampleButtons);
       if($id('fullResult')) step('result after a jar left',updateFullResult);
     }
+    /* ---- Starter picks (2026-12-22): one to three aroma families a new
+       shopper picks before they have a jar. They are not a palate. While no
+       liked jar is saved and no sample is chosen, a jar is compared with the
+       picks; the first liked jar takes over whole, with no blend, so palateVector() and
+       every score made from real jars are untouched. A family is all a pick
+       says, so the score is cosine() over the six family shares: spreading a
+       pick over compounds would make up a lab reading.
+       Kept under their own key, never in state.saved, so Export and Save to
+       account cannot carry them; a result made from them takes no vote.
+       PARSER-HANDOFF s13, "Starter picks". */
+    const MAX_PICKS=3;
+    function loadStarter(){
+      try{
+        const parsed=JSON.parse(localStorage.getItem('nose-starter-v1')||'{}')||{};
+        const picks=Array.isArray(parsed.picks)?parsed.picks:[];
+        return {picks:FAMILY_ORDER.filter(key=>picks.includes(key)).slice(0,3),skipped:parsed.skipped===true};
+      }catch{ return {picks:[],skipped:false}; }
+    }
+    function setStarter(picks,skipped){
+      state.starter={picks:DESK_ORDER.filter(key=>picks.includes(key)),skipped};
+      try{ localStorage.setItem('nose-starter-v1',JSON.stringify(state.starter)); }catch{ /* kept for this visit */ }
+      state.starterOpen=false;
+      state.palateIds=savedPalate();
+      updateSavedSummary();   // it says what stands in when every saved batch is down
+      showClosestSample();
+    }
+    function starterInUse(){ return !state.saved.some(isLiked)&&!state.palateIds.length&&state.starter.picks.length>0; }
+    function pickNames(joiner){ return state.starter.picks.map(key=>FAMILIES[key].label).join(joiner); }
+    /* The picks as a profile the desk and the family table can draw: equal
+       parts, each held by one compound of its family. Only its family shares
+       are ever read. */
+    function picksProfile(picks){ return Object.fromEntries(picks.map(key=>[Object.keys(TERPENES).find(terp=>TERPENES[terp].family===key),1])); }
+    function starterScore(jar){ return cosine(familyShares(picksProfile(state.starter.picks)),familyShares(jar.terps)); }
+    function closestSample(){ return PROFILES.reduce((best,jar)=>starterScore(jar)>starterScore(best)?jar:best); }
+    /* A sample being compared gives way to the sample closest to the picks; a
+       jar the shopper brought never does. */
+    function showClosestSample(){ if(starterInUse()&&PROFILES.some(jar=>jar.id===state.appCandidate)) state.appCandidate=closestSample().id; }
+    function describeStarter(jar){
+      const shares=familyShares(jar.terps), part=Math.round(state.starter.picks.reduce((sum,key)=>sum+shares[key],0)*100);
+      const closest=closestSample().id===jar.id?` ${jar.name} is the closest of the ${PROFILES.length} sample jars.`:'';
+      return `${pickNames(' and ')} ${state.starter.picks.length===1?'makes':'make'} up ${part}% of the measured aroma of this jar.${closest} This compares aroma families only. Add a jar you like to compare full lab profiles.`;
+    }
+
+    let starterDraft=new Set();
+    function drawStarterDraft(){
+      each('#starterKeys .note-btn',btn=>btn.setAttribute('aria-pressed',String(starterDraft.has(btn.dataset.family))));
+      $id('starterUseButton').disabled=!starterDraft.size;
+      renderDesk('starterBar',picksProfile([...starterDraft]));
+    }
+    /* The block above the ways in: the picker, or one line once it is answered,
+       or nothing once a liked jar is saved. With every saved batch down it is
+       there only for picks already made, as they stand in then. */
+    function renderStarter(){
+      const block=$id('starterBlock'); if(!block) return;
+      const {picks,skipped}=state.starter, answered=picks.length>0||skipped, open=state.starterOpen||!answered;
+      block.hidden=state.saved.length>0&&(state.saved.some(isLiked)||!picks.length);
+      if(open&&$id('starterPicker').hidden){ starterDraft=new Set(picks); $id('starterLimit').textContent=''; $id('starterPicker').hidden=false; }
+      $id('starterPicker').hidden=!open; $id('starterLine').hidden=open;
+      $id('starterSkipButton').textContent=answered?'Cancel':'Skip';
+      $id('starterRemoveButton').hidden=!picks.length;
+      $id('starterChangeButton').textContent=picks.length?'Change picks':'Pick aromas';
+      $id('starterSaid').textContent=!picks.length?'No aromas picked.':`Your picks: ${pickNames(', ')}.${starterInUse()?'':' Not used while a sample jar is your palate.'}`;
+      if(open) drawStarterDraft();
+    }
+    function wireStarter(){
+      const keys=$id('starterKeys');
+      DESK_ORDER.forEach(key=>{
+        const btn=document.createElement('button'); btn.type='button'; btn.className='note-btn'; btn.dataset.family=key; btn.setAttribute('aria-pressed','false');
+        const tick=document.createElement('span'); tick.className='note-tick'; tick.setAttribute('aria-hidden','true'); tick.textContent='✓';
+        btn.append(tick,document.createTextNode(FAMILIES[key].label)); keys.append(btn);
+      });
+      keys.addEventListener('click',event=>{
+        const btn=event.target.closest('.note-btn'); if(!btn) return;
+        const key=btn.dataset.family, full=!starterDraft.has(key)&&starterDraft.size>=MAX_PICKS;
+        $id('starterLimit').textContent=full?'Up to three. Press one you picked to remove it.':'';
+        if(full) return;
+        if(!starterDraft.delete(key)) starterDraft.add(key);
+        drawStarterDraft();
+      });
+      const redraw=()=>{ renderSampleButtons(); updateFullResult(); };
+      const reopen=()=>{ redraw(); keys.querySelector('.note-btn').focus(); };
+      on('starterUseButton','click',()=>{
+        setStarter([...starterDraft],false); redraw();
+        $id('resultTitle').focus({preventScroll:true}); $id('fullResult').scrollIntoView({block:'start'});
+      });
+      on('starterSkipButton','click',()=>{
+        if(state.starterOpen) state.starterOpen=false; else setStarter([],true);
+        redraw(); $id('starterChangeButton').focus();
+      });
+      on('starterChangeButton','click',()=>{ state.starterOpen=true; reopen(); });
+      on('starterRemoveButton','click',()=>{ setStarter([],false); reopen(); if($id('starterBlock').hidden) $id('resultTitle').focus({preventScroll:true}); });
+    }
+
     function topFamilies(values){ return Object.entries(familyShares(values)).sort((a,b)=>b[1]-a[1]); }
     /* The smallest count of the 15 compounds among the jars compared: each jar
        in the palate, and the new jar. Until 2026-11-14 the palate was counted
@@ -203,22 +379,25 @@
 
     function palateProfiles(){ return state.palateIds.map(id=>profileById(id)).filter(Boolean); }
     function palateVector(){ return averageProfiles(palateProfiles()); }
-    function palateLabel(){ const n=palateProfiles(); if(!n.length) return 'No jars selected';
+    /* Two batches of one strain are named once, with their count. */
+    function palateLabel(){ const strains=new Map(); palateProfiles().forEach(jar=>{ const key=strainKey(jar.name), seen=strains.get(key); if(seen) seen.count++; else strains.set(key,{first:jar.name,count:1}); });
+      const n=[...strains.values()].map(s=>({name:s.count>1?`${s.first} (${s.count} batches)`:s.first})); if(!n.length) return 'No jars selected';
       if(n.length===1) return n[0].name; if(n.length===2) return n[0].name+' + '+n[1].name;
       return n[0].name+' + '+(n.length-1)+' more'; }
     function renderSampleButtons(){
       /* Saved jars were previously never rendered as chips, so anything the user
          saved became unreachable in the picker. They are included now. */
       const all=[...PROFILES,...state.saved];
+      const shown={palate:all.filter(isLiked),candidate:all};   // a batch with a thumbs down is not offered as a favorite
       const build=(containerId,mode)=>{
         const container=document.getElementById(containerId); container.replaceChildren();
-        all.forEach(profile=>{
+        shown[mode].forEach(profile=>{
           const button=document.createElement('button'); button.type='button'; button.className='sample-chip';
           button.dataset.profile=profile.id; button.dataset.mode=mode;
           const on = mode==='palate' ? state.palateIds.includes(profile.id) : state.appCandidate===profile.id;
           button.setAttribute('aria-pressed',String(on));
-          if(mode==='palate') button.setAttribute('aria-label',(on?'Remove ':'Add ')+profile.name+(on?' from':' to')+' your palate');
-          const strong=document.createElement('strong'); strong.textContent=profile.name;
+          if(mode==='palate') button.setAttribute('aria-label',(on?'Remove ':'Add ')+jarName(profile)+(on?' from':' to')+' your palate');
+          const strong=document.createElement('strong'); strong.textContent=jarName(profile);
           const span=document.createElement('span'); span.textContent=profile.subtitle;
           button.append(strong,span); container.append(button);
         });
@@ -227,7 +406,9 @@
       const sum=document.getElementById('palateSummaryLine');
       if(sum) sum.textContent = state.palateIds.length
         ? 'Palate = average of '+state.palateIds.length+' jar'+(state.palateIds.length===1?'':'s')+': '+palateLabel()
+        : starterInUse() ? `Based on your picks: ${pickNames(' + ')}. Select a jar to use it instead.`
         : 'Select one or more jars you like. Your palate is their averaged aroma shape.';
+      renderStarter();
     }
 
     /* -------- Match feedback loop --------------------------------------
@@ -265,7 +446,26 @@
       if(!profile||!profile.id) return 'unknown';
       return PROFILES.some(p=>p.id===profile.id) ? profile.id : 'custom';
     }
+    /* Scan receipts (PARSER-HANDOFF s13, "Verified votes"): a scan's reply may
+       carry { receipt, batch }, a random single-use code that lets the server
+       tie one vote to the report it read. Held here for this visit, by jar id
+       - never on the jar, so it is in no saved palate, export or account copy.
+       A batch voted on is remembered in this browser alone, so scanning it
+       again sends no second receipt. */
+    const receipts=new Map();
+    const VOTED_KEY='nose-voted-batches';
+    function votedBatches(){ try { const v=JSON.parse(localStorage.getItem(VOTED_KEY)||'[]'); return Array.isArray(v)?v:[]; } catch { return []; } }
+    function takeReceipt(){
+      const held=receipts.get(feedbackJar);
+      receipts.delete(feedbackJar);
+      const voted=votedBatches();
+      if(!held||voted.includes(held.batch)) return null;
+      try { localStorage.setItem(VOTED_KEY,JSON.stringify([...voted,held.batch])); } catch {}
+      return held.receipt;
+    }
+    let feedbackJar=null;
     function resetFeedback(score,candidate){
+      feedbackJar=candidate&&candidate.id;
       feedbackContext={
         score:shownScore(score),   // the number the page shows; rounded until 2026-09-24 (PARSER-HANDOFF s13)
         band:matchBand(score)[1],
@@ -284,6 +484,8 @@
     function sendFeedback(vote){
       if(!feedbackContext) return;
       const payload={...feedbackContext,vote,notes:chosenNotes()};
+      const receipt=takeReceipt();
+      if(receipt) payload.receipt=receipt;
       try{
         const body=JSON.stringify(payload);
         if(navigator.sendBeacon){
@@ -295,7 +497,9 @@
     }
     /* test/match-feedback-test.js loads this file and votes through these,
        so it runs the page's own vote code, not copies of it. */
-    window.NoseVote = Object.freeze({ SMELL_NOTES, notes:feedbackNotes, profileById, palateVector, reset:resetFeedback, send:sendFeedback });
+    window.NoseVote = Object.freeze({ SMELL_NOTES, notes:feedbackNotes, receipts, profileById, palateVector, reset:resetFeedback, send:sendFeedback });
+    /* test/batch-history-test.js runs the page's own batch code through these. */
+    window.NoseJars = Object.freeze({ saved:()=>state.saved, strainGroups, batchLabel, jarName, batchShift, isLiked, saveBatch, rateBatch, accountCopy, withUniqueIds, palateProfiles, palateVector, palateLabel });
     function wireFeedback(){
       const wrap=document.getElementById('matchFeedback');
       /* One toggle button per smell word, from SMELL_NOTES: native buttons,
@@ -356,30 +560,34 @@
       const palateVec=palateVector();
       /* No palate, or no jar to compare: no result is shown, and no vote can
          be sent for one that is no longer on screen. */
-      if(!b||!Object.keys(palateVec).length||!Object.keys(normalize(b.terps)).length){ document.getElementById('fullResult').hidden=true; feedbackContext=null; return; }
-      const a={name:palateLabel(),terps:palateVec};
+      const seeded=starterInUse();   // starter picks stand in for the palate, and take no vote
+      if(!b||(!seeded&&!Object.keys(palateVec).length)||!Object.keys(normalize(b.terps)).length){ document.getElementById('fullResult').hidden=true; feedbackContext=null; return; }
+      const a=seeded?{name:`Your picks (${pickNames(' + ')})`,terps:picksProfile(state.starter.picks)}:{name:palateLabel(),terps:palateVec};
       const score=cosine(palateVec,normalize(b.terps));
-      const familyA=familyShares(palateVec), familyB=familyShares(b.terps);
+      const shown=seeded?starterScore(b):score;
+      const familyA=familyShares(a.terps), familyB=familyShares(b.terps);
       const differences=FAMILY_ORDER.map(key=>[key,familyB[key]-familyA[key]]).sort((x,y)=>Math.abs(y[1])-Math.abs(x[1]));
       const shared=FAMILY_ORDER.filter(key=>familyA[key]>.10&&familyB[key]>.10).sort((x,y)=>(familyA[y]+familyB[y])-(familyA[x]+familyB[x]));
       const biggest=differences[0];
       document.getElementById('fullResult').hidden=false;
-      document.getElementById('resultNames').textContent=`${a.name} compared with ${b.name}`;
-      document.getElementById('resultCandidateLabel').textContent=b.name||'New jar';   // the name of the jar over its bars (the owner, 2026-11-19); no apostrophe here: pieceOf in match-feedback-test reads one as a quote
+      document.getElementById('resultNames').textContent=`${a.name} compared with ${jarName(b)}`;
+      document.getElementById('resultCandidateLabel').textContent=jarName(b)||'New jar';   // the name of the jar over its bars (the owner, 2026-11-19); no apostrophe here: pieceOf in match-feedback-test reads one as a quote
+      document.getElementById('resultPalateLabel').textContent=document.getElementById('resultPalateHead').textContent=seeded?'Your picks':'Your palate';
       document.getElementById('resultCandidateHead').textContent=b.name||'New jar';    // and over its column in the family table
       /* the button to keep a jar met through Compare, shown while it is not saved (the owner, 2026-11-19) */
       document.getElementById('resultAddButton').hidden=!state.compared.some(jar=>jar.id===b.id);
       document.getElementById('resultAddMessage').hidden=true;
-      document.getElementById('resultBadge').textContent=matchBand(score)[0];
-      document.getElementById('resultScore').textContent=shownScore(score);
-      document.getElementById('resultSummary').textContent=`${shownScore(score)}% aroma similarity`;
-      document.getElementById('resultExplanation').textContent=describeMatch(a,b,score);
+      document.getElementById('resultBadge').textContent=matchBand(shown)[0];
+      document.getElementById('resultScore').textContent=shownScore(shown);
+      document.getElementById('resultSummary').textContent=seeded?'Based on your picks':`${shownScore(score)}% aroma similarity`;
+      document.getElementById('resultExplanation').textContent=seeded?describeStarter(b):describeMatch(a,b,score);
       const formLine=document.getElementById('resultFormNote');
       if(formLine){ const said=formNote(palateProfiles(),b); formLine.textContent=said; formLine.hidden=!said; }
-      resetFeedback(score,b);
+      document.getElementById('matchFeedback').hidden=seeded;
+      if(seeded) feedbackContext=null; else resetFeedback(score,b);
       document.getElementById('sharedBackbone').textContent=shared.length?shared.slice(0,2).map(key=>FAMILIES[key].label).join(' + '):'No strong shared family';
       document.getElementById('biggestDifference').textContent=`${FAMILIES[biggest[0]].label} ${biggest[1]>=0?'higher':'lower'} by ${Math.round(Math.abs(biggest[1])*100)} points`;
-      document.getElementById('resultConfidence').textContent=confidence([...palateProfiles(),b]);
+      document.getElementById('resultConfidence').textContent=seeded?'Low — your picks, not a lab report':confidence([...palateProfiles(),b]);
       renderDesk('resultPalateBar',a.terps); renderDesk('resultCandidateBar',b.terps);
       const tbody=document.getElementById('accessibleResultRows'); tbody.replaceChildren();
       FAMILY_ORDER.forEach(key=>{ const tr=document.createElement('tr'); [FAMILIES[key].label,`${Math.round(familyA[key]*100)}%`,`${Math.round(familyB[key]*100)}%`,signedPoints(familyB[key]-familyA[key])].forEach(text=>{ const td=document.createElement('td'); td.textContent=text; tr.append(td); }); tbody.append(tr); });
@@ -765,10 +973,24 @@
       /* The report's product form, kept with the jar in this browser (since
          2026-11-16) so a result across forms can say so (formNote). Only the
          three inhalable forms the parser names; a sample jar, a jar entered
-         by hand and a jar saved before then have none. palate-sync.js keeps
-         four fields and drops this one, so it never reaches the account. */
+         by hand and a jar saved before then have none. accountCopy()
+         leaves it out, so it never reaches the account. */
       const form=coaPending.data&&coaPending.data.productClass;
       if(FORM_WORDS[form]) profile.form=form;
+      /* What makes this jar this batch: the report it came from, under the
+         reply's own names. Beside terps, never in it. The harvest day is not
+         kept: it is not a test date. */
+      const report=coaPending.data||{};
+      ['lab','labId','batch'].forEach(key=>{ if(printed(report[key])) profile[key]=printed(report[key]); });
+      ['testedOn','reportOn'].forEach(key=>{ if(isoDay(report[key])) profile[key]=report[key]; });
+      if(typeof report.source==='string'&&checkCoaUrl(report.source).ok) profile.source=report.source;
+      /* The receipt goes with the jar only while its values are the report's:
+         after an edit the score is no longer about that report. Only a compared
+         jar can be voted on; a saved one is part of the palate. */
+      const held=coaPending.data&&coaPending.data.voteReceipt, reported=coaPending.data.terps;
+      if(how==='compare'&&held&&typeof held.receipt==='string'&&typeof held.batch==='string'
+        &&[...$id('coaConfirmRows').querySelectorAll('input[data-key]')].every(input=>Number(input.value)===reported[input.getAttribute('data-key')]))
+        receipts.set(profile.id,{receipt:held.receipt,batch:held.batch});
       hideCoaConfirm();
       useJar(profile,how,messageId);
     }
@@ -780,18 +1002,16 @@
       if(how==='compare'){
         state.compared=[profile]; state.appCandidate=profile.id;
         renderSampleButtons(); updateFullResult();
-        showMessage(messageId,`${profile.name} is the new jar, compared with your palate below.`,'success');
+        showMessage(messageId,`${profile.name} is the new jar, compared with your ${starterInUse()?'picks':'palate'} below.`,'success');
         /* The card closing shortens the page, which left the view near the
            footer: go to the result, its heading focused for a screen reader. */
         $id('resultTitle').focus({preventScroll:true});
         $id('fullResult').scrollIntoView({block:'start'});
         return;
       }
-      state.saved.push(profile);
-      const persisted=persistSaved();
-      state.palateIds=savedPalate();
+      const done=saveBatch(profile);
       updateSavedSummary(); renderSampleButtons(); updateFullResult();
-      showMessage(messageId,`${profile.name} was added to your palate ${persisted?'and saved in this browser':'for this session'}.`,'success');
+      showMessage(messageId,done.text,done.saved?'success':'neutral');
       $id(messageId).scrollIntoView({block:'nearest'});
     }
 
@@ -802,12 +1022,11 @@
        now holds it. Focus goes to the message that replaces the button. */
     function addComparedJar(){
       const jar=state.compared[0]; if(!jar) return;
-      state.compared=[]; state.saved.push(jar);
-      const persisted=persistSaved();
-      state.palateIds=savedPalate(); state.appCandidate='cold-creek';
+      const done=saveBatch(jar);
+      state.compared=[]; state.appCandidate='cold-creek';
       updateSavedSummary(); renderSampleButtons();
       $id('resultAddButton').hidden=true;
-      showMessage('resultAddMessage',`${jar.name} was added to your palate ${persisted?'and saved in this browser':'for this session'}.`,'success');
+      showMessage('resultAddMessage',done.text,done.saved?'success':'neutral');
       $id('resultAddMessage').focus({preventScroll:true});
     }
 
@@ -1068,14 +1287,22 @@
       }
       if(!name){ showMessage('manualMessage','Give the jar a name first.','error'); return; }
       if(!Object.keys(terps).length){ showMessage('manualMessage','Enter at least one terpene value greater than zero.','error'); return; }
-      useJar({id:`saved-${slugify(name)}-${Date.now()}`,name,subtitle:`${Object.keys(terps).length} measured compounds`,terps},how,'manualMessage');
+      const jar={id:`saved-${slugify(name)}-${Date.now()}`,name,subtitle:`${Object.keys(terps).length} measured compounds`,terps};
+      /* Optional: which batch it is, for a strain saved more than once. */
+      const batch=printed($id('manualBatch').value), testedOn=isoDay($id('manualTested').value);
+      if(batch) jar.batch=batch;
+      if(testedOn) jar.testedOn=testedOn;
+      useJar(jar,how,'manualMessage');
     }
 
     function loadSaved(){ try { const parsed=JSON.parse(localStorage.getItem('nose-palate-v1')||'[]'); return Array.isArray(parsed)?parsed.filter(item=>item&&item.name&&item.terps):[]; } catch { return []; } }
     function persistSaved(){ try { localStorage.setItem('nose-palate-v1',JSON.stringify(state.saved)); return true; } catch { return false; } }
     function updateSavedSummary(){
       const node=document.getElementById('savedPalateSummary');
-      if(node) node.textContent=state.saved.length?`${state.saved.length} locally saved ${state.saved.length===1?'profile':'profiles'}.`:'Nothing saved yet.';
+      const total=state.saved.length, strains=strainGroups().length, down=state.saved.filter(jar=>!isLiked(jar)).length;
+      if(node) node.textContent=!total?'Nothing saved yet.'
+        :`${total} ${total===1?'batch':'batches'} of ${strains} ${strains===1?'strain':'strains'} saved in this browser.`
+          +(down===total?` None has a thumbs up, so ${state.starter.picks.length?'your aroma picks stand':'a sample stands'} in for your palate.`:down?` ${down} with a thumbs down ${down===1?'is':'are'} left out of your palate.`:'');
       const exportBtn=document.getElementById('exportButton'); if(exportBtn) exportBtn.disabled=!state.saved.length;
       const clearBtn=document.getElementById('clearButton'); if(clearBtn) clearBtn.disabled=!state.saved.length;
       const backupBtn=document.getElementById('palateBackupButton'); if(backupBtn) backupBtn.disabled=!state.saved.length;
@@ -1086,35 +1313,92 @@
        text the user typed; innerHTML here would be a self-XSS waiting to
        happen, and these names are exactly the field this project has already
        had one incident over. */
+    function savedNode(tag,className,text){ const node=document.createElement(tag); node.className=className; if(text!==undefined) node.textContent=text; return node; }
+    /* One batch: its name, what its report says, its thumbs and Remove. In a
+       strain with several, also its bar and how it differs from the one above. */
+    function savedBatch(jar,above,grouped){
+      const li=savedNode('li','saved-item'), full=jarName(jar);
+      const label=batchLabel(jar);
+      li.append(savedNode('span','saved-item-name',grouped?label.charAt(0).toUpperCase()+label.slice(1):jar.name));
+
+      const button=savedNode('button','saved-item-remove','Remove');
+      button.type='button';
+      button.setAttribute('aria-label','Remove '+full+' from saved jars');
+      button.addEventListener('click',()=>removeSavedProfile(jar.id));
+      li.append(button);
+
+      const dated=reportDateRow({testedOn:jar.testedOn,reportOn:jar.reportOn});
+      const facts=[!grouped&&printed(jar.batch)?label:'',dated?dated.join(' '):'',printed(jar.lab),FORM_WORDS[jar.form]?jar.form:''].filter(Boolean);
+      const link=typeof jar.source==='string'?checkCoaUrl(jar.source):{ok:false};   // an imported file can hold anything
+      if(facts.length||link.ok){
+        const meta=savedNode('p','saved-item-meta',facts.join(' \u00b7 '));
+        if(link.ok){
+          const a=savedNode('a','','Lab report');
+          a.href=link.url.href; a.target='_blank'; a.rel='noopener noreferrer';
+          a.setAttribute('aria-label',`Lab report for ${full}, opens in a new tab`);
+          if(facts.length) meta.append(' \u00b7 ');
+          meta.append(a);
+        }
+        li.append(meta);
+      }
+      if(grouped){
+        const bar=savedNode('div','saved-item-bar'); renderBar(bar,jar.terps); li.append(bar);
+        if(above) li.append(savedNode('p','saved-item-meta',`Compared with the batch above: ${batchShift(above,jar)}.`));
+      }
+      const thumbs=savedNode('div','saved-thumbs');
+      thumbs.setAttribute('role','group'); thumbs.setAttribute('aria-label',`Did you like the aroma of ${full}?`);
+      [[true,'\ud83d\udc4d','Liked'],[false,'\ud83d\udc4e','Not for me']].forEach(([liked,icon,word])=>{
+        const thumb=savedNode('button','saved-thumb'); thumb.type='button';
+        thumb.dataset.jar=jar.id; thumb.dataset.liked=String(liked);
+        thumb.setAttribute('aria-pressed',String(isLiked(jar)===liked));
+        const mark=savedNode('span','',icon); mark.setAttribute('aria-hidden','true');
+        thumb.append(mark,' '+word);
+        thumb.addEventListener('click',()=>rateBatch(jar.id,liked));
+        thumbs.append(thumb);
+      });
+      li.append(thumbs);
+      return li;
+    }
     function renderSavedList(){
       const list=document.getElementById('savedPalateList');
       if(!list) return;
-      list.textContent='';
-      state.saved.forEach(profile=>{
-        const li=document.createElement('li');
-        li.className='saved-item';
+      const open=new Set([...list.querySelectorAll('details[open]')].map(d=>d.dataset.strain));
+      list.replaceChildren(...strainGroups().map(group=>{
+        if(group.batches.length===1) return savedBatch(group.batches[0],null,false);
+        const li=savedNode('li','saved-strain'), details=document.createElement('details');
+        details.dataset.strain=group.key; details.open=open.has(group.key);
+        const summary=document.createElement('summary');
+        summary.append(savedNode('span','saved-strain-name',group.name),
+          savedNode('span','saved-strain-count',`${group.batches.length} batches, ${group.batches.filter(isLiked).length} liked`));
+        const batches=savedNode('ul','saved-batches');
+        batches.append(...group.batches.map((jar,i)=>savedBatch(jar,group.batches[i-1],true)));
+        details.append(summary,batches);
+        /* Two labs, or a jar with no lab named: said once, under the strain. */
+        const labs=new Set(group.batches.map(jar=>printed(jar.lab)));
+        if(labs.size>1||labs.has('')) details.append(savedNode('p','saved-item-meta','Labs do not all test for the same compounds, so part of a difference can come from the lab rather than the jar.'));
+        li.append(details);
+        return li;
+      }));
+    }
 
-        const label=document.createElement('span');
-        label.className='saved-item-name';
-        label.textContent=profile.name;
-        li.appendChild(label);
-
-        const button=document.createElement('button');
-        button.type='button';
-        button.className='saved-item-remove';
-        button.textContent='Remove';
-        button.setAttribute('aria-label','Remove '+profile.name+' from saved jars');
-        button.addEventListener('click',()=>removeSavedProfile(profile.id));
-        li.appendChild(button);
-
-        list.appendChild(li);
-      });
+    /* A thumb changes this browser's list and the palate, and is sent nowhere:
+       the vote under a result, about the score, is another thing. */
+    function rateBatch(id,liked){
+      const jar=state.saved.find(p=>p.id===id);
+      if(!jar||isLiked(jar)===liked) return;
+      jar.liked=liked;
+      persistSaved();
+      updateSavedSummary();
+      dropMissingJars();
+      /* The list was drawn again: the focus goes back to the thumb pressed. */
+      const thumb=[...document.querySelectorAll('.saved-thumb')].find(b=>b.dataset.jar===id&&b.dataset.liked===String(liked));
+      if(thumb) thumb.focus({preventScroll:true});
     }
 
     function removeSavedProfile(id){
       const index=state.saved.findIndex(p=>p.id===id);
       if(index<0) return;
-      const name=state.saved[index].name;
+      const name=jarName(state.saved[index]);
       if(!confirm('Remove "'+name+'" from your saved jars? This only affects this browser.')) return;
       state.saved.splice(index,1);
       persistSaved();
@@ -1141,9 +1425,7 @@
         method:'PUT',
         headers:{'content-type':'application/json'},
         credentials:'same-origin',
-        /* The four fields palate-sync.js keeps, and no other: a jar's product
-           form (since 2026-11-16) stays in this browser. */
-        body:JSON.stringify({version:1,profiles:state.saved.map(p=>({id:p.id,name:p.name,subtitle:p.subtitle,terps:p.terps}))})
+        body:JSON.stringify({version:1,profiles:state.saved.map(accountCopy)})
       }).then(res=>res.json().catch(()=>({})).then(data=>({ok:res.ok,status:res.status,data})))
         .then(res=>{
           if(button) button.disabled=false;
@@ -1271,6 +1553,7 @@
          conditional on its anchor element and isolated by step(). */
       if($id('heroPalate')) step('hero',()=>{ populateSelect('heroPalate',state.heroPalate); populateSelect('heroCandidate',state.heroCandidate); updateHero(); });
       if($id('homeFamilyCards')||$id('allFamilyCards')||$id('familyDetails')) step('families',renderFamilies);
+      if($id('starterBlock')) step('starter picks',()=>{ wireStarter(); showClosestSample(); });
       if($id('palateSamples')) step('samples',renderSampleButtons);
       if($id('savedPalateSummary')) step('saved summary',updateSavedSummary);
       if($id('manualRows')) step('manual rows',()=>{ addManualRow('limonene'); addManualRow('myrcene'); addManualRow('caryophyllene'); });
@@ -1289,7 +1572,7 @@
       on('chooseQrImageButton','click',()=>{ const f=$id('qrImageFile'); if(f) f.click(); });
       on('qrImageFile','change',event=>{ const file=event.target.files[0]; if(file) scanQrImage(file); event.target.value=''; });
       document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopQrScanner(); });
-      on('palateSamples','click',event=>{ const button=event.target.closest('.sample-chip'); if(!button)return; const id=button.dataset.profile; const i=state.palateIds.indexOf(id); if(i>=0){ if(state.palateIds.length>1) state.palateIds.splice(i,1); } else state.palateIds.push(id); renderSampleButtons(); updateFullResult(); });
+      on('palateSamples','click',event=>{ const button=event.target.closest('.sample-chip'); if(!button)return; const id=button.dataset.profile; const i=state.palateIds.indexOf(id); if(i>=0){ if(state.palateIds.length>1||(state.starter.picks.length&&!state.saved.some(isLiked))) state.palateIds.splice(i,1); } else state.palateIds.push(id); renderSampleButtons(); updateFullResult(); });
       on('candidateSamples','click',event=>{ const button=event.target.closest('.sample-chip'); if(!button)return; state.appCandidate=button.dataset.profile; renderSampleButtons(); updateFullResult(); });
       on('addRowButton','click',()=>addManualRow());
       on('manualRows','click',event=>{ const button=event.target.closest('.remove-row'); if(button&&document.querySelectorAll('#manualRows tr').length>1) button.closest('tr').remove(); });
@@ -1303,7 +1586,7 @@
       on('exportButton','click',exportSaved);
       on('importButton','click',()=>{ const f=$id('importFile'); if(f) f.click(); });
       on('importFile','change',event=>{ const file=event.target.files[0]; event.target.value=''; if(file) importSaved(file); });
-      on('clearButton','click',()=>{ if(confirm('Delete all locally saved NOSE profiles?')){ state.saved=[]; persistSaved(); updateSavedSummary(); dropMissingJars(); } });
+      on('clearButton','click',()=>{ if(confirm('Delete all locally saved NOSE profiles?')){ state.saved=[]; setStarter([],state.starter.skipped); persistSaved(); try { localStorage.removeItem(VOTED_KEY); } catch {} updateSavedSummary(); dropMissingJars(); } });
       on('palateBackupButton','click',backupPalate);
       on('palateRestoreButton','click',restorePalate);
       step('route',route);

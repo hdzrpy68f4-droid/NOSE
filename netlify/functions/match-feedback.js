@@ -15,14 +15,25 @@
 //     read here — records stay anonymous and unlinkable BY DESIGN, not by
 //     absence of an account system. Do not add a user id to this payload:
 //     account-delete.js relies on votes having nothing to erase.
+//   * since 2026-12-22 a vote may carry a scan receipt (lib/vote-receipts.js):
+//     a random code from the reply to a scan. It says which report was read,
+//     never who read it. It is spent and dropped; the vote keeps the batch the
+//     SERVER recorded for it. Never store the receipt, or its hash, in a vote.
 // Adding a field here means changing the published privacy policy.
+//
+// VERIFIED (PARSER-HANDOFF s13, "Verified votes"): a vote is verified only
+// when its receipt is one this server gave out, not spent and not expired.
+// Anything else - none, made up, spent, expired, storage failing - is kept as
+// an unverified vote, with the same 204. A "verified" or "batch" field in the
+// body is never read.
 
 import { getStore } from '@netlify/blobs';
 import {
   VOTES_STORE, readJsonBody, isId, isInt,
   contextHash, utcDay, keySuffix, noContent, rejected,
 } from '../lib/beacon.js';
-import { methodNotAllowed } from '../lib/http.js';
+import { methodNotAllowed, within } from '../lib/http.js';
+import receipts from './lib/vote-receipts.js';
 
 // matchBand()'s own four names (js/match-math.*.js), strongest first: the app
 // sends matchBand(score)[1]. Anything else is not a band this app can produce,
@@ -40,6 +51,7 @@ const MAX_PALATE = 500;
 // ever stored: nothing a person types reaches this function.
 const NOTES = ['gas', 'skunk', 'savory', 'chemical', 'sweet', 'fruity', 'hay', 'citrus', 'earthy', 'spice', 'pine', 'floral', 'herbal'];
 const MAX_NOTES = 3;
+const RECEIPT_MS = 3000;
 
 
 /* Netlify's rate limit at its edge, counted per IP address over 60 seconds:
@@ -71,6 +83,10 @@ export default async (request) => {
   const record = validate(data);
   if (!record.ok) return rejected(record.reason);
 
+  const batch = await scannedBatch(data);
+  record.value.verified = batch !== null;
+  record.value.batch = batch;
+
   try {
     await persist(record.value);
   } catch (err) {
@@ -86,6 +102,21 @@ export default async (request) => {
 
   return noContent();
 };
+
+/* The batch of the report behind this vote, or null. Only a jar the person
+   made can have been scanned, and it arrives as 'custom'; a vote on a built-in
+   sample spends nothing. Spent before the vote is stored: if storing then
+   fails, a vote is lost, never counted twice. */
+async function scannedBatch(d) {
+  if (d.candidate !== 'custom' || typeof d.receipt !== 'string') return null;
+  try {
+    const store = getStore({ name: receipts.STORE_NAME, consistency: 'strong' });
+    return await within(receipts.spend(store, d.receipt), RECEIPT_MS);
+  } catch {
+    console.error('[match-feedback] a scan receipt could not be checked - vote kept as unverified');
+    return null;
+  }
+}
 
 function validate(d) {
   const vote = d.vote;
@@ -140,7 +171,7 @@ function validate(d) {
   return {
     ok: true,
     value: {
-      v: 3,                              // schema version: 3 keeps the day, no time (2026-11-14); 2 added notes (2026-10-14); 1 had none
+      v: 4,                              // schema version: 4 added verified and batch, last (2026-12-22); 3 keeps the day, no time (2026-11-14); 2 added notes (2026-10-14); 1 had none
       vote,
       band: d.band,                      // canonical casing preserved
       score: d.score,
@@ -158,7 +189,8 @@ function validate(d) {
 // KEY LAYOUT — the whole design, because Blobs is a key-value store and not a
 // query engine:
 //
-//   votes/<band>/<vote>/<YYYY-MM-DD>/<32 hex>
+//   votes/<band>/<vote>/<YYYY-MM-DD>/<32 hex>       not verified
+//   votes/<band>/<vote>/<YYYY-MM-DD>/<32 hex>-v     verified, since 2026-12-22
 //
 // The last part is random (beacon.js keySuffix()), never a time, since
 // 2026-11-14: votes on one day cannot be put back in arrival order, and two
@@ -182,7 +214,7 @@ async function persist(record) {
   // vote that was dropped. feedback-read.js already reads strongly; a writer
   // that does not match it turns every spot-check into a false alarm.
   const store = getStore({ name: VOTES_STORE, consistency: 'strong' });
-  const key = `votes/${_bandSlug}/${record.vote}/${record.day}/${keySuffix()}`;
+  const key = `votes/${_bandSlug}/${record.vote}/${record.day}/${keySuffix()}${record.verified ? '-v' : ''}`;
   await store.setJSON(key, value);
 }
 
