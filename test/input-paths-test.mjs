@@ -76,6 +76,9 @@
  *   - saved jars that arrive without an id (an imported file, an account copy
  *     with id null) or with a repeated one: each gets its own id, and Remove
  *     takes only the jar clicked (since 2026-12-21)
+ *   - starter picks (since 2026-12-22): one to three families, scored on family
+ *     shares and labelled so, no vote taken; the first saved jar takes over
+ *     whole; nothing about them in a vote, an export or an account copy
  *   - no uncaught error on the page
  *
  * coa-link.png encodes https://lab.example/coa/input-paths-test.pdf (a
@@ -1276,6 +1279,144 @@ try {
       check('...and the next comparison counts it in the palate, the button offered again and the message gone',
         (await tt('#resultNames')) === 'Liked jar compared with Next jar' && await q.isVisible('#resultAddButton') && !(await q.isVisible('#resultAddMessage')),
         `result "${await tt('#resultNames')}"`);
+      await c.close();
+    }
+
+    /* Starter picks (since 2026-12-22, PARSER-HANDOFF s13): a new shopper
+       picks one to three aroma families and sees a match, labelled as resting
+       on the picks; the first saved jar takes over whole; and the picks leave
+       the browser in nothing - no vote, no export, no account copy. */
+    {
+      const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      await c.addInitScript(BEACON_RECORDER);
+      await c.addInitScript(() => { try { localStorage.setItem('nose-age-ok', '1'); } catch (e) {} });
+      const q = await c.newPage();
+      q.setDefaultTimeout(ENGINE === 'chromium' ? 8000 : 15000);
+      q.on('pageerror', e => pageErrors.push(e.message));
+      q.on('dialog', d => d.accept());
+      const posts = [];
+      for (const url of ['**/api/match-feedback', '**/api/client-error', '**/.netlify/functions/palate-sync']) {
+        await q.route(url, async route => {
+          posts.push([new URL(route.request().url()).pathname, await bodyOf(q, route.request())]);
+          await route.fulfill({ status: 200, contentType: 'application/json', body: '{"count":1}' });
+        });
+      }
+      const open = async () => { await q.goto(BASE + '/app'); await q.waitForSelector('#palateSamples .sample-chip', { state: 'attached' }); };
+      const tt = async sel => ((await q.locator(sel).textContent()) || '').trim();
+      const key = name => q.locator('#starterKeys .note-btn', { hasText: name });
+      const pressed = () => q.$$eval('#starterKeys .note-btn[aria-pressed="true"]', bs => bs.map(b => b.dataset.family).join(' '));
+      const stored = name => q.evaluate(n => localStorage.getItem(n), name);
+      const result = () => q.evaluate(() => ['resultNames', 'resultScore', 'resultBadge', 'resultSummary', 'resultExplanation', 'resultConfidence', 'resultPalateLabel', 'resultPalateHead', 'accessibleResultRows'].map(i => document.getElementById(i).textContent).join('|'));
+      const addJar = async (name, button = '#saveManualButton') => {
+        await q.click('#manualTab');
+        await q.fill('#manualName', name);
+        const v = q.locator('#manualRows .manual-value');
+        await v.nth(0).fill('0.4'); await v.nth(1).fill('0.3'); await v.nth(2).fill('0.2');
+        await q.click(button);
+      };
+      const chooseCandidate = async name => { await q.click('#sampleTab'); await q.locator('#candidateSamples .sample-chip', { hasText: name }).click(); };
+
+      /* the same jar with no picks, to hold the hand-off against */
+      await open();
+      const asBefore = await result();
+      await addJar('Liked jar'); await chooseCandidate('Violet Hour');
+      const realOnly = await result();
+      await q.evaluate(() => localStorage.removeItem('nose-palate-v1'));
+
+      await open();
+      check('starter picks: a first visit shows the picker with six families in order, none picked, and the sample result as before',
+        await q.isVisible('#starterPicker') && !(await q.isVisible('#starterLine')) && await q.isDisabled('#starterUseButton')
+          && (await q.$$eval('#starterKeys .note-btn', bs => bs.map(b => b.dataset.family).join(' '))) === 'citrus earthy spice pine floral herbal'
+          && (await pressed()) === '' && (await result()) === asBefore, await result());
+      for (const n of ['Herbal', 'Pine', 'Citrus', 'Floral']) await key(n).click();
+      check('starter picks: a fourth family is refused, and the status line says so',
+        (await pressed()) === 'citrus pine herbal' && (await tt('#starterLimit')) === 'Up to three. Press one you picked to remove it.', await pressed() + ' / ' + await tt('#starterLimit'));
+      await key('Citrus').click();
+      await q.click('#starterUseButton');
+      const seeded = await result();
+      /* pine + herbal against Forest Window: cosine over family shares, worked out here from the published maths */
+      const want = await q.evaluate(() => {
+        const jar = window.NoseSamples.find(j => j.id === 'forest-window'), s = window.NoseBar.familyShares(jar.terps);
+        const len = Math.sqrt(Object.values(s).reduce((n, v) => n + v * v, 0));
+        return { score: String(Math.floor((s.pine + s.herbal) / Math.sqrt(2) / len * 100 + 1e-9)), part: Math.round((s.pine + s.herbal) * 100) };
+      });
+      check('starter picks: the closest sample is compared, scored on family shares, and every label says it rests on the picks',
+        (await tt('#resultNames')) === 'Your picks (Pine + Herbal) compared with Forest Window' && (await tt('#resultScore')) === want.score
+          && (await tt('#resultSummary')) === 'Based on your picks' && (await tt('#resultPalateLabel')) === 'Your picks' && (await tt('#resultPalateHead')) === 'Your picks'
+          && (await tt('#resultConfidence')) === 'Low — your picks, not a lab report'
+          && (await tt('#resultExplanation')).startsWith('Pine and Herbal make up ' + want.part + '% of the measured aroma of this jar. Forest Window is the closest of the 5 sample jars.')
+          && !/your palate/i.test(seeded), JSON.stringify([want, seeded]));
+      check('starter picks: the result takes focus, and the picker becomes one line',
+        await q.evaluate(() => document.activeElement.id === 'resultTitle') && !(await q.isVisible('#starterPicker')) && (await tt('#starterSaid')) === 'Your picks: Pine, Herbal.', await tt('#starterSaid'));
+
+      /* no vote: the block is hidden, and the vote code sends nothing if pressed anyway */
+      check('starter picks: the result asks for no vote', !(await q.isVisible('#matchFeedback')));
+      await q.evaluate(() => { document.querySelector('#matchFeedback [data-vote="up"]').click(); window.NoseVote.send('down'); });
+      check('starter picks: nothing is saved as a jar, so Export and Save to account stay off',
+        (await stored('nose-palate-v1')) === null && await q.isDisabled('#exportButton') && await q.isDisabled('#palateBackupButton'));
+      await open();
+      check('starter picks: they are still there after a reload', (await result()) === seeded, await result());
+      await addJar('Compared jar', '#compareManualButton');
+      check('starter picks: a jar the shopper brings is compared with the picks, still with no vote',
+        (await tt('#manualMessage')) === 'Compared jar is the new jar, compared with your picks below.'
+          && (await tt('#resultNames')) === 'Your picks (Pine + Herbal) compared with Compared jar' && !(await q.isVisible('#matchFeedback')), await tt('#resultNames'));
+      await q.click('#starterChangeButton');
+      check('starter picks: Change picks opens the picker with the picks pressed', (await pressed()) === 'pine herbal' && (await tt('#starterSkipButton')) === 'Cancel', await pressed());
+      await key('Herbal').click(); await q.click('#starterUseButton');
+      check('starter picks: new picks keep the jar the shopper brought', (await tt('#resultNames')) === 'Your picks (Pine) compared with Compared jar', await tt('#resultNames'));
+      await q.waitForTimeout(300);
+      check('starter picks: nothing at all was sent while they were in use', posts.length === 0, JSON.stringify(posts));
+
+      /* the hand-off */
+      await q.click('#resultAddButton');
+      check('starter picks: adding the compared jar puts the block away', !(await q.isVisible('#starterBlock')));
+      await q.click('#savedPalateList .saved-item-remove');
+      check('starter picks: with the last jar removed they stand in again, labelled',
+        await q.isVisible('#starterLine') && (await tt('#resultNames')).startsWith('Your picks (Pine)') && !(await q.isVisible('#matchFeedback')), await tt('#resultNames'));
+      await addJar('Liked jar'); await chooseCandidate('Violet Hour');
+      check('starter picks: from the first saved jar the result is the one a shopper with no picks gets', (await result()) === realOnly, await result() + '\n        want ' + realOnly);
+      /* every saved batch down: the picks stand in, and a thumbs up ends it */
+      await q.click('.saved-thumb[data-liked="false"]');
+      check('starter picks: with every saved batch down they stand in, labelled, with no vote, and the list says so',
+        await q.isVisible('#starterLine') && (await tt('#resultNames')).startsWith('Your picks (Pine) compared with') && !(await q.isVisible('#matchFeedback'))
+          && (await tt('#savedPalateSummary')).endsWith('so your aroma picks stand in for your palate.'), await tt('#resultNames') + ' / ' + await tt('#savedPalateSummary'));
+      await q.click('.saved-thumb[data-liked="true"]');
+      check('starter picks: a thumbs up gives the palate back whole', (await result()) === realOnly && !(await q.isVisible('#starterBlock')), await result());
+      await q.click('#matchFeedback [data-vote="up"]');
+      await q.click('#palateBackupButton');
+      const [download] = await Promise.all([q.waitForEvent('download'), q.click('#exportButton')]);
+      const exported = fs.readFileSync(await download.path(), 'utf8');
+      for (let i = 0; i < 40 && posts.length < 2; i++) await q.waitForTimeout(50);
+      const sent = posts.map(x => x[1]).join('\n'), voted = JSON.parse((posts.find(x => x[0] === '/api/match-feedback') || [0, '{}'])[1]);
+      check('starter picks: the first vote counts the saved jar alone, and no vote, account copy or export mentions a pick',
+        posts.length === 2 && JSON.stringify(voted.palate) === '["custom"]' && voted.palateSize === 1
+          && Object.keys(voted).sort().join() === 'band,candidate,notes,palate,palateSize,score,vote'
+          && JSON.parse(exported).profiles.length === 1 && !/starter|picks|skipped|"pine"/i.test(sent + exported), sent + '\n' + exported);
+      check('starter picks: they were stored all along, so the check above means something', /pine/.test(await stored('nose-starter-v1')), await stored('nose-starter-v1'));
+      await q.click('#clearButton');
+      check('starter picks: Delete forgets them too', JSON.parse(await stored('nose-starter-v1')).picks.length === 0 && await q.isVisible('#starterPicker'), await stored('nose-starter-v1'));
+
+      /* a sample chosen as the palate, skip, remove, damaged storage */
+      await key('Spice').click(); await q.click('#starterUseButton');
+      await q.click('#sampleTab');
+      const lemon = q.locator('#palateSamples .sample-chip', { hasText: 'Lemon Tart Pucker' });
+      await lemon.click();
+      check('starter picks: a sample chosen as the palate is used instead, and the line says so',
+        (await tt('#resultNames')).startsWith('Lemon Tart Pucker compared with') && await q.isVisible('#matchFeedback') && (await tt('#starterSaid')) === 'Your picks: Spice. Not used while a sample jar is your palate.', await tt('#starterSaid'));
+      await lemon.click();
+      check('...and unselecting it returns to the picks', (await tt('#resultNames')).startsWith('Your picks (Spice)'), await tt('#resultNames'));
+      await q.click('#starterRemoveButton');
+      check('starter picks: Remove picks opens an empty picker and the sample stands in', (await pressed()) === '' && await q.isVisible('#starterPicker') && (await tt('#resultNames')).startsWith('Lemon Tart Pucker'), await tt('#resultNames'));
+      await q.click('#starterSkipButton'); await open();
+      check('starter picks: Skip is remembered, leaves the sample result, and offers a way back',
+        !(await q.isVisible('#starterPicker')) && (await tt('#starterSaid')) === 'No aromas picked.' && (await tt('#starterChangeButton')) === 'Pick aromas' && (await result()) === asBefore, await result());
+      const damaged = [];
+      for (const bad of ['{', 'null', '[]', '{"picks":"pine"}', '{"picks":["gas",7,null,"__proto__"]}']) {
+        await q.evaluate(v => localStorage.setItem('nose-starter-v1', v), bad); await open();
+        damaged.push(await q.isVisible('#starterPicker') && (await result()) === asBefore);
+      }
+      await q.evaluate(() => localStorage.setItem('nose-starter-v1', '{"picks":["herbal","pine","pine","floral","citrus"]}')); await open();
+      check('starter picks: damaged storage reads as none, and more than three as three', damaged.every(Boolean) && (await tt('#starterSaid')) === 'Your picks: Citrus, Pine, Floral.', JSON.stringify(damaged) + await tt('#starterSaid'));
       await c.close();
     }
 

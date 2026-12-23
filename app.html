@@ -18,7 +18,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/agegate.1249e052.css">
   <link rel="stylesheet" href="/css/world.2185f07a.css">
-  <link rel="stylesheet" href="/css/app.017e1eed.css">
+  <link rel="stylesheet" href="/css/app.f1442286.css">
   <meta property="og:image" content="https://nose-app.com/images/og-card.jpg">
   <meta name="twitter:image" content="https://nose-app.com/images/og-card.jpg">
   <meta property="og:url" content="https://nose-app.com/app">
@@ -67,6 +67,26 @@
         <div class="wrap">
           <h1>Compare the profile, not the name.</h1>
           <p>Scan a COA QR code, choose a sample, or enter terpene values manually.</p>
+        </div>
+      </section>
+      <section class="wrap starter" id="starterBlock" aria-labelledby="starterTitle" hidden>
+        <div id="starterPicker" hidden>
+          <h2 class="u-fs-20" id="starterTitle">Pick aromas you like</h2>
+          <p class="small">No jar yet? Choose up to three. Jars are compared with your picks until you add one you like.</p>
+          <div id="starterBar" aria-hidden="true"></div>
+          <div class="starter-keys" id="starterKeys" role="group" aria-labelledby="starterTitle"></div>
+          <p class="match-feedback-notes-limit" id="starterLimit" role="status"></p>
+          <div class="button-row u-mt-14">
+            <button class="button button-primary" id="starterUseButton" type="button" disabled>See my match</button>
+            <button class="button button-quiet" id="starterSkipButton" type="button">Skip</button>
+          </div>
+        </div>
+        <div class="starter-line" id="starterLine" hidden>
+          <p class="small" id="starterSaid"></p>
+          <div class="button-row">
+            <button class="button button-quiet" id="starterChangeButton" type="button">Change picks</button>
+            <button class="button button-quiet" id="starterRemoveButton" type="button">Remove picks</button>
+          </div>
         </div>
       </section>
       <section class="section-tight">
@@ -192,7 +212,7 @@
                 <div><h2 id="resultTitle" class="u-fs-34" tabindex="-1">Aroma similarity</h2><p class="small" id="resultNames"></p></div>
                 <span class="badge" id="resultBadge">Strong match</span>
               </div>
-              <p class="profile-label mono">Your palate</p><div id="resultPalateBar"></div>
+              <p class="profile-label mono" id="resultPalateLabel">Your palate</p><div id="resultPalateBar"></div>
               <p class="profile-label mono" id="resultCandidateLabel">New jar</p><div id="resultCandidateBar"></div>
               <ol class="desk-channels" aria-hidden="true"><li>Citrus</li><li>Earthy</li><li>Spice</li><li>Pine</li><li>Floral</li><li>Herbal</li></ol>
               <div class="score-row">
@@ -207,7 +227,7 @@
               <div class="data-table-wrap">
                 <table class="data-table">
                   <caption class="sr-only">Accessible comparison of aroma family shares</caption>
-                  <thead><tr><th>Aroma family</th><th>Your palate</th><th id="resultCandidateHead">New jar</th><th>Difference</th></tr></thead>
+                  <thead><tr><th>Aroma family</th><th id="resultPalateHead">Your palate</th><th id="resultCandidateHead">New jar</th><th>Difference</th></tr></thead>
                   <tbody id="accessibleResultRows"></tbody>
                 </table>
               </div>
@@ -271,7 +291,7 @@
   <script src="/js/match-math.65bb9941.js" defer></script>
   <script src="/js/aroma-bar.3ed92738.js" defer></script>
   <script src="/js/hero.b1d9b5b3.js" defer></script>
-  <script src="/js/nose.7c932029.js" defer></script>
+  <script src="/js/nose.31c7ef59.js" defer></script>
   <script src="/js/agegate.47a7d3ff.js" defer></script>
 <script src="/js/menu.6e9f8bdc.js" defer></script>
 </body>

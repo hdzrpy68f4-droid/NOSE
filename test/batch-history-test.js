@@ -36,9 +36,9 @@ function check(name, got, want) {
   failed++;
   console.log(`FAIL  ${name}\n      got  ${JSON.stringify(got)}\n      want ${JSON.stringify(want)}`);
 }
-function open(saved) {
+function open(saved, picks) {
   const store = { text: saved === undefined ? null : JSON.stringify(saved), writes: 0 };
-  const localStorage = { getItem: k => (k === KEY ? store.text : null), setItem(k, v) { if (k === KEY) { store.text = v; store.writes++; } } };
+  const localStorage = { getItem: k => (k === KEY ? store.text : k === 'nose-starter-v1' && picks ? JSON.stringify({ picks }) : null), setItem(k, v) { if (k === KEY) { store.text = v; store.writes++; } } };
   const app = runApp(SRC, FILE, M, { localStorage, NoseBar: BAR, URL });
   return { J: app.NoseJars, store, list: () => JSON.parse(store.text) };
 }
@@ -80,6 +80,12 @@ for (const text of ['not json', '{}', 'null']) {
   check('palate: a thumbs up brings it back', J.palateVector(), M.averageProfiles([a, b, c]));
   ['a', 'b', 'c'].forEach(id => J.rateBatch(id, false));
   check('palate: with every batch down, the sample stands in, as when nothing is saved', J.palateProfiles().map(p => p.id), ['lemon-tart']);
+  const picked = open([a, b], ['pine']).J;
+  check('palate: starter picks weigh nothing beside a liked batch', picked.palateVector(), M.averageProfiles([a, b]));
+  ['a', 'b'].forEach(id => picked.rateBatch(id, false));
+  check('palate: with every batch down and picks made, no sample stands in', picked.palateProfiles().length, 0);
+  picked.rateBatch('a', true);
+  check('palate: one thumbs up and the picks stop counting again', picked.palateVector(), M.averageProfiles([a]));
 }
 
 /* ---- grouping, order, labels, differences ---- */
