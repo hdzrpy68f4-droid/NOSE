@@ -70,7 +70,12 @@ const HEADERS = {};
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 let received = [];
 let shop = {};
+/* Quiet: the page has loaded and asked this server for nothing for 700 ms. Not
+   Playwright's networkidle, which in Firefox sometimes never came (2026-12-23). */
+let lastAsk = 0;
+const settled = async () => { do await new Promise(r => setTimeout(r, 100)); while (Date.now() - lastAsk < 700); };
 const server = http.createServer((req, res) => {
+  lastAsk = Date.now();
   const chunks = [];
   req.on('data', c => chunks.push(c));
   req.on('end', () => {
@@ -110,7 +115,7 @@ async function run(engine) {
     const page = await context.newPage();
     page.setDefaultTimeout(engine === 'chromium' ? 15000 : 45000);   // a cold Firefox can be slow to its first page
     page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
-    await page.goto(url); await page.waitForLoadState('networkidle');
+    await page.goto(url); await settled();
     return page;
   };
   const enter = async (page, key) => { await page.fill('#demandKey', key); await page.click('#demandOpen'); };
@@ -167,7 +172,7 @@ async function run(engine) {
   /* -------------------------------------------------- the widget's question */
 
   const sent = () => received.filter(r => r.fn === 'b2b-demand');
-  const visit = async (attrs, page) => { shop = { group: 'test', ...attrs }; received = []; if (!page) return open(`${STORE}/shop`); await page.reload(); await page.waitForLoadState('networkidle'); return page; };
+  const visit = async (attrs, page) => { shop = { group: 'test', ...attrs }; received = []; if (!page) return open(`${STORE}/shop`); await page.reload(); await settled(); return page; };
   const asks = page => page.locator('.nm-demand').count();
   const on = { consent: 'granted', purchases: purchases(4), demand: 'on' };
   for (const [what, attrs] of [['without demand="on"', { ...on, demand: 'off' }], ['before consent', { ...on, consent: 'unknown' }], ['with consent denied', { ...on, consent: 'denied' }],
