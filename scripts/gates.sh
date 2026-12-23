@@ -187,6 +187,10 @@ gate 'b2b schedule'   'b2b-schedule clean'       '^b2b-schedule clean$' \
   node test/b2b-schedule-test.js
 gate 'vote export'    'export-votes clean'       '^export-votes clean$' \
   node test/export-votes-test.js
+# What the votes say about the score, on made-up votes: totals only, and never
+# a claim about liking, which neither vote asks.
+gate 'match validation' 'match-validation clean' '^match-validation clean$' \
+  node test/match-validation-test.js
 # The restore drill's guards and plumbing, the PostgreSQL programs stood in for.
 gate 'restore drill'  'restore-drill clean'      '^restore-drill clean$' \
   node test/restore-drill-test.js
