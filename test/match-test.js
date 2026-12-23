@@ -155,7 +155,8 @@ check('...and its cost, pinned: one step below 0.90, 0.75 and 0.55 - band-edge p
 
 check('the app shows and sends every score through shownScore(): the hero, the result, its summary, the feedback vote',
   [/getElementById\('heroScore'\)\.textContent=shownScore\(score\);/.test(app),
-   /getElementById\('resultScore'\)\.textContent=shownScore\(score\);/.test(app),
+   /* score is the palate's; starter picks, which are no palate, show theirs (since 2026-12-22) */
+   /const shown=seeded\?starterScore\(b\):score;/.test(app) && /getElementById\('resultScore'\)\.textContent=shownScore\(shown\);/.test(app),
    /`\$\{shownScore\(score\)\}% aroma similarity/.test(app),
    /\bscore:shownScore\(score\),/.test(app)], [true, true, true, true]);
 /* The methodology page defines the four labels (since 2026-11-14, PARSER-HANDOFF

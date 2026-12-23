@@ -223,11 +223,23 @@ function placed(list) {
 const ordinal = k => { const t = k % 100, u = k % 10; return k + (t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'); };
 const placeText = (V, e) => { const [k, n] = PLACES.get(e) || []; return k === 1 ? fill(V.placeFirst, { n }) : fill(V.placeNth, { ord: ordinal(k), n }); };
 const httpsOnly = u => { try { return new URL(u).protocol === 'https:' ? new URL(u).href : null; } catch { return null; } };
+/* The test-date line (2026-12-22): the finish day, else the report's day, else
+   unknown; a finish day fewer than FRESH_REPORT_DAYS ago is called fresh, and
+   an older one has no label (2026-12-23). Counted from this process's own
+   today, as the page counts from its own. */
+const { FRESH_REPORT_DAYS } = require(path.join(ROOT, 'js', F.bar));
+const ageDays = d => { const n = new Date(), [y, m, a] = d.split('-').map(Number); return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(y, m - 1, a)) / 86400000); };
+function testedText(V, b) {
+  const d = b.tested_on || b.report_on;
+  if (!d) return V.testedUnknown;
+  const date = `${V.months[Number(d.slice(5, 7)) - 1].slice(0, 3)} ${Number(d.slice(8))}, ${d.slice(0, 4)}`;
+  return fill(b.tested_on ? V.tested : V.reportDated, { date }) + (b.tested_on && ageDays(d) < FRESH_REPORT_DAYS ? ` ${V.fresh}` : '');
+}
 const expectCard = (V, e) => ({
   name: e.batch.name, href: httpsOnly(e.batch.product_url), brand: e.batch.brand || null,
   match: e.unscored ? null : fill(V.matchLine, { label: e.label, shown: e.shown, place: placeText(V, e) }),
   sr: e.unscored ? null : fill(V.matchAria, { label: e.label, shown: e.shown, place: placeText(V, e) }),
-  band: e.unscored ? null : e.band, nopanel: e.unscored ? V.noPanel : null,
+  band: e.unscored ? null : e.band, nopanel: e.unscored ? V.noPanel : null, tested: e.unscored ? null : testedText(V, e.batch),
   facts: [typeof e.batch.thc_percent === 'number' ? fill(V.thc, { value: e.batch.thc_percent }) : V.thcMissing,
           ...(typeof e.batch.cbd_percent === 'number' ? [fill(V.cbd, { value: e.batch.cbd_percent })] : [])]
 });
@@ -474,7 +486,7 @@ const readCards = page => page.evaluate(() => [...document.querySelector('nose-m
   const t = s => (q(s) ? q(s).textContent : null);
   return { name: t('.nm-name'), href: q('.nm-name a') ? q('.nm-name a').getAttribute('href') : null, brand: t('.nm-brand'),
            match: t('.nm-match [aria-hidden="true"]'), sr: t('.nm-match .nm-sr'), band: q('.nm-match') ? q('.nm-match').dataset.band : null,
-           nopanel: t('.nm-nopanel'), facts: [...card.querySelectorAll('.nm-facts span')].map(s => s.textContent),
+           nopanel: t('.nm-nopanel'), tested: t('.nm-tested'), facts: [...card.querySelectorAll('.nm-facts span')].map(s => s.textContent),
            bar: q('.nm-bar') ? [q('.nm-bar').getAttribute('aria-label'), !!q('.nm-bar canvas.nm-eq'),
                                 [...card.querySelectorAll('.nm-channels li')].map(li => li.textContent).join(' ')] : null };
 }));
@@ -548,6 +560,8 @@ const VOCAB = new Set([
   ...words(JSON.stringify(S.SHOWN_FROM_OTHER_FILES)),
   /* the endings of 2nd, 3rd, 4th in a card's place, which words() splits from their digits */
   'st', 'nd', 'rd', 'th',
+  /* a test date's month, its first three letters */
+  ...S.default.months.map(m => m.slice(0, 3).toLowerCase()),
   ...FEED.batches.flatMap(b => words(`${b.name} ${b.brand || ''}`))
 ]);
 async function wordsCheck(c, what) {
@@ -744,6 +758,8 @@ try {
     const bars = await drawBars(page, want.ranked.map(e => (e.unscored ? null : e.batch.terps)));
     check(`rail: ${cards.length} cards, js/b2b-rank's order - label, number and band each its own, through shownScore() and matchBand()`,
       same(cards.map(({ bar, ...k }) => k), want.ranked.map(e => expectCard(S.default, e))), differs(cards.map(({ bar, ...k }) => k), want.ranked.map(e => expectCard(S.default, e))));
+    const words = await page.evaluate(() => document.querySelector('nose-matches').shadowRoot.textContent);
+    check('rail: no card and no line calls a report old', !/older report|\bold\b/i.test(words));
     check('rail: at most twelve cards, the palate built from this category\'s purchases only - suggestions across forms stay off',
       cards.length === 12 && want.palate.basis.used.every(u => u.batch.category === 'flower') && want.palate.basis.used.length === 3);
     check('rail: every profile is js/aroma-bar\'s desk, a canvas with the six names under it, saying aloud what renderBar() says for that batch', same(cards.map(k => k.bar), bars),

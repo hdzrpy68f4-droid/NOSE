@@ -24,6 +24,7 @@ Enough for pages, scanning, matching and app votes. Sign-in, saved palates, the 
 1. **Make the branch.** On GitHub, open the repository's **Code** tab, click the branch menu (it says `main`), type `staging`, and click **Create branch staging from main**.
 2. **Make the Netlify project.** In Netlify: **Projects** → **Add new project** → **Import an existing project** → GitHub → the NOSE repository.
    - If it asks for the branch to deploy, choose `staging`.
+   - Give the project a name with `staging` in it: the sign-in browser test refuses an address without that word.
    - Leave the build command and publish folder as suggested (`bash build.sh`, `dist`).
    - Add no variables, and do not copy any from the live project.
    - Deploy. If it did not ask for a branch, this first deploy **fails on purpose** (the build refuses any branch but `staging`); step 3 fixes it.

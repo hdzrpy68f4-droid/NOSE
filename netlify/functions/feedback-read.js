@@ -9,6 +9,7 @@
 //   curl -s -H "authorization: Bearer $TOKEN" "$SITE/.netlify/functions/feedback-read"
 //   curl -s -H "authorization: Bearer $TOKEN" "$SITE/.netlify/functions/feedback-read?band=Good&limit=200"
 //   curl -s -H "authorization: Bearer $TOKEN" "$SITE/.netlify/functions/feedback-read?format=csv" > votes.csv
+//   ...?verified=1 only verified votes, ?verified=0 only the rest (lib/vote-receipts.js says what verified means)
 //
 // Everything it returns is already anonymous; the gate exists so the corpus
 // isn't a public scrape target, not because the contents are sensitive.
@@ -78,6 +79,7 @@ export default async (request) => {
   const url = new URL(request.url);
   const band = url.searchParams.get('band');
   const vote = url.searchParams.get('vote');
+  const verified = url.searchParams.get('verified'); // 1 or 0; anything else, both
   const since = url.searchParams.get('since'); // YYYY-MM-DD or YYYY-MM
   const format = url.searchParams.get('format') || 'json';
   const limit = clampInt(url.searchParams.get('limit'), 0, MAX_RECORDS, 0);
@@ -94,7 +96,8 @@ export default async (request) => {
     return new Response('Storage unavailable', { status: 502 });
   }
 
-  const parsed = keys.map(parseKey).filter(Boolean).filter((k) => inRange(k, since));
+  const parsed = keys.map(parseKey).filter(Boolean).filter((k) => inRange(k, since))
+    .filter((k) => (verified !== '1' && verified !== '0') || k.verified === (verified === '1'));
   parsed.sort((a, b) => (a.key < b.key ? 1 : -1)); // newest day first; within a day, no order (keys are random)
 
   const summary = summarize(parsed);
@@ -121,7 +124,8 @@ const CAVEAT =
   'Counts are votes, not voters: there is no identifier, so one person voting twice ' +
   'counts twice (group by ctx to collapse repeats). Up-share is meaningless at small n ' +
   'and is not evidence the aroma-shape hypothesis holds. Votes keep the day they arrived and no ' +
-  'time, so within a day they have no order: "newest first" sorts by day only.';
+  'time, so within a day they have no order: "newest first" sorts by day only. A verified vote is ' +
+  'linked to a lab report NOSE read, once per scan: it does not show a purchase, or a different person.';
 
 /* A record's day: v3 keeps day. v1 and v2, written before 2026-11-14, kept
    ts; every stored one was rewritten on 2026-11-15, and reading ts stays so
@@ -154,13 +158,13 @@ async function listKeys(store, prefix) {
   return out;
 }
 
-// votes/<band>/<vote>/<YYYY-MM-DD>/<suffix>
+// votes/<band>/<vote>/<YYYY-MM-DD>/<suffix>, the suffix ending -v on a verified vote
 function parseKey(key) {
   const p = key.split('/');
   if (p.length !== 5 || p[0] !== 'votes') return null;
   if (!isSlug(p[1])) return null;
   if (p[2] !== 'up' && p[2] !== 'down') return null;
-  return { key, band: BAND_SLUGS[p[1]], vote: p[2], day: p[3] };
+  return { key, band: BAND_SLUGS[p[1]], vote: p[2], day: p[3], verified: /^[0-9a-f]{32}-v$/.test(p[4]) };
 }
 
 function inRange(k, since) {
@@ -172,10 +176,12 @@ function summarize(parsed) {
   const out = {};
   for (const name of Object.values(BAND_SLUGS)) out[name] = { up: 0, down: 0, total: 0, upShare: null };
   let up = 0, down = 0;
+  const verified = { up: 0, down: 0, total: 0, upShare: null };
   for (const k of parsed) {
     out[k.band][k.vote] += 1;
     out[k.band].total += 1;
     if (k.vote === 'up') up += 1; else down += 1;
+    if (k.verified) { verified[k.vote] += 1; verified.total += 1; }
   }
   for (const name of Object.keys(out)) {
     const b = out[name];
@@ -183,10 +189,12 @@ function summarize(parsed) {
     // number is honest, a zero looks like a finding.
     if (b.total > 0) b.upShare = Number((b.up / b.total).toFixed(3));
   }
+  if (verified.total) verified.upShare = Number((verified.up / verified.total).toFixed(3));
   const total = up + down;
   return {
     byBand: out,
     overall: { up, down, total, upShare: total ? Number((up / total).toFixed(3)) : null },
+    verified,
   };
 }
 
@@ -194,10 +202,12 @@ function summarize(parsed) {
 // words (match-feedback.js, since 2026-10-14), space-separated like palate.
 // Empty for a v1 record, which has none, and for a v2 vote with none - the
 // JSON records tell those apart (no field; null; []).
+// verified and batch, last, since 2026-12-22: empty for a vote stored before
+// then, which counts as not verified.
 // day replaced ts on 2026-11-14 and clientTs went (a v3 vote keeps the day
 // alone); for an older record still holding ts, its first ten characters.
 const COLS = ['day', 'vote', 'band', 'score', 'candidate',
-              'palateSize', 'palate', 'palateTruncated', 'ctx', 'notes'];
+              'palateSize', 'palate', 'palateTruncated', 'ctx', 'notes', 'verified', 'batch'];
 
 function csv(records) {
   const esc = (v) => {

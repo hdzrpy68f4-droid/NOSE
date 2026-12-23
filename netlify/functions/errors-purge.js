@@ -9,6 +9,7 @@
 import { getStore } from '@netlify/blobs';
 import { ERRORS_STORE } from '../lib/beacon.js';
 import ops from './lib/ops-alerts.js';
+import receipts from './lib/vote-receipts.js';
 
 export const config = { schedule: '@daily' };
 
@@ -29,7 +30,20 @@ async function purgeOpsAlerts() {
   }
 }
 
-export default async () => {
+/* Scan receipts (lib/vote-receipts.js) work for their day and the next, and
+   the privacy page says they are then deleted. Run last, so a
+   long list of them never keeps the 90-day purge from running. */
+async function purgeReceipts() {
+  try {
+    const store = getStore({ name: receipts.STORE_NAME, consistency: 'strong' });
+    const { deleted, failed } = await receipts.purge(store);
+    if (deleted || failed) console.log('[errors-purge] scan receipts', { deleted, failed });
+  } catch {
+    console.error('[errors-purge] scan receipts could not be purged');
+  }
+}
+
+async function purgeErrors() {
   await purgeOpsAlerts();
   const cutoff = new Date(Date.now() - RETAIN_DAYS * 24 * 3600e3).toISOString().slice(0, 10);
   const store = getStore(ERRORS_STORE);
@@ -58,4 +72,10 @@ export default async () => {
   return new Response(JSON.stringify({ cutoff, deleted, failed }), {
     status: 200, headers: { 'content-type': 'application/json' },
   });
+};
+
+export default async () => {
+  const result = await purgeErrors();
+  await purgeReceipts();
+  return result;
 };
