@@ -6880,3 +6880,14 @@ A review of the whole tree found replies that claimed more than had happened whe
 - **Saved jars**: `withUniqueIds()` in `js/nose` gives each jar loaded from a file or an account its own id. Two jars with one name and no id used to share one, so Remove could act on the wrong jar.
 - `semver` 7.8.5 to 7.8.6 in the lockfile (GHSA-rfgr-cjwv-66j6).
 - Tests: `accounts-test`, `b2b-endpoints-test`, and `input-paths-test` for the jars and the account page's log-out messages.
+
+### A staging site, 2026-12-22
+
+Until now every merge to `main` went straight to nose-app.com. The owner asked for a test copy.
+
+- **Why a second Netlify project.** Netlify's Blobs page says a `getStore` store is "available on all deploy contexts" and that "Each blob belongs to a single site" (read 2026-12-22). A `staging` branch deploy of the live project would have written to live votes, sessions and palates even with its own database. Its monorepo page links several sites to one repository; it shows each in its own subdirectory, so two sites on the same folder is expected to work and is not yet seen.
+- **Cost.** A production deploy is 15 credits ("How credits work", read 2026-12-22), and a staging deploy is one, of its own project.
+- **The sign-in functions are unchanged.** They send `redirect_to` naming nose-app.com, but the email templates build their links from `{{ .SiteURL }}`, which is the Supabase project's own setting.
+- **`live-check.sh`** without `--staging` asks what it asked before; run against nose-app.com on 2026-12-22, clean.
+- **Not proven:** nothing has run on Netlify or as a GitHub workflow. Open: `open.md`, "The staging site".
+- Test: `staging-site-test` (gate `staging-site clean`), offline.
