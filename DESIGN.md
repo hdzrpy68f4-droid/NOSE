@@ -76,8 +76,9 @@ One bold element, everything else restrained: the equalizer is the bold element.
 
 - **Field `#0E1410`**: a green-black, the room. Every page stands on it. **Raised `#141B16`** is the same field one step lighter, for a panel that must separate from the page. **Rule `#2E3A31`** draws hairlines and the borders of buttons and chips. A form field's border is **soft**, so the field can be found: rule is 1.5:1 on raised, soft 7.9:1 (the owner's call, 2026-11-19).
 - **Ink `#F4F1EA`** is text and the primary button's fill. **Soft `#B1AEA6`** is secondary text. Both pass 4.5:1 on the field and on raised.
-- **The six family colours are the only colour on the site.** They are defined once, in `css/tokens.*.css`, and `colour-tokens-test` holds every copy to it. They mean their family and nothing else: no family colour is ever used as decoration, as a button, or as a status.
+- **The six family colours are the only colour on the site, but for one word (Fresh, below).** They are defined once, in `css/tokens.*.css`, and `colour-tokens-test` holds every copy to it. They mean their family and nothing else: no family colour is ever used as decoration, as a button, or as a status.
 - On the field, family colour appears as **light** (meters, bars, swatches), not as small text: pine and earthy fall under 4.5:1 there. Text that names a family is ink.
+- **Fresh `#5FE08C`** is the one exception (the owner's call, 2026-12-23): the word Fresh beside a recent test date, weight 800, 11:1 on the field. On a light ground, in the store widget, it is `#0B7A3B` (4.8:1 on the paper). It marks that word and nothing else.
 - There is no accent colour, no gradient wash, and no pure black.
 
 ## Typography
@@ -108,6 +109,7 @@ Square and fine. Controls have a 3px radius and a 1px border. Meter segments are
 - **The desk (equalizer).** Six channels in family order (citrus, earthy, spice, pine, floral, herbal), with no gap between families: colour alone marks the boundary. Each channel is several thin columns of segments (8 on desktop, 4 on a phone). A column is lit to its family's terpenes in percent by weight for the jar shown, so a louder jar stands taller; full scale is 1.05%. Unlit segments show the family colour at 13%. The top lit segment of each column is a brighter peak marker.
   - **Motion:** each column drifts around its true value on two slow overlapping sines, by about a third of its height, and travels to the new value when the jar changes. This is the site's one ambient motion. It stops for `prefers-reduced-motion`, and pauses off screen.
   - **Honesty:** the printed percentages are exact; the motion is a meter's shimmer, never a change in the reading. The readout above the desk is total terpenes, the jar's loudness. The line under it says the jars are samples.
+- **Starter picks.** On /app before a jar is saved: the desk with a key under each channel, in family order. A picked key is ticked and its channel lights. Once answered it is one line of text with its buttons.
 - **Readouts.** A figure in Fraunces with its unit small beside it and a plain label on the left, on a hairline.
 - **Buttons.** Primary: ink fill, field text. Secondary: 1px ink border. Both 48px high, 3px radius, sentence case, named for what happens ("Match a jar"). No arrows in link or button text.
 - **The jar picker.** Two 44px bordered arrow buttons either side of the jar's name in Fraunces (1.625rem on a phone, 2.5rem on desktop) with its one-line description under it.

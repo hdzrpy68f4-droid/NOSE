@@ -59,6 +59,15 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .success-message{border:1px solid var(--soft);background:var(--raised);color:var(--ink)}
 .scanner-result{overflow-wrap:anywhere}
 
+/* ---- starter picks: the desk with a key under each channel (js/nose, "Starter picks") ---- */
+.starter{padding-bottom:22px}
+.starter h2{margin-bottom:6px}
+#starterBar{margin-top:14px}
+.starter-keys{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+.starter-keys .note-btn{flex-direction:column;justify-content:center;gap:4px;min-width:0;min-height:52px;padding:0}
+.starter-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.starter-line p{margin:0}
+
 /* ---- samples ---- */
 .sample-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px}
 .sample-chip{min-height:74px;padding:12px;border:1px solid var(--rule);border-radius:var(--r);background:var(--field);color:var(--ink);text-align:left;cursor:pointer}
@@ -105,6 +114,8 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .coa-meta{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:.9375rem}
 .coa-meta dt{color:var(--soft)}
 .coa-meta dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
+/* a recent test date's tag, in the app's one green (the owner's call, 2026-12-23): 11:1 on the field */
+.fresh-tag{margin-left:4px;color:#5FE08C;font-weight:800}
 .coa-coverage{margin:12px 0 0;padding:12px 14px;border-radius:var(--r);background:var(--field);color:var(--ink);font-size:.9375rem;line-height:1.5}
 .coa-coverage[data-partial="true"]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--soft) 45%,transparent)}
 #coaConfirmName{width:100%;min-height:46px;padding:0 12px;border:1px solid var(--soft);border-radius:var(--r);background:var(--raised);color:var(--ink);font:inherit;font-size:1rem}
@@ -171,7 +182,30 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 /* ---- the saved jars; on phones the block collapses rather than
    disappearing, so export, import, delete and the account copy stay in reach ---- */
 .saved-list{display:grid;gap:6px;margin:12px 0 18px;padding:0;list-style:none}
-.saved-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--rule);border-radius:var(--r);background:var(--raised)}
+.saved-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:8px 10px;border:1px solid var(--rule);border-radius:var(--r);background:var(--raised)}
+.saved-item-meta,.saved-item-bar,.saved-thumbs{grid-column:1/-1;margin:0}
+.saved-item-meta{color:var(--soft);font-size:.8125rem;line-height:1.45;overflow-wrap:anywhere}
+/* a strain with several batches: its name, and its batches inside */
+.saved-strain{border:1px solid var(--rule);border-radius:var(--r);background:var(--raised)}
+.saved-strain summary{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;padding:8px 10px;cursor:pointer}
+.saved-strain summary::-webkit-details-marker{display:none}
+.saved-strain summary::after{content:"▾";margin-left:auto;font-size:.8em}
+.saved-strain details[open] > summary::after{content:"▴"}
+.saved-strain-name{font-size:.875rem;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.saved-strain-count{color:var(--soft);font-size:.8125rem}
+.saved-strain .saved-item-meta{padding:0}
+.saved-strain details > .saved-item-meta{padding:0 10px 10px}
+.saved-batches{margin:0;padding:0;list-style:none}
+.saved-batches .saved-item{padding:12px 10px;border-width:1px 0 0;border-radius:0;background:transparent}
+.saved-thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.saved-thumb{min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:var(--r);background:transparent;color:var(--soft);font:inherit;font-size:.8125rem;cursor:pointer}
+.saved-thumb:hover{border-color:var(--ink);color:var(--ink)}
+.saved-thumb[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--field)}
+/* the six-family bar (js/aroma-bar), as css/home draws it, at the list's size */
+.profile-bar{display:flex;height:24px;overflow:hidden;background:var(--field)}
+.profile-segment{display:flex;align-items:center;justify-content:center;overflow:hidden;min-width:0}
+.profile-segment span{font-size:.75rem;font-weight:650;white-space:nowrap}
+.batch-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:14px 0 10px}
 .saved-item-name{font-size:.875rem;line-height:1.3;overflow-wrap:anywhere}
 .saved-item-remove{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:var(--r);background:transparent;color:var(--soft);font:inherit;font-size:.8125rem;cursor:pointer}   /* 44px: the smallest tap target, in a narrow column */
 .saved-item-remove:hover{border-color:var(--ink);color:var(--ink)}

@@ -18,6 +18,8 @@
  *   renderBar()     the bar, drawn into an element or the element of an id
  *   tenths()        six shares as whole tenths of a percent, 1000 in all
  *   createDesk()    the equalizer on a canvas (from js/hero, 2026-11-18)
+ *   FRESH_REPORT_DAYS and reportAge(): when a test date counts as fresh
+ *                   (2026-12-22) - words beside a jar, never its score
  *
  * FAMILIES' color and text copy css/tokens.css, which a store's page - where
  * the widget runs this file too - does not load; test/colour-tokens-test.js
@@ -222,5 +224,32 @@
   return create;
     })();
 
-    return Object.freeze({ FAMILIES, FAMILY_ORDER, familyShares, tenths, profileLabel, renderBar, createDesk });
+    /* ---- how old a lab report is (2026-12-22) ------------------------------
+       THE ONE SETTING: a test date fewer than this many days ago is called
+       fresh, in the app and in the widget; an older one shows its date and no
+       label (the owner's choice, 2026-12-23). To change it, edit this number
+       and run build.sh.
+       Why 120: in the storage study the learn pages cite (Milay et al., 2020),
+       terpenoid levels in dried flower fell, on average, by more than half
+       within four months. That is dried flower in storage, not a rule about
+       one jar. PARSER-HANDOFF s13, "The test date and fresh reports". */
+    const FRESH_REPORT_DAYS = 120;
+
+    /* An ISO day against the person's own today, in their time zone: whole
+       calendar days, both as UTC midnights, so a clock change cannot make a
+       day 23 hours. days is -1 for a UTC today the person has not reached yet
+       (the parser's today is UTC's); any later day is not called fresh. Null for anything that is not a real
+       calendar day: an unknown date stays unknown. Age never reaches a
+       profile's shape or its score (PARSER-HANDOFF s4). */
+    function reportAge(day, now = new Date()) {
+      const m = typeof day === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
+      if (!m) return null;
+      const [y, mo, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])];
+      const at = new Date(Date.UTC(y, mo, d));
+      if (at.getUTCFullYear() !== y || at.getUTCMonth() !== mo || at.getUTCDate() !== d) return null;
+      const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - at.getTime()) / 86400000);
+      return { year: y, month: mo, day: d, days, fresh: days >= -1 && days < FRESH_REPORT_DAYS };
+    }
+
+    return Object.freeze({ FRESH_REPORT_DAYS, reportAge, FAMILIES, FAMILY_ORDER, familyShares, tenths, profileLabel, renderBar, createDesk });
 });

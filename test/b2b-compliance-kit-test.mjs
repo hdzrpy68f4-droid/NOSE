@@ -368,8 +368,10 @@ if (fs.existsSync(AK)) {
     .map(n => String(n).padStart(2, '0')).join(', ') || '**not rendered with this store**';
   check('...each Florida string\'s "Shown in" is exactly the screens where it is seen or read aloud - not one where it sits in a closed list',
     floridaKeys.every(k => listed.get(k) === shownOn(k)), JSON.stringify(floridaKeys.filter(k => listed.get(k) !== shownOn(k)).map(k => [k, listed.get(k), shownOn(k)])));
-  check('...with the test store, those are the sold-out panel\'s two messages, THC not listed, one other order item, the two place strings, seen only inside the match line, and the question about sharing an aroma mix, off here',
-    JSON.stringify(notRendered.sort()) === JSON.stringify(['demandNo', 'demandNote', 'demandOff', 'demandOn', 'demandQuestion', 'demandStop', 'demandYes', 'notUsedOthersOne', 'placeFirst', 'placeNth', 'soldOutNoPanel', 'soldOutNone', 'thcMissing']), JSON.stringify(notRendered));
+  /* Which of these a card shows depends on how old the test store's reports are on the day the test runs (2026-12-22). */
+  const BY_AGE = ['tested', 'fresh', 'reportDated', 'testedUnknown'];
+  check('...with the test store, those are the sold-out panel\'s two messages, THC not listed, one other order item, and the two place strings, seen only inside the match line, and the question about sharing an aroma mix, off here',
+    JSON.stringify(notRendered.filter(k => !BY_AGE.includes(k)).sort()) === JSON.stringify(['demandNo', 'demandNote', 'demandOff', 'demandOn', 'demandQuestion', 'demandStop', 'demandYes', 'notUsedOthersOne', 'placeFirst', 'placeNth', 'soldOutNoPanel', 'soldOutNone', 'thcMissing']), JSON.stringify(notRendered));
   check('...the strings in the closed list of screen 02 are said to be there, and shown on screen 06 once it is opened',
     screenRows.some(r => r.screen === 2 && r.from === 'florida.remove' && hidden(r.how))
       && screenRows.some(r => r.screen === 6 && r.from === 'florida.remove' && r.how === 'shown')
@@ -407,7 +409,7 @@ if (fs.existsSync(AK)) {
      fifteenth change (the hourly read and the status note). Eight with the
      sixteenth, the same day (the copy of the votes). Nine with the
      seventeenth, the same day (what the end-of-pilot file counts). Ten since
-     2026-12-22: a nineteenth change (sharing an aroma mix, not switched on). */
+     2026-12-22: a twenty-first change (sharing an aroma mix, not switched on). */
   check('...and every other paragraph or list item of the page that names dispensaries, under its own heading',
     outside.length === 10 && outside.every(t => elsewhere.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/\s+/g, ' ').includes(t))
       && (elsewhere.match(/^### /gm) || []).length === 3, JSON.stringify(outside));

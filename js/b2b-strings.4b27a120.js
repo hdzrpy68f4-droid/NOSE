@@ -78,6 +78,14 @@
     placeFirst: 'closest of {n} in stock',
     placeNth: '{ord} closest of {n}',
     noPanel: 'No terpene panel available for this batch',
+    /* The lab report's test date, on each card with a match (2026-12-22); a
+       report that prints no test date shows its own date. {date} is
+       "Aug 4, 2026". fresh is the tag beside a test date fewer than FRESH_REPORT_DAYS (in
+       js/aroma-bar) days ago; an older one has no label (2026-12-23). */
+    tested: 'Tested {date}',
+    fresh: 'Fresh',
+    reportDated: 'Report dated {date}',
+    testedUnknown: 'Test date unknown',
     thc: 'THC {value}%',
     cbd: 'CBD {value}%',
     thcMissing: 'THC not listed',
@@ -148,6 +156,14 @@
     placeFirst: 'closest of {n} in stock',
     placeNth: '{ord} closest of {n}',
     noPanel: 'No terpene panel available for this batch',
+    /* The lab report's test date, on each card with a match (2026-12-22); a
+       report that prints no test date shows its own date. {date} is
+       "Aug 4, 2026". fresh is the tag beside a test date fewer than FRESH_REPORT_DAYS (in
+       js/aroma-bar) days ago; an older one has no label (2026-12-23). */
+    tested: 'Tested {date}',
+    fresh: 'Fresh',
+    reportDated: 'Report dated {date}',
+    testedUnknown: 'Test date unknown',
     thc: 'THC {value}%',
     cbd: 'CBD {value}%',
     thcMissing: 'THC not listed',

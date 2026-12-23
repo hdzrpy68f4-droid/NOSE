@@ -135,6 +135,10 @@ const WHEN = Object.freeze({
   placeFirst: 'in the match line of the first card: its place among the in-stock batches with a panel it was ranked with',
   placeNth: 'in the match line of every later card: its place among them',
   noPanel: 'a card of a batch with no terpene panel available, in place of a match and a bar',
+  tested: 'each card with a match: the day the lab finished testing the batch, as its lab report prints it',
+  fresh: 'beside that day, when it is fewer days ago than FRESH_REPORT_DAYS in js/aroma-bar',
+  reportDated: 'the same line, when the report prints no test date but the day it is dated',
+  testedUnknown: 'the same line, when NOSE can read neither day on the report',
   thc: 'each card: the catalog\'s THC figure',
   cbd: 'each card: the catalog\'s CBD figure',
   thcMissing: 'a card whose catalog line gives no THC figure',
@@ -447,6 +451,8 @@ function stringsInPage({ HIDDEN_SHOWN, HIDDEN_READ }) {
     if (el.closest('.nm-match')) return `${pre}match`;
     if (el.closest('.nm-nopanel')) return `${pre}in place of a match and a bar`;
     if (el.closest('.nm-facts')) return `${pre}THC and CBD`;
+    if (el.closest('.nm-fresh')) return `${pre}beside the test date`;
+    if (el.closest('.nm-tested')) return `${pre}test date`;
     if (el.closest('.nm-cards')) return 'the list of cards';
     if (el.closest('.nm-basis summary')) return 'the line that opens what it is based on';
     if (el.closest('.nm-basis-title')) return 'what it is based on: a heading';
@@ -567,7 +573,8 @@ function tracer(S, feed) {
   const ph = {
     label: alt(O.matchLabels), shown: '(?:100|[1-9]?[0-9])', n: '[1-9][0-9]*',
     name: names.length ? alt(names) : '(?!)', category: alt(Object.values(F.categories)),
-    month: `${alt(F.months)} [0-9]{4}`, value: figures.length ? alt(figures) : '(?!)'
+    month: `${alt(F.months)} [0-9]{4}`, value: figures.length ? alt(figures) : '(?!)',
+    date: `${alt(F.months.map(m => m.slice(0, 3)))} [1-3]?[0-9], [0-9]{4}`
   };
   const inner = t => t.split(/(\{\w+\})/).map(x => (/^\{\w+\}$/.test(x) ? (ph[x.slice(1, -1)] || '(?!)') : reEsc(x))).join('');
   /* A card's place (since 2026-11-15): "closest of 15 in stock", "2nd closest
@@ -668,7 +675,7 @@ function stringsDoc(k) {
   L.push('"Shown in" names the screens of `README.md` by number. "How": shown, read aloud only (to a screen reader), read aloud as an element\'s label, a tooltip, or shown but not read aloud (the screen reader is given the fuller version instead).', '');
 
   L.push('## 1. NOSE\'s words: the Florida variant of `js/b2b-strings`', '');
-  L.push('Every string of the variant, in the file\'s order, as the release carries it. `{placeholders}`: `{name}` a product name from the catalog, `{value}` a THC or CBD figure from the catalog, `{label}` a match label (section 2) and `{shown}` its number, 0 to 100, `{n}` a count, `{category}` and `{month}` the words below the table.', '');
+  L.push('Every string of the variant, in the file\'s order, as the release carries it. `{placeholders}`: `{name}` a product name from the catalog, `{value}` a THC or CBD figure from the catalog, `{label}` a match label (section 2) and `{shown}` its number, 0 to 100, `{n}` a count, `{date}` a day from the lab report, `{category}` and `{month}` the words below the table.', '');
   L.push('| Key | As written | Shown in | Where the widget shows it |', '|---|---|---|---|');
   for (const [key, t] of Object.entries(k.S.florida)) {
     if (typeof t !== 'string') continue;

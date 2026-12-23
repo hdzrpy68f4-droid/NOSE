@@ -191,6 +191,8 @@ promise that NOSE keeps nothing.
   report day, if it prints one the parser reads, or listed as undated.
   TerpLife's finish day is in `report_on`, not `tested_on`, by choice: a
   question about when labs finished reads `coalesce(tested_on, report_on)`.
+- **The widget's test-date line reaches no store until a new release is
+  published**, and the pictures on /dispensaries/ predate it (2026-12-22).
 - **The date row's note was watched in Chromium only**, at 1280 and 390 px.
   Its normal weight comes from the element's `style` property, which MDN
   says `style-src` does not block; Safari and Firefox have not been looked
@@ -313,6 +315,9 @@ schema comment if wanted.
   (the owner, 2026-12-08), so `/verify` with type `signup` is right. Not seen
   either: an email with the new subject (13-records, "The emails lead with the
   code").
+- **`sign-in-e2e-test.mjs` has not run against a real staging site** (13-records,
+  "Signing in, tested in a browser"): only against the local stand-in, which is
+  not Supabase. The staging site must be a Netlify site of its own.
 - **Two real scans have no PDF** (documents #3 and #184, found 2026-11-19 by
   `export-candidate.js --real`): kept before PDFs were, or their PDF write
   failed. Neither can be checked by hand or become a fixture unless its jar
@@ -678,8 +683,13 @@ Nothing below is proven against production; each item says what would prove it.
 - **Limit on reading a PDF**: confirm on a deploy preview that the bundled function starts its worker; the log line `extract: the isolated reader could not start` must be absent (when it appears every PDF is refused). The limits were chosen on a development machine, not a Lambda: if a legitimate report takes more than about 2.2 s there, raise `WALL_MS`. A distinct sentence for a refused PDF is an owner decision (today: "That PDF could not be read. It may be a scan rather than a text document.").
 - **Alerts** (`ops-status`, `ops-alerts`): prove delivery live with an on-purpose failure of the status workflow. `catalog-alert.sh` asks `ops-status` after `b2b-status`: deploy the function before the script change reaches `main`, or the daily run is red.
 - **Votes**: per-hour counts are not built (they would put a time of day in the key; recommend no). A product-share check needs vote values, not keys (owner decision). `delete-store`'s vote count includes cap records. Votes stay unauthenticated by design for the pilot.
+- **Verified votes** (13-records, 2026-12-22): anonymous, no sign-in (owner, 2026-12-22). A verified vote does not show a purchase, or that a different person cast it. Dispensary votes are never verified. Totals per batch for a store are not built, and the privacy page does not mention them: it must before they are. Not yet seen against real Netlify Blobs: after the deploy, scan, compare, vote, and see `verified.total` go up in `feedback-read`. The privacy page says December 2026: set it to the month it ships.
 - **Standing credentials (V-01)**: still open until the owner has rotated per the rotation runbook and recorded PASS from `verify-rotation.sh after`. The Codespaces secrets are `NOSE_DB_ADMIN_URL`, `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`, `NOSE_DB_URL`, `NOSE_B2B_DB_URL`. After rotation these lines become wrong and are to be updated then: §5's script rows and "Secrets live in exactly two places" (§13), the Netlify-token expiry item above, `docs/B2B-PILOT-EXPORT.md`, `CLAUDE.md`'s Environment variables. The Supabase CLI (`npx supabase db push`) is not pinned in `package.json`. The grant audit in `probe-db.js` needs the admin address (about six queries would have to move). No read path exists for `b2b-votes`; the vote scripts need the Netlify token.
 - **Supabase check tools**: run the owner pack on a staging project; confirm what switching the Data API off does to `/auth/v1`. Any public claim that sign-in codes are limited, that the Data API is off, or that account answers are neutral waits for those results.
+
+## Does the score predict liking, 2026-12-22
+
+- **No vote asks it.** The app asks if the smell matched the score, the widget if the aroma was close, and no usable vote was stored on 2026-12-22 (`docs/match-score-validation.md`). Owner decision: add "Did you like how it smelled and tasted?" to the vote, the privacy page first.
 
 ## Aroma demand, 2026-12-22 (built, switched off)
 
@@ -687,7 +697,7 @@ Nothing below is proven against production; each item says what would prove it.
 - **Contributions are not verified**: a public key and its origin pass, as for votes. Someone determined could add false ones, up to the weekly cap.
 - **DECIDE BEFORE SWITCHING ON: the rule of ten does not hold against made-up contributions.** Anyone who reads the page, the store included, could send nine contributions whose contents they know (a public key and a forged `Origin` are enough) and take them away from a week of ten: what is left is one real shopper's six shares and matched products, though not who they are. The rule holds against an honest store and page, not against that. What would help: verified contributions, or a store's own promise in its contract, or noise added to the totals.
 - **Until the migration is applied**, `delete-store` fails (it clears the new tables, and refuses whole) and `probe-db.js` reports the missing tables. Apply it soon after the merge.
-- **Migration order**: the row level security branch (PR #32) holds migrations dated 2026-12-09, before this one. Whichever is applied second: do `npx supabase db push --dry-run` first; an older-dated one may need `--include-all`.
+- **Migration order**: the store separation branches (PR #32 and #40) hold migrations dated 2026-12-09, before this one. Whichever is applied second: do `npx supabase db push --dry-run` first; an older-dated one may need `--include-all`.
 - **The gap rule** (5 points, 1.25 times, 30 shoppers) is a choice. Judge it once a store has real weeks.
 - **Row level security**: the two demand tables only. The older b2b tables wait for their own rollout.
 - **Compliance counsel** should read the question's wording, Florida's above all, before a store shows it.

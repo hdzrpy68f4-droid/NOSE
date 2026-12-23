@@ -18,7 +18,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/agegate.1249e052.css">
   <link rel="stylesheet" href="/css/world.2185f07a.css">
-  <link rel="stylesheet" href="/css/app.5b086367.css">
+  <link rel="stylesheet" href="/css/app.70fc5cf7.css">
   <meta property="og:image" content="https://nose-app.com/images/og-card.jpg">
   <meta name="twitter:image" content="https://nose-app.com/images/og-card.jpg">
   <meta property="og:url" content="https://nose-app.com/app">
@@ -67,6 +67,26 @@
         <div class="wrap">
           <h1>Compare the profile, not the name.</h1>
           <p>Scan a COA QR code, choose a sample, or enter terpene values manually.</p>
+        </div>
+      </section>
+      <section class="wrap starter" id="starterBlock" aria-labelledby="starterTitle" hidden>
+        <div id="starterPicker" hidden>
+          <h2 class="u-fs-20" id="starterTitle">Pick aromas you like</h2>
+          <p class="small">No jar yet? Choose up to three. Jars are compared with your picks until you add one you like.</p>
+          <div id="starterBar" aria-hidden="true"></div>
+          <div class="starter-keys" id="starterKeys" role="group" aria-labelledby="starterTitle"></div>
+          <p class="match-feedback-notes-limit" id="starterLimit" role="status"></p>
+          <div class="button-row u-mt-14">
+            <button class="button button-primary" id="starterUseButton" type="button" disabled>See my match</button>
+            <button class="button button-quiet" id="starterSkipButton" type="button">Skip</button>
+          </div>
+        </div>
+        <div class="starter-line" id="starterLine" hidden>
+          <p class="small" id="starterSaid"></p>
+          <div class="button-row">
+            <button class="button button-quiet" id="starterChangeButton" type="button">Change picks</button>
+            <button class="button button-quiet" id="starterRemoveButton" type="button">Remove picks</button>
+          </div>
         </div>
       </section>
       <section class="section-tight">
@@ -140,6 +160,7 @@
                   <p class="coa-coverage" id="coaConfirmCoverage"></p>
                   <label class="coa-label" for="coaConfirmName">Jar name</label>
                   <input id="coaConfirmName" type="text" autocomplete="off">
+                  <p class="small">Use the same name for each batch of a strain, and they are kept together.</p>
                   <p class="coa-label mono">Measured terpenes (% of weight)</p>
                   <p class="small" id="coaConfirmEditNote">Correct anything that does not match the report in your hand.</p>
                   <div id="coaConfirmRows" class="coa-rows"></div>
@@ -166,7 +187,12 @@
               <h2>Enter values manually</h2>
               <p class="small">Enter the compounds included on the report. Duplicate compounds are rejected.</p>
               <label for="manualName">Jar name</label>
-              <input id="manualName" type="text" maxlength="80" placeholder="Example: Lemon Tart — May batch">
+              <input id="manualName" type="text" maxlength="80" placeholder="Example: Lemon Tart">
+              <div class="batch-fields">
+                <div><label for="manualBatch">Batch number (optional)</label><input id="manualBatch" type="text" maxlength="80" autocomplete="off"></div>
+                <div><label for="manualTested">Test date (optional)</label><input id="manualTested" type="date"></div>
+              </div>
+              <p class="small">Use the same name for each batch of a strain, and they are kept together.</p>
               <div class="data-table-wrap">
                 <table class="manual-table">
                   <thead><tr><th>Terpene</th><th>Value</th><th>Unit</th><th><span class="sr-only">Remove</span></th></tr></thead>
@@ -186,12 +212,12 @@
                 <div><h2 id="resultTitle" class="u-fs-34" tabindex="-1">Aroma similarity</h2><p class="small" id="resultNames"></p></div>
                 <span class="badge" id="resultBadge">Strong match</span>
               </div>
-              <p class="profile-label mono">Your palate</p><div id="resultPalateBar"></div>
+              <p class="profile-label mono" id="resultPalateLabel">Your palate</p><div id="resultPalateBar"></div>
               <p class="profile-label mono" id="resultCandidateLabel">New jar</p><div id="resultCandidateBar"></div>
               <ol class="desk-channels" aria-hidden="true"><li>Citrus</li><li>Earthy</li><li>Spice</li><li>Pine</li><li>Floral</li><li>Herbal</li></ol>
               <div class="score-row">
                 <div class="score"><span id="resultScore">0</span><small>%</small></div>
-                <div><div class="score-label" id="resultSummary"></div><p class="score-copy" id="resultExplanation"></p><p class="score-copy" id="resultFormNote" hidden></p><button class="button button-primary u-mt-14" id="resultAddButton" type="button" hidden>Add to my palate</button><div class="inline-message success-message" id="resultAddMessage" tabindex="-1" hidden></div></div>
+                <div><div class="score-label" id="resultSummary"></div><p class="score-copy" id="resultExplanation"></p><p class="score-copy" id="resultFormNote" hidden></p><p class="score-copy" id="resultDate" hidden></p><button class="button button-primary u-mt-14" id="resultAddButton" type="button" hidden>Add to my palate</button><div class="inline-message success-message" id="resultAddMessage" tabindex="-1" hidden></div></div>
               </div>
               <div class="result-details">
                 <div class="result-detail"><span>Shared backbone</span><strong id="sharedBackbone"></strong></div>
@@ -201,7 +227,7 @@
               <div class="data-table-wrap">
                 <table class="data-table">
                   <caption class="sr-only">Accessible comparison of aroma family shares</caption>
-                  <thead><tr><th>Aroma family</th><th>Your palate</th><th id="resultCandidateHead">New jar</th><th>Difference</th></tr></thead>
+                  <thead><tr><th>Aroma family</th><th id="resultPalateHead">Your palate</th><th id="resultCandidateHead">New jar</th><th>Difference</th></tr></thead>
                   <tbody id="accessibleResultRows"></tbody>
                 </table>
               </div>
@@ -263,9 +289,9 @@
      the QR path degrades to a message and the rest of the app is unaffected. -->
 <script src="/vendor/html5-qrcode.min.js" defer></script>
   <script src="/js/match-math.65bb9941.js" defer></script>
-  <script src="/js/aroma-bar.b6649032.js" defer></script>
+  <script src="/js/aroma-bar.96b58db7.js" defer></script>
   <script src="/js/hero.b1d9b5b3.js" defer></script>
-  <script src="/js/nose.bb31f2b3.js" defer></script>
+  <script src="/js/nose.d390e6b0.js" defer></script>
   <script src="/js/agegate.47a7d3ff.js" defer></script>
 <script src="/js/menu.6e9f8bdc.js" defer></script>
 </body>
