@@ -6935,3 +6935,22 @@ A new shopper on /app picks one to three aroma families and sees a match before 
 - **The jar compared** is the sample closest to the picks, named as a sample; a jar the shopper brought is never replaced.
 - **No vote, no analytics.** `#matchFeedback` is hidden and `feedbackContext` is null while the picks stand in, so `sendFeedback()` returns at once. The picks are in no request. The dispensary widget and its votes do not read this key: they run on a store's own origin.
 - **Test**: `input-paths-test`, "starter picks", which holds the first real jar's whole result equal to the one a shopper with no picks gets, and reads every request, the export file and the account copy.
+
+### Several batches of one strain, 2026-12-22
+
+The lab report matters more than the name, so a strain can now hold several batches. No database is involved: saved jars live in the browser (`nose-palate-v1`), with an optional account copy in Netlify Blobs.
+
+- **A saved jar is one batch.** The list, its key and its four fields (`id`, `name`, `subtitle`, `terps`) are unchanged. A jar gained optional fields, under the `/api/coa` reply's names: `lab`, `labId`, `batch`, `testedOn`, `reportOn`, `source` (the report's address) and `liked`. The harvest day is not kept, as it is not a test date. Manual has an optional batch number and test date.
+- **A strain is a heading, worked out when drawn** (`strainGroups()` in `js/nose`): same name, ignoring case and spaces. It never scores. Batches run by test day, or report day without one, oldest first, then those with neither.
+- **What differs** is said against the batch above: the largest three differences in family share, in points, from the shares the bars draw. When the labs differ or one is not named, a line says part of a difference can come from the lab.
+- **The palate is the liked batches**, each counted once, through `averageProfiles()` unchanged. Only `liked: false` leaves it. So a strain with three liked batches weighs three times one with a single batch. With no batch liked, the starter picks stand in if the shopper made any, or else the sample, as when nothing is saved (the owner, 2026-12-23). The picks' line shows then, so they can be changed; a shopper with no picks is not shown the picker again.
+- **The thumb is not the vote** under a result. It stays in the browser (and the account copy, when saved); no vote carries it.
+- **One report is saved once** (`sameReport()`): the same lab and lab ID; without an ID, the same lab, batch and every value. In the fixtures, 65 reports print a lab ID and none repeats.
+- **The account copy gained** `liked`, `lab`, `labId`, `batch`, `testedOn` and `reportOn` (`accountCopy()` and `palate-sync.js`, the same list; the privacy page names them). Without `liked`, a batch marked down would come back liked. The product form and the report's address are not sent.
+
+**Moving existing jars.** Nothing is rewritten. A jar saved before today is already one batch, and with no `liked` it counts, so palates and scores do not move (`batch-history-test` compares them bit for bit). A stored jar changes only when its thumb is pressed. Two old jars with one name show as two batches of one strain.
+
+**Rollback.** Revert the merge commit and let the gates deploy it. No data step is needed: the older code reads the same list, ignores the new fields and writes them back when it saves, so redeploying this restores them. Two effects while rolled back: batches with a thumbs down count in the palate again, and **Save to account** keeps only the four old fields, so an account copy made then loses its thumbs, batch numbers and dates. The browser's own list keeps them.
+
+- Tests: `batch-history-test` (new gate), `accounts-test` for the account copy, `input-paths-test` for the screen.
+- **Not checked**: a real phone; a real account.

@@ -89,7 +89,11 @@ export default async (request) => {
       return json({ error: 'too-many', message: `Limit is ${MAX_PROFILES} jars.` }, 413);
     }
 
-    // Store only the four fields the app actually uses. Anything else a client
+    // Store only the fields the app actually uses: a jar's id, name, subtitle
+    // and values, and since 2026-12-22 what makes it one batch - thumbs up or
+    // down, lab, the lab's ID, batch number, test and report day (accountCopy()
+    // in js/nose sends the same list; the privacy page names it). Without the
+    // thumb, a batch marked down came back liked. Anything else a client
     // sends is dropped rather than persisted: this store should never quietly
     // accumulate fields nobody declared in the privacy policy.
     const clean = [];
@@ -109,11 +113,21 @@ export default async (request) => {
       }
       if (!Object.keys(terps).length) continue;
 
+      const batch = {};
+      if (typeof p.liked === 'boolean') batch.liked = p.liked;
+      for (const k of ['lab', 'labId', 'batch']) {
+        if (typeof p[k] === 'string' && p[k].trim()) batch[k] = p[k].trim().slice(0, 120);
+      }
+      for (const k of ['testedOn', 'reportOn']) {
+        if (typeof p[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p[k])) batch[k] = p[k];
+      }
+
       clean.push({
         id: typeof p.id === 'string' ? p.id.slice(0, 120) : null,
         name: p.name.slice(0, 120),
         subtitle: typeof p.subtitle === 'string' ? p.subtitle.slice(0, 160) : '',
         terps,
+        ...batch,
       });
     }
 

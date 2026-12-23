@@ -143,6 +143,10 @@ gate 'match feedback' 'match-feedback clean'     '^match-feedback clean$' \
 # expired ones are kept as unverified. Offline, Blobs stood in for.
 gate 'vote receipts'  'vote-receipts clean'      '^vote-receipts clean$' \
   node test/vote-receipts-test.js
+# Several batches of one strain: old jars unchanged, the palate reads liked
+# batches, one report saved once, a thumbs down survives every copy.
+gate 'batch history'  'batch-history clean'      '^batch-history clean$' \
+  node test/batch-history-test.js
 # The account functions and netlify/lib/auth.js, offline: Blobs and Supabase
 # stood in for.
 gate 'accounts'       'accounts clean'           '^accounts clean$' \

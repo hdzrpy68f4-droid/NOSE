@@ -79,11 +79,12 @@
       <p><strong>A seventeenth change:</strong> the file a dispensary sends at the end of a pilot now counts orders with cancellations and refunds taken out, and the report made from it may be written as one page of totals, deleted with the file. The section on dispensaries below describes it. Nothing new is collected, and we have not received such a file yet.</p>
       <p><strong>An eighteenth change:</strong> from <strong>December 8, 2026</strong>, a password is checked against known data breaches when it is set or used to sign in. The section on who else receives your data describes it.</p>
       <p><strong>A nineteenth change: verified votes.</strong> From <strong>December 2026</strong>, a match vote on a jar whose lab report you scanned can carry a random, single-use code from that scan, so we can tell it is about a report we read. The vote then also keeps a code for the batch. It still carries no account and nothing that names you. The section on match feedback below describes it.</p>
+      <p><strong>A twentieth change:</strong> the matcher now keeps several batches of one strain, each with your thumbs up or down. If you save a copy to your account, that copy holds the thumbs and what tells the batches apart. The section on palate sync below lists it. Nothing is sent unless you press the button.</p>
     </article>
 
     <article class="r-row">
       <h2>Without an account</h2>
-      <p>Jars you save are written to your browser's local storage. The terpene values, the names you give jars, and the profiles themselves are never uploaded. Clearing your browser data deletes them permanently &mdash; we hold no copy and cannot restore them.</p>
+      <p>Jars you save are written to your browser's local storage. Each is one batch: its name and terpene values, whether you gave it a thumbs up or down and, when it came from a lab report, the lab, the lab's ID, the batch number, the test and report dates, the kind of product and the report's web address. The terpene values, the names you give jars, and the profiles themselves are never uploaded. Clearing your browser data deletes them permanently &mdash; we hold no copy and cannot restore them.</p>
       <p>If you pick aromas you like before you have a jar, the families you picked, or that you skipped, are kept in the same local storage. They are never sent to us, are not part of an export or an account copy, and a result based on them asks for no vote.</p>
       <p>You can export your palate to a JSON file, import one back, or delete everything from the matcher at any time. No email address, no cookie, and nothing that links one visit to another.</p>
     </article>
@@ -106,6 +107,7 @@
     <article class="r-row">
       <h2>Palate sync, if you use it</h2>
       <p>Your saved jars live in this browser. Two buttons in the matcher let you save a copy to your account and load it back on another device. Nothing moves unless you press one: there is no automatic syncing, and a copy exists on our side only if you put it there. Loading replaces what is in the browser you are using, so it will ask before it does that.</p>
+      <p>For each batch, the copy holds the name you gave it, its terpene values, your thumbs up or down and, where the lab report gave them, the lab, the lab's ID, the batch number and the test and report dates. It does not hold the kind of product or the report's web address. Copies saved before batches were added hold only the names and the values.</p>
       <p>This is a real reversal of the promise we made before accounts existed, and it deserves stating flatly: a synced palate is a record, held by us, of cannabis products associated with your email address. Consider whether you want that before you use it. The matcher works exactly the same without sync, and the export button still moves a palate between devices by hand.</p>
       <p>Synced palates are kept in file storage run by Netlify, the company that hosts this site, separately from your account credentials, and the company that handles our logins never receives them.</p>
     </article>
