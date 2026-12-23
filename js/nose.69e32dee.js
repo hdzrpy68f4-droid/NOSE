@@ -360,7 +360,26 @@
       if(!profile||!profile.id) return 'unknown';
       return PROFILES.some(p=>p.id===profile.id) ? profile.id : 'custom';
     }
+    /* Scan receipts (PARSER-HANDOFF s13, "Verified votes"): a scan's reply may
+       carry { receipt, batch }, a random single-use code that lets the server
+       tie one vote to the report it read. Held here for this visit, by jar id
+       - never on the jar, so it is in no saved palate, export or account copy.
+       A batch voted on is remembered in this browser alone, so scanning it
+       again sends no second receipt. */
+    const receipts=new Map();
+    const VOTED_KEY='nose-voted-batches';
+    function votedBatches(){ try { const v=JSON.parse(localStorage.getItem(VOTED_KEY)||'[]'); return Array.isArray(v)?v:[]; } catch { return []; } }
+    function takeReceipt(){
+      const held=receipts.get(feedbackJar);
+      receipts.delete(feedbackJar);
+      const voted=votedBatches();
+      if(!held||voted.includes(held.batch)) return null;
+      try { localStorage.setItem(VOTED_KEY,JSON.stringify([...voted,held.batch])); } catch {}
+      return held.receipt;
+    }
+    let feedbackJar=null;
     function resetFeedback(score,candidate){
+      feedbackJar=candidate&&candidate.id;
       feedbackContext={
         score:shownScore(score),   // the number the page shows; rounded until 2026-09-24 (PARSER-HANDOFF s13)
         band:matchBand(score)[1],
@@ -379,6 +398,8 @@
     function sendFeedback(vote){
       if(!feedbackContext) return;
       const payload={...feedbackContext,vote,notes:chosenNotes()};
+      const receipt=takeReceipt();
+      if(receipt) payload.receipt=receipt;
       try{
         const body=JSON.stringify(payload);
         if(navigator.sendBeacon){
@@ -390,7 +411,7 @@
     }
     /* test/match-feedback-test.js loads this file and votes through these,
        so it runs the page's own vote code, not copies of it. */
-    window.NoseVote = Object.freeze({ SMELL_NOTES, notes:feedbackNotes, profileById, palateVector, reset:resetFeedback, send:sendFeedback });
+    window.NoseVote = Object.freeze({ SMELL_NOTES, notes:feedbackNotes, receipts, profileById, palateVector, reset:resetFeedback, send:sendFeedback });
     function wireFeedback(){
       const wrap=document.getElementById('matchFeedback');
       /* One toggle button per smell word, from SMELL_NOTES: native buttons,
@@ -881,6 +902,13 @@
       /* The report's own dates, kept the same way (since 2026-12-22), so the
          result can show when the jar was tested. Beside terps, never in it. */
       ['testedOn','reportOn'].forEach(key=>{ const day=coaPending.data&&coaPending.data[key]; if(reportAge(day)) profile[key]=day; });
+      /* The receipt goes with the jar only while its values are the report's:
+         after an edit the score is no longer about that report. Only a compared
+         jar can be voted on; a saved one is part of the palate. */
+      const held=coaPending.data&&coaPending.data.voteReceipt, printed=coaPending.data.terps;
+      if(how==='compare'&&held&&typeof held.receipt==='string'&&typeof held.batch==='string'
+        &&[...$id('coaConfirmRows').querySelectorAll('input[data-key]')].every(input=>Number(input.value)===printed[input.getAttribute('data-key')]))
+        receipts.set(profile.id,{receipt:held.receipt,batch:held.batch});
       hideCoaConfirm();
       useJar(profile,how,messageId);
     }
@@ -1416,7 +1444,7 @@
       on('exportButton','click',exportSaved);
       on('importButton','click',()=>{ const f=$id('importFile'); if(f) f.click(); });
       on('importFile','change',event=>{ const file=event.target.files[0]; event.target.value=''; if(file) importSaved(file); });
-      on('clearButton','click',()=>{ if(confirm('Delete all locally saved NOSE profiles?')){ state.saved=[]; setStarter([],state.starter.skipped); persistSaved(); updateSavedSummary(); dropMissingJars(); } });
+      on('clearButton','click',()=>{ if(confirm('Delete all locally saved NOSE profiles?')){ state.saved=[]; setStarter([],state.starter.skipped); persistSaved(); try { localStorage.removeItem(VOTED_KEY); } catch {} updateSavedSummary(); dropMissingJars(); } });
       on('palateBackupButton','click',backupPalate);
       on('palateRestoreButton','click',restorePalate);
       step('route',route);
