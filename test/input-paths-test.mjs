@@ -151,38 +151,50 @@ const SHOTS = process.env.INPUT_PATHS_SHOTS || '';
    2026-10-14): Date.now() and new Date() return that time, and timers keep
    running. The context's time zone is timezoneId
    (https://playwright.dev/docs/emulation, read 2026-10-14). Five real
-   reports: one with a harvest day and a finish day (the harvest day wins),
+   reports: one with a harvest day and a finish day (both show),
    two with only a finish day (Method's sign-off, Modern Canna's
    "Completed:"), one with only a report day, one with none (a Method
    report's text with its sign-off line taken out). Then a real reply
-   with one field set: a report day as well (the harvest day still wins on
-   KAY-FLW-001, the finish day on MTL-FLW-002), and KAY-FLW-001 harvested
-   today, yesterday, and on the UTC today, which is the person's tomorrow (the
-   date alone). Each row's text is written out. */
+   with one field set: no finish day, one that is not a calendar day, a report
+   day as well (the finish day still wins), both sides of the 120-day edge, and
+   tested today, yesterday, and on the UTC today, which is the person's
+   tomorrow (the date alone). Each row's text is written out. */
 const FROZEN = '2026-10-15T02:30:00Z';
 const TIME_ZONE = 'America/New_York';
 const AGE_NOTE = 'A report describes the jar on test day. Terpenes keep evaporating after that, so an older jar can smell quieter than its numbers.';
+/* Since 2026-12-22 the test date always has a row - the finish day, else the
+   report's day, else that it is unknown - and a harvest day has its own row
+   above it and never stands in for it. More than 120 days (OLD_REPORT_DAYS in
+   js/aroma-bar) is an older report: a box says so, and the row's note goes. */
+const UNKNOWN = ['Tested', 'unknown — NOSE could not read a test date on this report'];
+const oldBox = (days, what) => `Older report: ${days} days since ${what}. Terpenes keep evaporating after test day, so the jar may smell quieter than its numbers, or different.`;
+const WAS_TESTED = 'this jar was tested', WAS_DATED = 'this report was dated';
+const HARVEST = ['Harvested', 'Jan 27, 2026 · 260 days ago'];
 const DATED = [
   { name: 'KAY-FLW-001', fixture: 'KAY-FLW-001', harvestOn: '2026-01-27', testedOn: '2026-02-03', reportOn: null,
-    row: ['Harvested', 'Jan 27, 2026 · 260 days ago'], moisture: '13.8%', water: `0.56 — inside ${RANGE}` },
+    harvest: HARVEST, row: ['Tested', 'Feb 3, 2026 · 253 days ago'], old: oldBox(253, WAS_TESTED), moisture: '13.8%', water: `0.56 — inside ${RANGE}` },
   { name: 'MTL-FLW-002', fixture: 'MTL-FLW-002', harvestOn: null, testedOn: '2026-08-31', reportOn: null,
     row: ['Tested', 'Aug 31, 2026 · 44 days ago'], moisture: NO_NUMBER, water: NO_NUMBER },
   { name: 'MCL-FLW-001', fixture: 'MCL-FLW-001', harvestOn: null, testedOn: '2024-11-08', reportOn: null,
-    row: ['Tested', 'Nov 8, 2024 · 705 days ago'], moisture: NO_NUMBER, water: NO_NUMBER },
+    row: ['Tested', 'Nov 8, 2024 · 705 days ago'], old: oldBox(705, WAS_TESTED), moisture: NO_NUMBER, water: NO_NUMBER },
   { name: 'TerpLife_GrpeBblGm_flower', fixture: 'TerpLife_GrpeBblGm_flower', harvestOn: null, testedOn: null, reportOn: '2025-11-17',
-    row: ['Report dated', 'Nov 17, 2025 · 331 days ago'], moisture: NO_NUMBER, water: `0.49 — below ${RANGE}` },
+    row: ['Report dated', 'Nov 17, 2025 · 331 days ago'], old: oldBox(331, WAS_DATED), moisture: NO_NUMBER, water: `0.49 — below ${RANGE}` },
   { name: 'Method_DulceDeUva_flower without its sign-off, no date', fixture: 'Method_DulceDeUva_flower:unsigned', harvestOn: null, testedOn: null, reportOn: null,
-    row: null },
-  { name: 'KAY-FLW-001 with a report day too', fixture: 'KAY-FLW-001', set: { reportOn: '2026-02-03' },
-    row: ['Harvested', 'Jan 27, 2026 · 260 days ago'] },
+    row: UNKNOWN },
+  { name: 'KAY-FLW-001 with a harvest day alone', fixture: 'KAY-FLW-001', set: { testedOn: null }, harvest: HARVEST, row: UNKNOWN },
+  { name: 'KAY-FLW-001 with a test date that is not a day', fixture: 'KAY-FLW-001', set: { testedOn: '2026-02-30' }, harvest: HARVEST, row: UNKNOWN },
   { name: 'MTL-FLW-002 with a report day too', fixture: 'MTL-FLW-002', set: { reportOn: '2026-09-02' },
     row: ['Tested', 'Aug 31, 2026 · 44 days ago'] },
-  { name: 'KAY-FLW-001 harvested today', fixture: 'KAY-FLW-001', set: { harvestOn: '2026-10-14' },
-    row: ['Harvested', 'Oct 14, 2026 · today'] },
-  { name: 'KAY-FLW-001 harvested yesterday', fixture: 'KAY-FLW-001', set: { harvestOn: '2026-10-13' },
-    row: ['Harvested', 'Oct 13, 2026 · 1 day ago'] },
-  { name: 'KAY-FLW-001 harvested on the UTC today', fixture: 'KAY-FLW-001', set: { harvestOn: '2026-10-15' },
-    row: ['Harvested', 'Oct 15, 2026'] }
+  { name: 'MTL-FLW-002 tested 120 days ago', fixture: 'MTL-FLW-002', set: { testedOn: '2026-06-16' },
+    row: ['Tested', 'Jun 16, 2026 · 120 days ago'] },
+  { name: 'MTL-FLW-002 tested 121 days ago', fixture: 'MTL-FLW-002', set: { testedOn: '2026-06-15' },
+    row: ['Tested', 'Jun 15, 2026 · 121 days ago'], old: oldBox(121, WAS_TESTED) },
+  { name: 'MTL-FLW-002 tested today', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-14' },
+    row: ['Tested', 'Oct 14, 2026 · today'] },
+  { name: 'MTL-FLW-002 tested yesterday', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-13' },
+    row: ['Tested', 'Oct 13, 2026 · 1 day ago'] },
+  { name: 'MTL-FLW-002 tested on the UTC today', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-15' },
+    row: ['Tested', 'Oct 15, 2026'] }
 ];
 const FILES = [FIXTURES.plain, FIXTURES.warned, NOVEL_BASE, FIXTURES.refused,
   ...new Set([...FRESHNESS, ...DATED].map(c => c.fixture.split(':')[0]))];
@@ -813,28 +825,43 @@ try {
     await messageMatches('urlMessage', READ);
     const shown = await cardChecks(`COA link, ${c.name}`, 'urlPanel', 'urlMessage', c.name);
     const data = last && last.data;
+    const expected = [...(c.harvest ? [[...c.harvest, null]] : []), [...c.row, c.row === UNKNOWN || c.old ? null : AGE_NOTE]];
     const want = [['Strain as printed', data.strain || 'not stated', null], ['Batch', data.batch || 'not stated', null],
-      ...(c.row ? [[...c.row, AGE_NOTE]] : []),
+      ...expected,
       ['Lab ID', data.labId || 'not stated', null], ['Product', data.productClass || 'unknown', null],
       ['Total terpenes', `${data.totalTerpenes}% — intensity, not shape`, null]];
     if (c.moisture) want.push(['Moisture', c.moisture, null], ['Water activity', c.water, null]);
     const rows = await allRows();
-    if (c.row) {
-      check(`COA link, ${c.name}: "${c.row[0]}" reads "${c.row[1]}", straight after Batch, with the note under it`,
-        shown && JSON.stringify(rows.find(r => r[0] === c.row[0])) === JSON.stringify([...c.row, AGE_NOTE])
-          && rows.findIndex(r => r[0] === c.row[0]) === rows.findIndex(r => r[0] === 'Batch') + 1,
-        `rows ${JSON.stringify(rows)}`);
-    } else {
-      check(`COA link, ${c.name}: no date row and no note`,
-        shown && !rows.some(r => ['Harvested', 'Report dated', 'Tested'].includes(r[0]) || r[2] !== null)
-          && !(await page.$('#coaConfirmAgeNote')), `rows ${JSON.stringify(rows)}`);
-    }
+    const at = rows.findIndex(r => r[0] === 'Batch') + 1;
+    check(`COA link, ${c.name}: straight after Batch, ${expected.map(r => `"${r[0]}" reads "${r[1]}"`).join(', then ')}${expected.at(-1)[2] ? ', with the note under it' : ', no note'}`,
+      shown && JSON.stringify(rows.slice(at, at + expected.length)) === JSON.stringify(expected)
+        && rows.filter(r => ['Harvested', 'Report dated', 'Tested'].includes(r[0])).length === expected.length, `rows ${JSON.stringify(rows)}`);
+    check(`COA link, ${c.name}: ${c.old ? 'the older-report box, in its words' : 'no older-report box'}`,
+      [await visible('#coaConfirmOld'), await text('#coaConfirmOld')], [!!c.old, c.old || '']);
     if (!c.set) {
       check(`COA link, ${c.name}: every row of the card, in order, as written out`,
         shown && JSON.stringify(rows) === JSON.stringify(want), `rows ${JSON.stringify(rows)}\n      want ${JSON.stringify(want)}`);
     }
     if (SHOTS && shown) await shoot(`date ${c.name}`);
     await discard(`COA link, ${c.name}`, 'urlMessage');
+  }
+
+  /* the result: when the compared jar was tested, and the same box */
+  const resultDates = async () => [await visible('#resultDate'), await text('#resultDate'), await visible('#resultOld'), await text('#resultOld')];
+  const DATED_RESULTS = [
+    ['MCL-FLW-001', [true, 'Tested Nov 8, 2024 · 705 days ago', true, oldBox(705, WAS_TESTED)]],
+    ['MTL-FLW-002', [true, 'Tested Aug 31, 2026 · 44 days ago', false, '']],
+    ['TerpLife_GrpeBblGm_flower', [true, 'Report dated Nov 17, 2025 · 331 days ago', true, oldBox(331, WAS_DATED)]],
+    ['Method_DulceDeUva_flower without its sign-off, no date', [true, 'Test date unknown for this jar', false, '']]
+  ];
+  for (const [name, want] of DATED_RESULTS) {
+    await readLink(DATED.find(c => c.name === name));
+    await messageMatches('urlMessage', READ);
+    await page.waitForSelector('#coaConfirm', { state: 'visible' });
+    await page.fill('#coaConfirmName', 'Dated jar');   // some of these reports print no strain
+    await page.click('#coaConfirmCompare');
+    check(`result, ${name}: "${want[1]}", ${want[2] ? 'and the older-report box' : 'no box'}`, await resultDates(), want);
+    if (SHOTS) { await page.waitForTimeout(300); await page.locator('#fullResult').screenshot({ path: path.join(SHOTS, `result-${name.replace(/[^A-Za-z0-9.-]+/g, '-')}.png`) }); }
   }
 
   /* ---- Smell words on a vote (PARSER-HANDOFF s13, since 2026-10-14) -------- */
@@ -1679,8 +1706,8 @@ try {
       try {
         localStorage.setItem('nose-age-ok', '1');
         localStorage.setItem('nose-palate-v1', JSON.stringify([
-          { id: 'saved-form-flower', name: 'Form flower', subtitle: '3 measured compounds', terps: { limonene: 0.6, myrcene: 0.3, linalool: 0.1 }, form: 'flower' },
-          { id: 'saved-form-vape', name: 'Form vape', subtitle: '3 measured compounds', terps: { limonene: 5.8, myrcene: 3.1, linalool: 1.2 }, form: 'vape' },
+          { id: 'saved-form-flower', name: 'Form flower', subtitle: '3 measured compounds', terps: { limonene: 0.6, myrcene: 0.3, linalool: 0.1 }, form: 'flower', testedOn: '2020-01-02' },
+          { id: 'saved-form-vape', name: 'Form vape', subtitle: '3 measured compounds', terps: { limonene: 5.8, myrcene: 3.1, linalool: 1.2 }, form: 'vape', testedOn: '<b>2026</b>' },
           { id: 'saved-form-none', name: 'Form none', subtitle: '3 measured compounds', terps: { limonene: 0.5, myrcene: 0.4, linalool: 0.1 } }]));
       } catch (e) {}
     });
@@ -1699,11 +1726,17 @@ try {
     check('...flower against flower: no note', (await pick('saved-form-flower', 'saved-form-flower')).slice(0, 2), [false, '']);
     check('...a jar with no form on either side: no note',
       [(await pick('saved-form-none', 'saved-form-vape'))[0], (await pick('saved-form-flower', 'saved-form-none'))[0], (await pick('lemon-tart', 'saved-form-vape'))[0]], [false, false, false]);
+    /* The result's test date, from jars kept in this browser (2026-12-22). */
+    const dateOf = async candidate => { await pick('saved-form-flower', candidate); return [await p.isVisible('#resultDate'), (await p.textContent('#resultDate')).replace(/ \d+ days ago$/, ' N days ago'), await p.isVisible('#resultOld')]; };
+    check('a saved jar that kept its test date shows it, with the older-report box', await dateOf('saved-form-flower'), [true, 'Tested Jan 2, 2020 · N days ago', true]);
+    check('...a sample jar, which has no report: no date line and no box left over', await dateOf('cold-creek'), [false, '', false]);
+    check('...a saved jar with no date, or one that is not a day: unknown, and no box', [await dateOf('saved-form-none'), await dateOf('saved-form-vape')],
+      [[true, 'Test date unknown for this jar', false], [true, 'Test date unknown for this jar', false]]);
     await ctx.close();
   }
 
   check('no uncaught error on the page', pageErrors.length === 0, pageErrors.join(' | '));
-  check('every request to the handler had a reply waiting', queue.length === 0 && sent.length === 8 + FRESHNESS.length + DATED.length,
+  check('every request to the handler had a reply waiting', queue.length === 0 && sent.length === 8 + FRESHNESS.length + DATED.length + 4,
     `${sent.length} requests, ${queue.length} replies unused`);
 } finally {
   await browser.close();

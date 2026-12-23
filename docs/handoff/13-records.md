@@ -6880,3 +6880,21 @@ A review of the whole tree found replies that claimed more than had happened whe
 - **Saved jars**: `withUniqueIds()` in `js/nose` gives each jar loaded from a file or an account its own id. Two jars with one name and no id used to share one, so Remove could act on the wrong jar.
 - `semver` 7.8.5 to 7.8.6 in the lockfile (GHSA-rfgr-cjwv-66j6).
 - Tests: `accounts-test`, `b2b-endpoints-test`, and `input-paths-test` for the jars and the account page's log-out messages.
+
+### The test date and older reports, 2026-12-22
+
+The parser has read the test date since 2026-10-14 and no parser, database or function changed here: this is what the pages show. On the corpus 100 of 106 fixtures carry `testedOn`; of the 103 accepted, the two TerpLife reports show their report day instead and `MTL-FLW-011` alone is unknown.
+
+```
+js/aroma-bar.*.js      OLD_REPORT_DAYS (120) and reportAge(): the one setting and the one count, for the app and the widget
+js/nose.*.js           testDate(), dayText(), oldReportText(); the card, the result, and testedOn / reportOn kept with a jar
+app.html               #coaConfirmOld, #resultDate, #resultOld
+js/b2b-widget.*.js     testedLine() on each card with a match; oldNote() under the cards
+js/b2b-strings.*.js    six strings in both variants: tested, testedOld, reportDated, reportDatedOld, testedUnknown, oldNote
+test/report-age-test.js  a new gate; input-paths-test and b2b-widget-test extended
+```
+
+- **The card.** The test date always has a row; a harvest day has its own above it. Before, a harvest day hid the test date, on most Kaycha jars. A harvest day never stands in for the test date and never makes a report old. No readable date reads "unknown", with no warning: not knowing is not the same as old.
+- **The result.** The compared jar's test date, under the score. The two days are kept with a jar in this browser, beside `form` and never in `terps`. A sample jar has no report and shows no line. A jar typed by hand, saved before this, or restored from an account copy (`palate-sync` keeps four fields) reads "Test date unknown for this jar".
+- **The widget.** Each card with a match has the date, with "older report" beside it when it is; one sentence under the cards explains the words when a card says them. The compact list has a height limit: there the date sits on the name's line, which adds nothing at 1280px, and the sentence is folded with "How this works". On a 390px phone the date needs a line of its own: 249 to 289px in the native look, inside its 300; 289 to 328px in NOSE's own look, so that limit in `b2b-widget-modes-test` went from 300 (310 with both figures) to 345. Nothing is ranked or left out by age. A store sees this only in a release published after it.
+- **120 days, and why.** In the storage study the learn pages cite (Milay et al., 2020; §4), terpenoids in dried flower fell on average by more than half within four months. That is an average over compounds and conditions, for stored dried flower: it picks a day to start saying so, and does not say what one jar lost, nor anything about a vape or a concentrate. So the words are "may smell quieter ... or different", the same for every form. Old is MORE than 120 days. To change it, edit `OLD_REPORT_DAYS` and run `build.sh`; no sentence spells the number out.
