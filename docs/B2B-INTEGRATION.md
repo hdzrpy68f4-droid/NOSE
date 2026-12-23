@@ -272,8 +272,8 @@ curl -sS -X POST https://nose-app.com/.netlify/functions/b2b-catalog \
 - NOSE then reads each listed batch's lab report once. A batch's card shows
   only what its own report says, never a guess from a strain name. A card with
   a match also shows the day the report says the batch was tested, "Test date
-  unknown" when NOSE cannot read one, and "older report" past 120 days (in
-  releases published after 2026-12-22). Age never changes a match.
+  unknown" when NOSE cannot read one, and "older report" when it is an old one, with
+  the number of days said under the cards (in releases published after 2026-12-22). Age never changes a match.
 
 ## If nothing shows
 

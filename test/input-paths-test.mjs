@@ -156,7 +156,7 @@ const SHOTS = process.env.INPUT_PATHS_SHOTS || '';
    "Completed:"), one with only a report day, one with none (a Method
    report's text with its sign-off line taken out). Then a real reply
    with one field set: no finish day, one that is not a calendar day, a report
-   day as well (the finish day still wins), both sides of the 120-day edge, and
+   day as well (the finish day still wins), both sides of the old-report edge, and
    tested today, yesterday, and on the UTC today, which is the person's
    tomorrow (the date alone). Each row's text is written out. */
 const FROZEN = '2026-10-15T02:30:00Z';
@@ -164,17 +164,22 @@ const TIME_ZONE = 'America/New_York';
 const AGE_NOTE = 'A report describes the jar on test day. Terpenes keep evaporating after that, so an older jar can smell quieter than its numbers.';
 /* Since 2026-12-22 the test date always has a row - the finish day, else the
    report's day, else that it is unknown - and a harvest day has its own row
-   above it and never stands in for it. More than 120 days (OLD_REPORT_DAYS in
-   js/aroma-bar) is an older report: a box says so, and the row's note goes. */
+   above it and never stands in for it. More than OLD_REPORT_DAYS (js/aroma-bar)
+   is an older report: a box says so, and the row's note goes. */
+const { OLD_REPORT_DAYS } = require(path.join(ROOT, 'js', fs.readdirSync(path.join(ROOT, 'js')).find(f => /^aroma-bar\.[0-9a-f]{8}\.js$/.test(f))));
 const UNKNOWN = ['Tested', 'unknown — NOSE could not read a test date on this report'];
-const oldBox = (days, what) => `Older report: ${days} days since ${what}. Terpenes keep evaporating after test day, so the jar may smell quieter than its numbers, or different.`;
+const oldBox = (days, what) => days <= OLD_REPORT_DAYS ? undefined : `Older report: ${days} days since ${what}. Terpenes keep evaporating after test day, so the jar may smell quieter than its numbers, or different.`;
 const WAS_TESTED = 'this jar was tested', WAS_DATED = 'this report was dated';
+/* n days before the frozen today, as an ISO day and as the row reads */
+const back = n => new Date(Date.UTC(2026, 9, 14) - n * 86400000);
+const isoBack = n => back(n).toISOString().slice(0, 10);
+const rowBack = n => ['Tested', `${back(n).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} · ${n} days ago`];
 const HARVEST = ['Harvested', 'Jan 27, 2026 · 260 days ago'];
 const DATED = [
   { name: 'KAY-FLW-001', fixture: 'KAY-FLW-001', harvestOn: '2026-01-27', testedOn: '2026-02-03', reportOn: null,
     harvest: HARVEST, row: ['Tested', 'Feb 3, 2026 · 253 days ago'], old: oldBox(253, WAS_TESTED), moisture: '13.8%', water: `0.56 — inside ${RANGE}` },
   { name: 'MTL-FLW-002', fixture: 'MTL-FLW-002', harvestOn: null, testedOn: '2026-08-31', reportOn: null,
-    row: ['Tested', 'Aug 31, 2026 · 44 days ago'], moisture: NO_NUMBER, water: NO_NUMBER },
+    row: ['Tested', 'Aug 31, 2026 · 44 days ago'], old: oldBox(44, WAS_TESTED), moisture: NO_NUMBER, water: NO_NUMBER },
   { name: 'MCL-FLW-001', fixture: 'MCL-FLW-001', harvestOn: null, testedOn: '2024-11-08', reportOn: null,
     row: ['Tested', 'Nov 8, 2024 · 705 days ago'], old: oldBox(705, WAS_TESTED), moisture: NO_NUMBER, water: NO_NUMBER },
   { name: 'TerpLife_GrpeBblGm_flower', fixture: 'TerpLife_GrpeBblGm_flower', harvestOn: null, testedOn: null, reportOn: '2025-11-17',
@@ -184,11 +189,11 @@ const DATED = [
   { name: 'KAY-FLW-001 with a harvest day alone', fixture: 'KAY-FLW-001', set: { testedOn: null }, harvest: HARVEST, row: UNKNOWN },
   { name: 'KAY-FLW-001 with a test date that is not a day', fixture: 'KAY-FLW-001', set: { testedOn: '2026-02-30' }, harvest: HARVEST, row: UNKNOWN },
   { name: 'MTL-FLW-002 with a report day too', fixture: 'MTL-FLW-002', set: { reportOn: '2026-09-02' },
-    row: ['Tested', 'Aug 31, 2026 · 44 days ago'] },
-  { name: 'MTL-FLW-002 tested 120 days ago', fixture: 'MTL-FLW-002', set: { testedOn: '2026-06-16' },
-    row: ['Tested', 'Jun 16, 2026 · 120 days ago'] },
-  { name: 'MTL-FLW-002 tested 121 days ago', fixture: 'MTL-FLW-002', set: { testedOn: '2026-06-15' },
-    row: ['Tested', 'Jun 15, 2026 · 121 days ago'], old: oldBox(121, WAS_TESTED) },
+    row: ['Tested', 'Aug 31, 2026 · 44 days ago'], old: oldBox(44, WAS_TESTED) },
+  { name: `MTL-FLW-002 tested ${OLD_REPORT_DAYS} days ago, the last day not old`, fixture: 'MTL-FLW-002', set: { testedOn: isoBack(OLD_REPORT_DAYS) },
+    row: rowBack(OLD_REPORT_DAYS) },
+  { name: `MTL-FLW-002 tested ${OLD_REPORT_DAYS + 1} days ago, the first old one`, fixture: 'MTL-FLW-002', set: { testedOn: isoBack(OLD_REPORT_DAYS + 1) },
+    row: rowBack(OLD_REPORT_DAYS + 1), old: oldBox(OLD_REPORT_DAYS + 1, WAS_TESTED) },
   { name: 'MTL-FLW-002 tested today', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-14' },
     row: ['Tested', 'Oct 14, 2026 · today'] },
   { name: 'MTL-FLW-002 tested yesterday', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-13' },
@@ -848,12 +853,10 @@ try {
 
   /* the result: when the compared jar was tested, and the same box */
   const resultDates = async () => [await visible('#resultDate'), await text('#resultDate'), await visible('#resultOld'), await text('#resultOld')];
-  const DATED_RESULTS = [
-    ['MCL-FLW-001', [true, 'Tested Nov 8, 2024 · 705 days ago', true, oldBox(705, WAS_TESTED)]],
-    ['MTL-FLW-002', [true, 'Tested Aug 31, 2026 · 44 days ago', false, '']],
-    ['TerpLife_GrpeBblGm_flower', [true, 'Report dated Nov 17, 2025 · 331 days ago', true, oldBox(331, WAS_DATED)]],
-    ['Method_DulceDeUva_flower without its sign-off, no date', [true, 'Test date unknown for this jar', false, '']]
-  ];
+  const DATED_RESULTS = ['MCL-FLW-001', 'MTL-FLW-002', 'TerpLife_GrpeBblGm_flower', 'Method_DulceDeUva_flower without its sign-off, no date'].map(name => {
+    const c = DATED.find(x => x.name === name);
+    return [name, [true, c.row === UNKNOWN ? 'Test date unknown for this jar' : c.row.join(' '), !!c.old, c.old || '']];
+  });
   for (const [name, want] of DATED_RESULTS) {
     await readLink(DATED.find(c => c.name === name));
     await messageMatches('urlMessage', READ);

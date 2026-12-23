@@ -224,13 +224,14 @@ const ordinal = k => { const t = k % 100, u = k % 10; return k + (t >= 11 && t <
 const placeText = (V, e) => { const [k, n] = PLACES.get(e) || []; return k === 1 ? fill(V.placeFirst, { n }) : fill(V.placeNth, { ord: ordinal(k), n }); };
 const httpsOnly = u => { try { return new URL(u).protocol === 'https:' ? new URL(u).href : null; } catch { return null; } };
 /* The test-date line (2026-12-22): the finish day, else the report's day, else
-   unknown; more than 120 days old says so. Counted from this process's own
+   unknown; more than OLD_REPORT_DAYS old says so. Counted from this process's own
    today, as the page counts from its own. */
+const { OLD_REPORT_DAYS } = require(path.join(ROOT, 'js', F.bar));
 const ageDays = d => { const n = new Date(), [y, m, a] = d.split('-').map(Number); return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(y, m - 1, a)) / 86400000); };
 function testedText(V, b) {
   const d = b.tested_on || b.report_on;
   if (!d) return V.testedUnknown;
-  const date = `${V.months[Number(d.slice(5, 7)) - 1].slice(0, 3)} ${Number(d.slice(8))}, ${d.slice(0, 4)}`, old = ageDays(d) > 120;
+  const date = `${V.months[Number(d.slice(5, 7)) - 1].slice(0, 3)} ${Number(d.slice(8))}, ${d.slice(0, 4)}`, old = ageDays(d) > OLD_REPORT_DAYS;
   return fill(b.tested_on ? (old ? V.testedOld : V.tested) : (old ? V.reportDatedOld : V.reportDated), { date });
 }
 const expectCard = (V, e) => ({
@@ -758,7 +759,7 @@ try {
       same(cards.map(({ bar, ...k }) => k), want.ranked.map(e => expectCard(S.default, e))), differs(cards.map(({ bar, ...k }) => k), want.ranked.map(e => expectCard(S.default, e))));
     const note = await page.evaluate(() => { const n = document.querySelector('nose-matches').shadowRoot.querySelector('.nm-oldnote'); return n && [n.hidden, n.textContent]; });
     check('rail: one sentence under the cards about older reports, shown while a card says "older report"',
-      same(note, [!cards.some(k => k.tested && k.tested.endsWith('· older report')), 'Older report: more than 120 days old. The batch may smell different now.']), JSON.stringify(note));
+      same(note, [!cards.some(k => k.tested && k.tested.endsWith('· older report')), `Older report: more than ${OLD_REPORT_DAYS} days old. The batch may smell different now.`]), JSON.stringify(note));
     check('rail: at most twelve cards, the palate built from this category\'s purchases only - suggestions across forms stay off',
       cards.length === 12 && want.palate.basis.used.every(u => u.batch.category === 'flower') && want.palate.basis.used.length === 3);
     check('rail: every profile is js/aroma-bar\'s desk, a canvas with the six names under it, saying aloud what renderBar() says for that batch', same(cards.map(k => k.bar), bars),
