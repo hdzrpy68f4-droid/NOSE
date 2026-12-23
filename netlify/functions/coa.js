@@ -70,7 +70,8 @@
 
 import report from './lib/read-report.js';
 import archive from './lib/archive.js';
-import { json } from '../lib/http.js';
+import receipts from './lib/vote-receipts.js';
+import { json, within } from '../lib/http.js';
 
 const { readReport, STAGES } = report;
 const { ARCHIVE_DEADLINE_MS } = archive.ARCHIVE_LIMITS;
@@ -80,6 +81,25 @@ const FAILED = 'The report reader failed. Try again, or enter the values manuall
 /* The one line a failure logs: nothing of the request or of the error, so
    it can never carry a link, a fingerprint or anything about the person. */
 const FAILED_LINE = 'coa: the report reader failed - a fixed 500 sent, no detail logged';
+
+/* A scan receipt (lib/vote-receipts.js): what ties a later vote to this
+   reading. Production only, as the archive is, and only for a usable reading.
+   It is handed what was read, never the request. A receipt that cannot be
+   kept costs the person nothing: the reply goes without one. */
+const RECEIPT_MS = 1000;
+const RECEIPT_LINE = 'coa: no scan receipt could be kept - reply unaffected';
+async function receiptFor(read, deadline){
+  if (!archive.archiveOn() || read.stage === STAGES.unsafe || read.stage === STAGES.refused) return null;
+  const ms = Math.min(RECEIPT_MS, deadline - Date.now());   // never later than the archive may be
+  if (ms <= 0) return null;
+  try {
+    const { lab, batch, labId } = read.output;
+    return await within(receipts.issue(receipts.open(), { lab, batch, labId, text: read.text }), ms);
+  } catch {
+    console.error(RECEIPT_LINE);
+    return null;
+  }
+}
 
 /* Every JSON reply carries three headers: http.js's json() gives
    Content-Type: application/json and Cache-Control: no-store, and this adds
@@ -119,6 +139,7 @@ async function reply(request, archiveDeadline){
      comes before the archive has finished or given up; bounded, so it can
      never be what makes a reply late. Handed what was read, never the
      request. */
+  const receiptMade = receiptFor(read, archiveDeadline);   // beside the archive, not after it; never rejects
   if (archive.archiveOn())
     await archive.archiveScan(read.buffer, read.finalUrl, read.text, result, archiveDeadline);
 
@@ -142,6 +163,8 @@ async function reply(request, archiveDeadline){
       manualEntry: true
     }, 422, NOSNIFF);
   }
+
+  const voteReceipt = await receiptMade;
 
   /* A successful read still returns coverage and unmapped compounds. The
      fingerprint may rest on a partial panel — several labs publish only a top
@@ -183,7 +206,9 @@ async function reply(request, archiveDeadline){
     freshnessApplies: result.freshnessApplies,
     layout: result.layout,
     source: read.finalUrl,
-    viaPage: read.viaPage
+    viaPage: read.viaPage,
+    /* { receipt, batch }, or no field at all. */
+    ...(voteReceipt ? { voteReceipt } : {})
   }, 200, NOSNIFF);
 }
 
