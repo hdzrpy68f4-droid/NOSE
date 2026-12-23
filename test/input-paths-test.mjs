@@ -172,7 +172,7 @@ const AGE_NOTE = 'A report describes the jar on test day. Terpenes keep evaporat
    report's own day and a harvest day have no label (2026-12-23). */
 const { FRESH_REPORT_DAYS } = require(path.join(ROOT, 'js', fs.readdirSync(path.join(ROOT, 'js')).find(f => /^aroma-bar\.[0-9a-f]{8}\.js$/.test(f))));
 const UNKNOWN = ['Tested', 'unknown — NOSE could not read a test date on this report'];
-const ago = (days, text) => ['Tested', text + (days < FRESH_REPORT_DAYS ? ' · fresh' : '')];
+const ago = (days, text) => ['Tested', text + (days < FRESH_REPORT_DAYS ? ' Fresh' : '')];
 /* n days before the frozen today, as an ISO day and as the row reads */
 const back = n => new Date(Date.UTC(2026, 9, 14) - n * 86400000);
 const isoBack = n => back(n).toISOString().slice(0, 10);
@@ -200,11 +200,11 @@ const DATED = [
   { name: 'MTL-FLW-002 with a recent report day and no test date: never fresh', fixture: 'MTL-FLW-002', set: { testedOn: null, reportOn: '2026-10-04' },
     row: ['Report dated', 'Oct 4, 2026 · 10 days ago'] },
   { name: 'MTL-FLW-002 tested today', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-14' },
-    row: ['Tested', 'Oct 14, 2026 · today · fresh'] },
+    row: ['Tested', 'Oct 14, 2026 · today Fresh'] },
   { name: 'MTL-FLW-002 tested yesterday', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-13' },
-    row: ['Tested', 'Oct 13, 2026 · 1 day ago · fresh'] },
+    row: ['Tested', 'Oct 13, 2026 · 1 day ago Fresh'] },
   { name: 'MTL-FLW-002 tested on the UTC today', fixture: 'MTL-FLW-002', set: { testedOn: '2026-10-15' },
-    row: ['Tested', 'Oct 15, 2026'] }
+    row: ['Tested', 'Oct 15, 2026 Fresh'] }
 ];
 const FILES = [FIXTURES.plain, FIXTURES.warned, NOVEL_BASE, FIXTURES.refused,
   ...new Set([...FRESHNESS, ...DATED].map(c => c.fixture.split(':')[0]))];
@@ -828,7 +828,7 @@ try {
   const allRows = () => page.evaluate(() => [...document.querySelectorAll('#coaConfirmMeta dt')].map(dt => {
     const dd = dt.nextElementSibling;
     const note = dd && dd.querySelector('#coaConfirmAgeNote');
-    return [dt.textContent, dd ? (note ? dd.firstChild.nodeValue : dd.textContent) : null, note ? note.textContent : null];
+    return [dt.textContent, dd ? (note ? dd.textContent.slice(0, -note.textContent.length) : dd.textContent) : null, note ? note.textContent : null];
   }));
   for (const c of DATED) {
     await readLink(c);

@@ -478,7 +478,8 @@
          line; any other jar without a day NOSE can read says so. */
       const found=testDate(b), isSample=PROFILES.some(p=>p.id===b.id);
       const dateLine=document.getElementById('resultDate');
-      dateLine.textContent=isSample?'':found?`${found.label} ${testDayText(found)}`:'Test date unknown for this jar';
+      dateLine.textContent=isSample?'':found?`${found.label} ${dayText(found.age)}`:'Test date unknown for this jar';
+      if(!isSample) dateLine.append(...freshTag(found));
       dateLine.hidden=isSample;
       document.getElementById('matchFeedback').hidden=seeded;
       if(seeded) feedbackContext=null; else resetFeedback(score,b);
@@ -692,9 +693,11 @@
       const tested=reportAge(jar.testedOn), dated=tested?null:reportAge(jar.reportOn);
       return tested?{label:'Tested',age:tested}:dated?{label:'Report dated',age:dated}:null;
     }
-    /* Fresh is said of a test date only: a report's own day can be later than its tests. */
-    function testDayText(found){
-      return dayText(found.age)+(found.label==='Tested'&&found.age.fresh?' \u00b7 fresh':'');
+    /* The Fresh tag. Of a test date only: a report's own day can be later than its tests. */
+    function freshTag(found){
+      if(!found||found.label!=='Tested'||!found.age.fresh) return [];
+      const tag=document.createElement('span'); tag.className='fresh-tag'; tag.textContent='Fresh';
+      return [' ',tag];
     }
 
     function renderCoaConfirmation(data,messageId){
@@ -724,8 +727,8 @@
       const harvested=reportAge(data.harvestOn), found=testDate(data);
       rows.splice(rows.findIndex(([label])=>label==='Batch')+1,0,
         ...(harvested?[['Harvested',dayText(harvested)]]:[]),
-        found?[found.label,testDayText(found),AGE_NOTE]:['Tested',NO_TEST_DATE]);
-      rows.forEach(([label,value,note,link])=>{
+        found?[found.label,dayText(found.age),AGE_NOTE,null,freshTag(found)]:['Tested',NO_TEST_DATE]);
+      rows.forEach(([label,value,note,link,tag])=>{
         const dt=document.createElement('dt'); dt.textContent=label;
         const dd=document.createElement('dd');
         const at=link?value.lastIndexOf(link.text):-1;
@@ -736,6 +739,7 @@
           a.setAttribute('aria-label',`${link.text}, opens in a new tab`);
           dd.append(...[value.slice(0,at),a,value.slice(at+link.text.length)].filter(part=>part!==''));
         }
+        if(tag) dd.append(...tag);
         /* The note sits under its row, in the row's own cell, in the card's
            muted small type. Set through the style property, as the family
            panels above do: the CSP's style-src 'self' does not block it. */

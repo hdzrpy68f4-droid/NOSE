@@ -60,7 +60,7 @@ vm.runInNewContext(changed, { self: page, Intl, Date, Math, Object, Number, cons
 check(`changed to ${N + 80} in its one line, the edge moves with it`,
   [back(N + 79), back(N + 80)].map(d => { const a = page.NoseBar.reportAge(d, noon); return [a.days, a.fresh]; }), [[N + 79, true], [N + 80, false]]);
 const strings = require(file('b2b-strings'));
-check('no store sees the words "older report", in either variant', [strings.default, strings.florida].map(v => /older report/i.test(JSON.stringify(v))), [false, false]);
+check('no store sees the words "older report", and both variants have the Fresh tag', [strings.default, strings.florida].map(v => /older report/i.test(JSON.stringify(v)) || v.fresh !== 'Fresh'), [false, false]);
 check('the number lives in no other file', ['nose', 'b2b-widget', 'b2b-strings'].filter(s => /\b\d+ days old|four months|FRESH_REPORT_DAYS\s*=/.test(fs.readFileSync(file(s), 'utf8'))), []);
 
 console.log(failures ? `\nreport-age: ${failures} FAILED` : 'report-age clean');

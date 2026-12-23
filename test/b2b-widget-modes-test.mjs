@@ -162,7 +162,8 @@ const DEMO = JSON.parse(committed);
 const extra = fields => Object.fromEntries(FEED_FIELDS.map(f => [f, fields[f] === undefined ? null : fields[f]]));
 const FEED = {
   store: { ...DEMO.store },
-  batches: [...DEMO.batches,
+  /* every other test date is a month ago, so the Fresh tag is on some rows whatever day this runs */
+  batches: [...DEMO.batches.map((b, i) => (b.tested_on && i % 2 ? { ...b, tested_on: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10) } : b)),
     extra({ batch_id: 'T-PRE-NULL', product_id: 'T-150', list_position: 40, category: 'pre-roll', route: 'smoking', name: 'Unread Pre-Roll', in_stock: true, usable: null })]
 };
 /* The same feed with every batch's THC and CBD figures set, under a key of its own, for group 10. */
@@ -536,6 +537,14 @@ async function group1() {
     ck(g, 'one console line says a colour was adjusted', c.warnings.filter(w => w === ADJUSTED).length === 1, JSON.stringify(c.warnings));
     await finish(c, g, 'failing text', 1);
   }
+  /* the Fresh tag's green on grounds where neither green reads as it is, and on dark */
+  for (const [ground, ink] of [['#777777', '#ffffff'], ['#5FE08C', '#000000'], ['#0B7A3B', '#ffffff'], ['#0E1410', '#F4F1EA'], ['#F4F1EA', '#1A241E']]) {
+    const c = await open(`g1 fresh on ${ground}`, { css: `body{color:${ink};background:${ground}}`, widgets: [RAIL(NATIVE)] });
+    await wait(c.page, 0, '.nm-card');
+    const tags = (await T(c.page, 'pairs', 0)).filter(p => p.text === 'Fresh');
+    ck(g, `Fresh on a ${ground} page passes AA by the test's own ratio`, tags.length > 0 && !failingPairs(tags).length, JSON.stringify([tags.length, failingPairs(tags)]));
+    await c.context.close();
+  }
   /* 2: two widgets, still one line */
   {
     const c = await open('g1 two widgets', { css: 'body{color:#777777;background:#ffffff}', widgets: [RAIL(NATIVE), CONSENT(NATIVE)] });
@@ -611,7 +620,7 @@ async function group1() {
 const EVIL_CSS = 'body{color:#222222;background:#ffffff;font-family:"Page Marker Sans",sans-serif}'
   + 'nose-matches{--nose-accent:#1a5c2e;--nose-surface:#eeeeee;--nose-radius:20px;--nose-gap:18px;'
   + '--nose-evil:#ff0000;--nm-ink:#ff00ff;--nm-surface:#00ffff;--nm-green:#ffff00;--nm-ground:#ff8800;'
-  + '--nmi-accent:#00ff00;--nmi-radius:0px;--nmi-surface:#0000ff;--nmi-gap:30px;--nmi-on-accent:#ff00aa}';
+  + '--nmi-accent:#00ff00;--nmi-radius:0px;--nmi-surface:#0000ff;--nmi-gap:30px;--nmi-on-accent:#ff00aa;--nmi-fresh:#ff00aa;--nm-fresh:#ff00aa}';
 const EVIL_RGB = ['rgb(255, 0, 0)', 'rgb(255, 0, 255)', 'rgb(0, 255, 255)', 'rgb(255, 255, 0)', 'rgb(255, 136, 0)', 'rgb(0, 255, 0)', 'rgb(0, 0, 255)', 'rgb(255, 0, 170)'];
 const CARD = ['borderTopLeftRadius', 'paddingTop', 'backgroundColor'];
 const lookOf = async (page, rail, consent) => {
@@ -620,7 +629,7 @@ const lookOf = async (page, rail, consent) => {
   const btn = await T(page, 'computed', consent, '.nm-primary', ['backgroundColor', 'color']);
   return { radius: card.borderTopLeftRadius, pad: card.paddingTop, surface: card.backgroundColor, gap: list.columnGap, fill: btn.backgroundColor, ink: btn.color };
 };
-const ALLOWED_PROPS = new Set(['color', '--nmi-accent', '--nmi-on-accent', '--nmi-surface', '--nmi-radius', '--nmi-gap', '--nl-bg']);
+const ALLOWED_PROPS = new Set(['color', '--nmi-accent', '--nmi-on-accent', '--nmi-surface', '--nmi-fresh', '--nmi-radius', '--nmi-gap', '--nl-bg']);
 const ALLOWED_VALUE = /^(?:rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)|#[0-9a-f]{6}|\d{1,2}(?:\.\d{1,2})?px)$/;
 let launcherSheetClean = null;   // the discreet launcher's sheet on the page with valid tokens, to compare with the hostile page's
 async function sheetsAreClean(c, g, what, markers, widgets) {
@@ -1074,10 +1083,12 @@ async function group8() {
       /* The test date (2026-12-22): on every row with a match, and nothing calls a report old (2026-12-23). */
       const dates = await page.evaluate(() => {
         const r = window.__t.root(0);
-        return { rows: r.querySelectorAll('.nm-match').length, dated: [...r.querySelectorAll('.nm-head .nm-tested')].map(x => x.textContent), old: /older report/i.test(r.textContent) };
+        return { rows: r.querySelectorAll('.nm-match').length, dated: [...r.querySelectorAll('.nm-head .nm-tested')].map(x => x.textContent), old: /older report/i.test(r.textContent),
+                 fresh: [...r.querySelectorAll('.nm-fresh')].map(x => [x.textContent, getComputedStyle(x).fontWeight, getComputedStyle(x).color === getComputedStyle(x.parentElement).color]) };
       });
-      ck(g, `${label}: every row with a match has its test date, and none is called old`,
-        dates.rows > 0 && dates.dated.length === dates.rows && !dates.old, JSON.stringify(dates));
+      ck(g, `${label}: every row with a match has its test date, none is called old, and Fresh is bold in a colour of its own`,
+        dates.rows > 0 && dates.dated.length === dates.rows && !dates.old
+          && dates.fresh.length > 0 && dates.fresh.every(f => same(f, ['Fresh', '800', false])), JSON.stringify(dates));
     }
     await finish(c, g, label, 0);
   }

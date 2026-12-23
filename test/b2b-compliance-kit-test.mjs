@@ -369,7 +369,7 @@ if (fs.existsSync(AK)) {
   check('...each Florida string\'s "Shown in" is exactly the screens where it is seen or read aloud - not one where it sits in a closed list',
     floridaKeys.every(k => listed.get(k) === shownOn(k)), JSON.stringify(floridaKeys.filter(k => listed.get(k) !== shownOn(k)).map(k => [k, listed.get(k), shownOn(k)])));
   /* Which of these a card shows depends on how old the test store's reports are on the day the test runs (2026-12-22). */
-  const BY_AGE = ['tested', 'testedFresh', 'reportDated', 'testedUnknown'];
+  const BY_AGE = ['tested', 'fresh', 'reportDated', 'testedUnknown'];
   check('...with the test store, those are the sold-out panel\'s two messages, THC not listed, one other order item, and the two place strings, seen only inside the match line',
     JSON.stringify(notRendered.filter(k => !BY_AGE.includes(k)).sort()) === JSON.stringify(['notUsedOthersOne', 'placeFirst', 'placeNth', 'soldOutNoPanel', 'soldOutNone', 'thcMissing']), JSON.stringify(notRendered));
   check('...the strings in the closed list of screen 02 are said to be there, and shown on screen 06 once it is opened',

@@ -30,6 +30,7 @@
   --nm-on-green: #FFFFFF;
   --nm-green-hover: #214A33;
   --nm-focus: rgba(47, 97, 68, .55);
+  --nm-fresh: #0B7A3B;
   /* The status colours are set here, on the widget's own root, so a page's custom property of the same name cannot recolour them; .nm-ondark below overrides them on a dark ground. */
   --nm-band-strong: #2F6144;
   --nm-band-good: #587F6B;
@@ -55,6 +56,7 @@
   --nm-on-green: #0E1410;
   --nm-green-hover: #FFFFFF;
   --nm-focus: rgba(244, 241, 234, .6);
+  --nm-fresh: #5FE08C;
 }
 
 .nm-title { margin: 0 0 10px; font-family: "NOSE Fraunces", Fraunces, Georgia, serif; font-size: 1.375em; font-weight: 400; line-height: 1.2; letter-spacing: -.01em; }
@@ -141,7 +143,8 @@
 :host([theme="dark"]) .nm:not(.nm-native) .nm-match[data-band="Low"]::before { background: #8C847A; }
 .nm-nopanel { margin: 2px 0 0; font-size: .8125em; color: var(--nm-muted); }
 .nm-tested { margin: 0; font-size: .75em; line-height: 1.35; color: var(--nm-muted); }
-.nm-tested[data-fresh] { font-weight: 600; }
+/* a recent test date's tag: the word says it, the green only makes it easy to find */
+.nm-fresh { margin-left: 3px; font-size: 1.1em; font-weight: 800; line-height: 1; color: var(--nm-fresh); }
 .nm-facts {
   margin: 0;
   font: .75em/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -239,6 +242,7 @@
   --nm-green: var(--nmi-accent, currentColor);
   --nm-green-hover: var(--nm-green);
   --nm-focus: currentColor;
+  --nm-fresh: var(--nmi-fresh, currentColor);
   --nm-gap: var(--nmi-gap, 12px);
   --nm-radius: var(--nmi-radius, 6px);
 }

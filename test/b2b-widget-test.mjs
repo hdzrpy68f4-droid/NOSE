@@ -233,7 +233,7 @@ function testedText(V, b) {
   const d = b.tested_on || b.report_on;
   if (!d) return V.testedUnknown;
   const date = `${V.months[Number(d.slice(5, 7)) - 1].slice(0, 3)} ${Number(d.slice(8))}, ${d.slice(0, 4)}`;
-  return fill(b.tested_on ? (ageDays(d) < FRESH_REPORT_DAYS ? V.testedFresh : V.tested) : V.reportDated, { date });
+  return fill(b.tested_on ? V.tested : V.reportDated, { date }) + (b.tested_on && ageDays(d) < FRESH_REPORT_DAYS ? ` ${V.fresh}` : '');
 }
 const expectCard = (V, e) => ({
   name: e.batch.name, href: httpsOnly(e.batch.product_url), brand: e.batch.brand || null,

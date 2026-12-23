@@ -105,7 +105,7 @@
      and the stylesheet are. Read once, while the script runs. */
   const SCRIPT = document.currentScript && document.currentScript.src;
   const ORIGIN = SCRIPT ? new URL(SCRIPT).origin : null;
-  const STYLESHEET = '/css/b2b-widget.037c17ee.css';
+  const STYLESHEET = '/css/b2b-widget.642e0de3.css';
   /* null on NOSE's own site; a pinned release names its stylesheet's sha384 here. */
   const STYLESHEET_INTEGRITY = null;
   /* b2b-release: shadow module */
@@ -289,7 +289,7 @@
     let text = (parseColor(cs.color) || [0, 0, 0, 1]).slice(0, 3);
     let changed = false;
     const o = withTokens ? offered(host) : {};
-    const out = { bg: toHex(bg), dark: luminance(bg) < 0.179, text: null, accent: null, onAccent: null, surface: null, radius: o.radius || null, gap: o.gap || null };
+    const out = { bg: toHex(bg), dark: luminance(bg) < 0.179, text: null, accent: null, onAccent: null, surface: null, fresh: null, radius: o.radius || null, gap: o.gap || null };
     if (contrast(text, bg) < AA.body) {
       text = parseColor(nearestSafe(text, bg, AA.body));
       out.text = toHex(text); changed = true;
@@ -299,6 +299,10 @@
       if (contrast(s, text) < AA.body) { s = nearestSafe(s, text, AA.body); changed = true; }
       out.surface = s;
     }
+    /* the green of a recent test date's tag: the bright one on a dark ground, the deep one on a
+       light one, moved in lightness only where neither reads (4.5) */
+    const under = out.surface || out.bg;
+    out.fresh = nearestSafe(luminance(parseColor(under)) < 0.179 ? '#5FE08C' : '#0B7A3B', under, AA.body);
     if (o.accent) {
       let a = o.accent;
       if (contrast(a, bg) < AA.ui) { a = nearestSafe(a, bg, AA.ui); changed = true; }
@@ -499,8 +503,8 @@
     const line = node('p', 'nm-tested');
     if (!age) { line.textContent = S.testedUnknown; return line; }
     const date = `${S.months[age.month].slice(0, 3)} ${age.day}, ${age.year}`;
-    line.textContent = fill(tested ? (tested.fresh ? S.testedFresh : S.tested) : S.reportDated, { date });
-    if (tested && tested.fresh) line.dataset.fresh = 'true';
+    line.textContent = fill(tested ? S.tested : S.reportDated, { date });
+    if (tested && tested.fresh) line.append(' ', node('span', 'nm-fresh', S.fresh));
     return line;
   }
 
@@ -914,6 +918,7 @@
       if (l.dark) v.classList.add('nm-ondark');
       if (l.accent) { d += decl('--nmi-accent', l.accent) + decl('--nmi-on-accent', l.onAccent); v.classList.add('nm-accented'); }
       if (l.surface) { d += decl('--nmi-surface', l.surface); v.classList.add('nm-surfaced'); }
+      d += decl('--nmi-fresh', l.fresh);
       d += decl('--nmi-radius', l.radius) + decl('--nmi-gap', l.gap);
       this._dyn.view = d ? '.nm.nm-native{' + d + '}' : '';
       this._flush();

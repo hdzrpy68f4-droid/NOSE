@@ -136,7 +136,7 @@ const WHEN = Object.freeze({
   placeNth: 'in the match line of every later card: its place among them',
   noPanel: 'a card of a batch with no terpene panel available, in place of a match and a bar',
   tested: 'each card with a match: the day the lab finished testing the batch, as its lab report prints it',
-  testedFresh: 'the same line, when that day is fewer days ago than FRESH_REPORT_DAYS in js/aroma-bar',
+  fresh: 'beside that day, when it is fewer days ago than FRESH_REPORT_DAYS in js/aroma-bar',
   reportDated: 'the same line, when the report prints no test date but the day it is dated',
   testedUnknown: 'the same line, when NOSE can read neither day on the report',
   thc: 'each card: the catalog\'s THC figure',
@@ -444,6 +444,7 @@ function stringsInPage({ HIDDEN_SHOWN, HIDDEN_READ }) {
     if (el.closest('.nm-match')) return `${pre}match`;
     if (el.closest('.nm-nopanel')) return `${pre}in place of a match and a bar`;
     if (el.closest('.nm-facts')) return `${pre}THC and CBD`;
+    if (el.closest('.nm-fresh')) return `${pre}beside the test date`;
     if (el.closest('.nm-tested')) return `${pre}test date`;
     if (el.closest('.nm-cards')) return 'the list of cards';
     if (el.closest('.nm-basis summary')) return 'the line that opens what it is based on';
