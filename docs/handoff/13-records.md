@@ -6881,6 +6881,17 @@ A review of the whole tree found replies that claimed more than had happened whe
 - `semver` 7.8.5 to 7.8.6 in the lockfile (GHSA-rfgr-cjwv-66j6).
 - Tests: `accounts-test`, `b2b-endpoints-test`, and `input-paths-test` for the jars and the account page's log-out messages.
 
+### Signing in, tested in a browser, 2026-12-22
+
+The owner checked sign-in by hand after each change, on two devices. `test/sign-in-e2e-test.mjs` (gate `sign-in e2e`, so CI runs it on every pull request, in Chromium, WebKit and Firefox) now does those checks: a "device" is a browser context, on the built pages with the real account functions.
+
+- **What it checks.** "Log out" ends one device only; "Log out on every device" ends the other, which still holds its cookie, and nobody else; signing back in on a browser with no jars loads the palate jar for jar. Sign-up and reset by emailed code: wrong, used and expired codes refused, a newer one works, a reset signs every device out. The limits: 9th sign-in in 15 minutes, 6th sign-up, 4th reset email and 6th code try in an hour, each stopped by NOSE before Supabase is asked.
+- **How.** `test/lib/sign-in-targets.js` serves `dist/` with its `_headers` over HTTPS on 127.0.0.1 (the session cookie is `Secure`; the certificate is made by `openssl` for the run and deleted), with Blobs in memory and `test/lib/fake-supabase.js` for Supabase, whose mailbox gives the codes. That stand-in gained `GET /admin/users/<id>`, which `auth-me` reads, and mints a sign-up code for an address not yet confirmed, as GoTrue's `internal/api/mail.go` does (read 2026-12-22).
+- **It can fail.** In a throwaway copy, seven faults were put in: the all-devices sweep, the code count, the palate read, the sign-in, sign-up and reset limits, and the cookie's HttpOnly. Each turned its own check red.
+- **Not covered:** Supabase itself, its dashboard settings and templates, whether an email arrives, and Netlify's limit per IP address.
+- **A staging site.** `NOSE_E2E_URL`, `SBCHECK_URL` and `SBCHECK_SERVICE_KEY` point the same test at one; with `NOSE_E2E_EMAIL`, a mailbox of the owner's, sign-up and reset run too (they send real email). Before any request it refuses the live site, a host not called staging, and `SBCHECK_URL` naming either live project. It cannot see which project the site itself uses, so the first scenario signs in only with accounts made in `SBCHECK_URL`'s project, and the run stops there if that fails: tried with two stand-ins, the site's own got no sign-up and no email. It deletes the Supabase accounts it makes, not their session, palate and count records in the site's Blobs. Expired codes and limits are skipped, by name.
+- **Blobs are shared by every deploy of one Netlify site** (Netlify's docs, `getStore`, read 2026-12-22): a staging deploy of the live site would share its sessions, palates and counts. A staging site needs to be a Netlify site of its own.
+
 ### Verified votes, 2026-12-22
 
 A vote in the app can be tied to a lab report this server read. The owner chose the anonymous form on 2026-12-22: no sign-in, no account and no cookie read, so the promises in the privacy page's match feedback section stand.
@@ -6925,6 +6936,25 @@ A new shopper on /app picks one to three aroma families and sees a match before 
 - **No vote, no analytics.** `#matchFeedback` is hidden and `feedbackContext` is null while the picks stand in, so `sendFeedback()` returns at once. The picks are in no request. The dispensary widget and its votes do not read this key: they run on a store's own origin.
 - **Test**: `input-paths-test`, "starter picks", which holds the first real jar's whole result equal to the one a shopper with no picks gets, and reads every request, the export file and the account copy.
 
+### Several batches of one strain, 2026-12-22
+
+The lab report matters more than the name, so a strain can now hold several batches. No database is involved: saved jars live in the browser (`nose-palate-v1`), with an optional account copy in Netlify Blobs.
+
+- **A saved jar is one batch.** The list, its key and its four fields (`id`, `name`, `subtitle`, `terps`) are unchanged. A jar gained optional fields, under the `/api/coa` reply's names: `lab`, `labId`, `batch`, `testedOn`, `reportOn`, `source` (the report's address) and `liked`. The harvest day is not kept, as it is not a test date. Manual has an optional batch number and test date.
+- **A strain is a heading, worked out when drawn** (`strainGroups()` in `js/nose`): same name, ignoring case and spaces. It never scores. Batches run by test day, or report day without one, oldest first, then those with neither.
+- **What differs** is said against the batch above: the largest three differences in family share, in points, from the shares the bars draw. When the labs differ or one is not named, a line says part of a difference can come from the lab.
+- **The palate is the liked batches**, each counted once, through `averageProfiles()` unchanged. Only `liked: false` leaves it. So a strain with three liked batches weighs three times one with a single batch. With no batch liked, the starter picks stand in if the shopper made any, or else the sample, as when nothing is saved (the owner, 2026-12-23). The picks' line shows then, so they can be changed; a shopper with no picks is not shown the picker again.
+- **The thumb is not the vote** under a result. It stays in the browser (and the account copy, when saved); no vote carries it.
+- **One report is saved once** (`sameReport()`): the same lab and lab ID; without an ID, the same lab, batch and every value. In the fixtures, 65 reports print a lab ID and none repeats.
+- **The account copy gained** `liked`, `lab`, `labId`, `batch`, `testedOn` and `reportOn` (`accountCopy()` and `palate-sync.js`, the same list; the privacy page names them). Without `liked`, a batch marked down would come back liked. The product form and the report's address are not sent.
+
+**Moving existing jars.** Nothing is rewritten. A jar saved before today is already one batch, and with no `liked` it counts, so palates and scores do not move (`batch-history-test` compares them bit for bit). A stored jar changes only when its thumb is pressed. Two old jars with one name show as two batches of one strain.
+
+**Rollback.** Revert the merge commit and let the gates deploy it. No data step is needed: the older code reads the same list, ignores the new fields and writes them back when it saves, so redeploying this restores them. Two effects while rolled back: batches with a thumbs down count in the palate again, and **Save to account** keeps only the four old fields, so an account copy made then loses its thumbs, batch numbers and dates. The browser's own list keeps them.
+
+- Tests: `batch-history-test` (new gate), `accounts-test` for the account copy, `input-paths-test` for the screen.
+- **Not checked**: a real phone; a real account.
+
 ### The test date and fresh reports, 2026-12-22
 
 The parser has read the test date since 2026-10-14 and no parser, database or function changed here: this is what the pages show. On the corpus 100 of 106 fixtures carry `testedOn`; of the 103 accepted, the two TerpLife reports show their report day instead and `MTL-FLW-011` alone is unknown.
@@ -6939,7 +6969,7 @@ test/report-age-test.js  a new gate; input-paths-test and b2b-widget-test extend
 ```
 
 - **The card.** The test date always has a row; a harvest day has its own above it. Before, a harvest day hid the test date, on most Kaycha jars. A harvest day never stands in for the test date and is never called fresh. No readable date reads "unknown".
-- **The result.** The compared jar's test date, under the score. The two days are kept with a jar in this browser, beside `form` and never in `terps`. A sample jar has no report and shows no line. A jar typed by hand, saved before this, or restored from an account copy (`palate-sync` keeps four fields) reads "Test date unknown for this jar".
+- **The result.** The compared jar's test date, under the score. The two days are kept with a jar in this browser, beside `form` and never in `terps`. A sample jar has no report and shows no line. A jar typed by hand with no date, or saved before this, reads "Test date unknown for this jar".
 - **The widget.** Each card with a match has the date, with "fresh" beside it when it is. The compact list has a height limit: there the date sits on the name's line, which adds nothing at 1280px. On a 390px phone the date needs a line of its own: 289 to 328px in NOSE's own look, and 249 to 289px in the native look under Windows' system font. Native takes the page's font: under a wide one it stood at about 300 already and is about 340 now (CI's Linux font showed it). So both phone limits in `b2b-widget-modes-test` went from 300 (310 with both figures) to 345. Nothing is ranked or left out by age. A store sees this only in a release published after it.
 - **Fresh is said, old is not (2026-12-23).** The first version called a report past 120 days an "older report", with a box in the app and a line under the widget's cards. The owner chose to show what is fresh and leave the rest unlabelled: a dispensary would not want the warning on its shelf. The date itself always shows, whatever its age. The tag is bold and green, at the owner's ask: `#5FE08C` on dark, `#0B7A3B` on light, and in a native widget moved in lightness until it reads at 4.5:1 on the store's own ground (`resolveLook()`). Only a test date is called fresh, never a report's own day, which can be later than its tests.
 - **120 days, and why.** In the storage study the learn pages cite (Milay et al., 2020; §4), terpenoids in dried flower fell on average by more than half within four months. That is an average over compounds and conditions, for stored dried flower: it picks a day to stop saying fresh, and does not say what one jar kept or lost. Fresh is FEWER than 120 days since the test. It says nothing about the harvest day. To change it, edit `FRESH_REPORT_DAYS` and run `build.sh`; the tests read it from the bundle, so any whole number from 14 to 730 passes the gates.

@@ -191,10 +191,6 @@ promise that NOSE keeps nothing.
   report day, if it prints one the parser reads, or listed as undated.
   TerpLife's finish day is in `report_on`, not `tested_on`, by choice: a
   question about when labs finished reads `coalesce(tested_on, report_on)`.
-- **The test date is not in an account's copy of a palate** (2026-12-22):
-  `palate-sync.js` keeps four fields of a jar, so a restored jar reads "Test
-  date unknown". Keeping it is a change to what an account stores, so the
-  privacy page comes first.
 - **The widget's test-date line reaches no store until a new release is
   published**, and the pictures on /dispensaries/ predate it (2026-12-22).
 - **The date row's note was watched in Chromium only**, at 1280 and 390 px.
@@ -319,6 +315,9 @@ schema comment if wanted.
   (the owner, 2026-12-08), so `/verify` with type `signup` is right. Not seen
   either: an email with the new subject (13-records, "The emails lead with the
   code").
+- **`sign-in-e2e-test.mjs` has not run against a real staging site** (13-records,
+  "Signing in, tested in a browser"): only against the local stand-in, which is
+  not Supabase. The staging site must be a Netlify site of its own.
 - **Two real scans have no PDF** (documents #3 and #184, found 2026-11-19 by
   `export-candidate.js --real`): kept before PDFs were, or their PDF write
   failed. Neither can be checked by hand or become a fixture unless its jar

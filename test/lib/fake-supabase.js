@@ -84,7 +84,7 @@ function createFake(options = {}) {
   const authErr = (res, status, error_code, msg, extra = {}) => send(res, status, { code: status, error_code, msg, ...extra });
 
   const newUser = (email, password, confirmed) => {
-    const u = { id: crypto.randomUUID(), email, password, confirmed, confirmation: null, recovery: null };
+    const u = { id: crypto.randomUUID(), email, password, confirmed, confirmation: null, recovery: null, createdAt: new Date(now()).toISOString(), meta: {}, appMeta: {} };
     users.set(email, u);
     return u;
   };
@@ -270,6 +270,7 @@ function createFake(options = {}) {
       return send(res, 200, { id: held.id, email });
     }
     const u = newUser(email, b.password, cfg.autoconfirm);
+    if (b.data && typeof b.data === 'object') u.meta = { ...b.data };
     if (cfg.autoconfirm) return send(res, 200, sessionJson(u, makeSession(u)));
     issue(u, 'signup', { checkInterval: false });
     return send(res, 200, { id: u.id, email, confirmation_sent_at: new Date(now()).toISOString() });
@@ -311,9 +312,10 @@ function createFake(options = {}) {
       const b = body || {};
       const email = String(b.email || '').toLowerCase();
       if (b.type === 'signup') {
-        if (users.has(email)) return authErr(res, 422, 'email_exists', 'A user with this email address has already been registered');
+        const held = users.get(email);
+        if (held && held.confirmed) return authErr(res, 422, 'email_exists', 'A user with this email address has already been registered');
         if (typeof b.password !== 'string') return authErr(res, 400, 'validation_failed', 'password required');
-        const u = newUser(email, b.password, false);
+        const u = held || newUser(email, b.password, false);
         const t = issue(u, 'signup', { checkInterval: false, emailIt: false });
         minted.push({ type: 'signup', email, ...t });
         return send(res, 200, { id: u.id, email, action_link: `${base}/auth/v1/verify?token=${t.hash}&type=signup`, email_otp: t.code, hashed_token: t.hash, verification_type: 'signup', redirect_to: cfg.siteUrl });
@@ -335,6 +337,12 @@ function createFake(options = {}) {
       return send(res, 200, { id: u.id, email });
     }
     const m = /^\/auth\/v1\/admin\/users\/([^/]+)$/.exec(path);
+    /* What auth-me.js reads: GoTrue's user object. */
+    if (m && method === 'GET') {
+      const u = [...users.values()].find(x => x.id === m[1]);
+      if (!u) return authErr(res, 404, 'user_not_found', 'User not found');
+      return send(res, 200, { id: u.id, email: u.email, created_at: u.createdAt, user_metadata: u.meta, app_metadata: u.appMeta });
+    }
     if (m && method === 'DELETE') {
       for (const [e, u] of users) if (u.id === m[1]) users.delete(e);
       return send(res, 200, {});
