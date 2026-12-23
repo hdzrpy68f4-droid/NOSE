@@ -1056,8 +1056,10 @@ try {
        different compounds, so the stored list says which one is left. */
     const storedJars = () => p.evaluate(() => JSON.parse(localStorage.getItem('nose-palate-v1') || '[]'));
     const jarCount = n => p.waitForFunction(k => document.querySelectorAll('#savedPalateList .saved-item').length === k, n);
-    const removeJar = async (nth, left) => { await p.click('#savedPalateList .saved-item:nth-child(' + nth + ') .saved-item-remove'); await jarCount(left); };
-    const clearJars = async () => { while (await p.locator('#savedPalateList .saved-item').count()) await p.locator('#savedPalateList .saved-item-remove').first().click(); await jarCount(0); };
+    /* Same-name jars are batches of one strain since 2026-12-22, inside a closed heading: opened first. */
+    const openStrains = () => p.$$eval('#savedPalateList details', ds => ds.forEach(d => { d.open = true; }));
+    const removeJar = async (nth, left) => { await openStrains(); await p.locator('#savedPalateList .saved-item').nth(nth - 1).locator('.saved-item-remove').click(); await jarCount(left); };
+    const clearJars = async () => { while (await p.locator('#savedPalateList .saved-item').count()) { await openStrains(); await p.locator('#savedPalateList .saved-item-remove').first().click(); } await jarCount(0); };
     const noIds = { name: 'nose-palate.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify({ version: 1, profiles: [
         { name: 'Twin jar', subtitle: '1 measured compounds', terps: { linalool: 0.3 } },
@@ -1098,6 +1100,38 @@ try {
     check('Load from account with id null: Remove on one takes only that jar',
       jars.length === 1 && Object.keys(jars[0].terps).join() === 'linalool', JSON.stringify(jars));
     await clearJars();
+
+    /* Several batches of one strain (since 2026-12-22): one heading, a bar and
+       thumbs for each, the palate the liked ones, and nothing sent. */
+    {
+      const calls = [];
+      const heard = r => { if (r.method() !== 'GET') calls.push(r.url()); };
+      p.on('request', heard);
+      await p.setInputFiles('#importFile', { name: 'nose-palate.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 1, profiles: [
+        { id: 'b2', name: 'Gelato', subtitle: '2 measured compounds', terps: { limonene: 0.2, myrcene: 0.6 }, batch: 'B-2', testedOn: '2026-11-20', lab: 'Lab B', source: 'javascript:alert(1)' },
+        { id: 'b1', name: 'gelato', subtitle: '2 measured compounds', terps: { limonene: 0.6, myrcene: 0.2 }, batch: 'B-1', testedOn: '2026-10-02', lab: 'Lab A', source: 'https://lab.example/b1.pdf' }] })) });
+      await jarCount(2);
+      check('batches: two jars of one name are one heading, closed, with its count',
+        (await p.locator('#savedPalateList > li').count()) === 1 && (await t('#savedPalateList summary')) === 'Gelato2 batches, 2 liked'
+          && !(await p.locator('#savedPalateList .saved-item').first().isVisible()), await t('#savedPalateList'));
+      await p.click('#savedPalateList summary');
+      check('batches: oldest test first, a bar each, and the difference by aroma family',
+        JSON.stringify(await savedNames()) === '["Batch B-1","Batch B-2"]' && (await p.locator('#savedPalateList .profile-bar:visible').count()) === 2
+          && /Compared with the batch above: Citrus -50 pts, Earthy \+50 pts\./.test(await t('#savedPalateList')), await t('#savedPalateList'));
+      check('batches: a report address that is not https is no link',
+        JSON.stringify(await p.$$eval('#savedPalateList a', as => as.map(a => a.href))) === '["https://lab.example/b1.pdf"]');
+      check('batches: the palate line counts both', (await t('#palateSummaryLine')) === 'Palate = average of 2 jars: Gelato (2 batches)', await t('#palateSummaryLine'));
+      const down = p.locator('.saved-thumb[data-jar="b2"][data-liked="false"]');
+      await down.focus(); await p.keyboard.press('Enter');
+      check('batches: a thumbs down takes that batch alone out of the palate, the strain stays open and the thumb keeps the focus',
+        (await t('#palateSummaryLine')) === 'Palate = average of 1 jar: gelato' && (await down.getAttribute('aria-pressed')) === 'true' && (await down.isVisible())
+          && await down.evaluate(n => n === document.activeElement), await t('#palateSummaryLine'));
+      check('batches: ...and is saved with the jar', (await storedJars()).find(j => j.id === 'b2').liked === false);
+      check('batches: neither the list nor a thumb sends anything', calls.length === 0, JSON.stringify(calls));
+      p.off('request', heard);
+      check('batches: the page does not scroll sideways', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await clearJars();
+    }
 
     /* Load from account: the reply stood in for. */
     await saveManual('Gone jar three');

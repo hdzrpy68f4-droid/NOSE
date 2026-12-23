@@ -18,7 +18,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/agegate.1249e052.css">
   <link rel="stylesheet" href="/css/world.2185f07a.css">
-  <link rel="stylesheet" href="/css/app.5b086367.css">
+  <link rel="stylesheet" href="/css/app.017e1eed.css">
   <meta property="og:image" content="https://nose-app.com/images/og-card.jpg">
   <meta name="twitter:image" content="https://nose-app.com/images/og-card.jpg">
   <meta property="og:url" content="https://nose-app.com/app">
@@ -140,6 +140,7 @@
                   <p class="coa-coverage" id="coaConfirmCoverage"></p>
                   <label class="coa-label" for="coaConfirmName">Jar name</label>
                   <input id="coaConfirmName" type="text" autocomplete="off">
+                  <p class="small">Use the same name for each batch of a strain, and they are kept together.</p>
                   <p class="coa-label mono">Measured terpenes (% of weight)</p>
                   <p class="small" id="coaConfirmEditNote">Correct anything that does not match the report in your hand.</p>
                   <div id="coaConfirmRows" class="coa-rows"></div>
@@ -166,7 +167,12 @@
               <h2>Enter values manually</h2>
               <p class="small">Enter the compounds included on the report. Duplicate compounds are rejected.</p>
               <label for="manualName">Jar name</label>
-              <input id="manualName" type="text" maxlength="80" placeholder="Example: Lemon Tart — May batch">
+              <input id="manualName" type="text" maxlength="80" placeholder="Example: Lemon Tart">
+              <div class="batch-fields">
+                <div><label for="manualBatch">Batch number (optional)</label><input id="manualBatch" type="text" maxlength="80" autocomplete="off"></div>
+                <div><label for="manualTested">Test date (optional)</label><input id="manualTested" type="date"></div>
+              </div>
+              <p class="small">Use the same name for each batch of a strain, and they are kept together.</p>
               <div class="data-table-wrap">
                 <table class="manual-table">
                   <thead><tr><th>Terpene</th><th>Value</th><th>Unit</th><th><span class="sr-only">Remove</span></th></tr></thead>
@@ -265,7 +271,7 @@
   <script src="/js/match-math.65bb9941.js" defer></script>
   <script src="/js/aroma-bar.3ed92738.js" defer></script>
   <script src="/js/hero.b1d9b5b3.js" defer></script>
-  <script src="/js/nose.bb31f2b3.js" defer></script>
+  <script src="/js/nose.7c932029.js" defer></script>
   <script src="/js/agegate.47a7d3ff.js" defer></script>
 <script src="/js/menu.6e9f8bdc.js" defer></script>
 </body>
