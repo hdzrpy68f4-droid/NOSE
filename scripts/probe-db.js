@@ -381,7 +381,7 @@ async function b2bAdminChecks(a) {
      order by 1`)).rows.map(r => r.f);
   check(`nose_b2b executes exactly ${B2B_EXECUTE.join(', ')}`,
     JSON.stringify(executes) === JSON.stringify([...B2B_EXECUTE].sort()), `executes ${executes.join(', ') || 'nothing'}`);
-  /* Row level security (step 3 of the 2026-12-09 audit), all or nothing. */
+  /* Row level security (supabase/rollout), all or nothing. */
   const rlsRows = (await a.query(`
     select c.relname, c.relrowsecurity as on, c.relforcerowsecurity as forced,
            (select json_agg(json_build_object('name', p.polname, 'cmd', p.polcmd,

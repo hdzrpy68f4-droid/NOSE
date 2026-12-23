@@ -620,7 +620,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = con
       if (!rlsOn) blocked('h', 'pg_dump carries the policies');
       else {
         const r = dump();
-        if (r.missing) result('h', 'NOT TESTED', 'pg_dump is not installed here: how-to step "the dump and the restore" runs it by hand (sudo apt-get install -y postgresql-client)');
+        if (r.missing) result('h', 'NOT TESTED', 'pg_dump is not installed here: sudo apt-get install -y postgresql-client, then run --only h');
         else if (r.status !== 0) result('h', 'FAIL', 'pg_dump failed');
         else {
           const text = r.text;
@@ -628,7 +628,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = con
           const en = (text.match(/^ALTER TABLE b2b\.(batches|batch_reads) ENABLE ROW LEVEL SECURITY;/gm) || []).length;
           const fo = (text.match(/FORCE ROW LEVEL SECURITY/g) || []).length;
           result('h', pol === 2 && en === 2 && fo === 0 ? 'PARTIAL' : 'FAIL', `pg_dump -s -n b2b: ${pol} of 2 policies, ${en} of 2 ENABLE ROW LEVEL SECURITY, ${fo} FORCE`,
-            ['PARTIAL because the RESTORE of that dump (and the owner\'s restore drill) is not run by this script: how-to step "the dump and the restore"']);
+            ['PARTIAL because the RESTORE of that dump (and the owner\'s restore drill) is not run by this script']);
         }
       }
     }

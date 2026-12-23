@@ -42,11 +42,11 @@ The policies are not a migration on purpose: `supabase db push` would apply them
 
 ## Part 1: rehearse on a throwaway project (about an hour)
 
-This is the step no offline test replaces: Supabase's real connection pooler. Never use the real project here; the script refuses it.
+**Before the merge, not after.** Merging applies no SQL, but it does change the live feed, vote and upload code: each batch statement then runs in a short transaction of its own, through Supabase's connection pooler. No offline test shows how that pooler behaves; this does. Never use the real project here; the script refuses it.
 
 1. Supabase dashboard: **New project**, named `nose-rehearsal`, same region as `nose`. Save its database password in your password manager. Write down its reference, the 20 letters in its address.
 2. In that project, **Connect**, **Session pooler**: copy the address (port 5432) and put the password where it says `[YOUR-PASSWORD]`.
-3. Codespace terminal, on the branch or on `main` once merged: `git pull`, then `npm ci`.
+3. Codespace terminal: `git fetch origin`, `git switch feat/store-separation`, `git pull`, `npm ci`. If git refuses because of a local change to `package-lock.json`, run `git stash push package-lock.json` and repeat. Anything else it refuses over: stop and ask.
 4. Type these one at a time. Each waits for a paste and shows nothing:
    ```
    read -rs RLS_REHEARSAL_CONFIRM && export RLS_REHEARSAL_CONFIRM        # the reference
@@ -65,25 +65,30 @@ This is the step no offline test replaces: Supabase's real connection pooler. Ne
    D=supabase/rollout
    node scripts/rls-rehearsal.js --policies $D/store-policies.sql --rollback $D/store-policies-rollback.sql --canary $D/store-policies-canary.sql
    ```
-   **Go on only if nothing says FAIL and (a) to (g) say PASS.** (b) PARTIAL: run it again with `--clients 40 --iterations 60`. (e) PARTIAL: again with `--abandon-wait 90`. (h) is PARTIAL at best, or NOT TESTED without `pg_dump`.
+   **Go on only if nothing says FAIL and (a) to (g) say PASS.** (b) PARTIAL: run it again with `--clients 40 --iterations 60`. (e) PARTIAL: again with `--abandon-wait 90`; still PARTIAL, stop: an abandoned request would hold its connection too long, and the login needs a time limit first. (h) is PARTIAL at best, or NOT TESTED without `pg_dump`: restoring a backup with the policies on has not been tried.
 6. In the throwaway project's **SQL Editor**, paste and run the three rollout files in turn: policies, canary, rollback. This proves the way you will do it, and undo it, on the real one.
-7. Delete the throwaway project, and close the terminal.
+7. Delete the throwaway project. In the Codespace, `git switch main`, and close the terminal.
 
 ## Part 2: the real project, in this order
 
+**Needed first: a store with products in it**, a real one or a test store (`docs/B2B-ONBOARDING.md`). With none, the checks below pass without proving anything, so the policies wait. Note how many products its page shows.
+
+"The three checks" are, on that store: an upload is accepted, its page shows all its products, and one vote is accepted.
+
 | # | Step | Go on when | If not |
 |---|---|---|---|
-| 1 | Merge the pull request (this deploys the code; it applies no SQL) | CI is green, the site is live on that commit, and `/.netlify/functions/b2b-status` says `"stale":false` after the next full hour | revert the merge |
-| 2 | Codespace: `git pull`, `npm ci`, `read -rs NOSE_DB_ADMIN_URL && export NOSE_DB_ADMIN_URL`, then `npx supabase db push --db-url "$NOSE_DB_ADMIN_URL"` | it lists exactly the two `20261209...` migrations and ends without an error | stop; nothing visible has changed |
-| 3 | Open the nose project's **SQL Editor** in two tabs. Paste `store-policies-rollback.sql` in the second and run it once: it changes nothing now, and proves the way back works | it says success | stop |
-| 4 | First tab: paste and run `store-policies.sql` | it says success | it changed nothing; read what it says |
-| 5 | Straight after: paste and run `store-policies-canary.sql` | it says `CANARY PASSED` | run the second tab |
-| 6 | Look at one real store's feed on its page | it shows its products | **empty: run the second tab at once** |
-| 7 | After the next full hour, `b2b-status` again | `"stale":false` | run the second tab |
+| 1 | Part 1 passed; merge the pull request | CI is green and the site is live on that commit | revert the merge |
+| 2 | The three checks, policies still off; then `/.netlify/functions/b2b-status` after the next full hour | all three work, and `"stale":false` | revert the merge |
+| 3 | Codespace: `git switch main`, `git pull`, `npm ci`, `read -rs NOSE_DB_ADMIN_URL && export NOSE_DB_ADMIN_URL`, then `npx supabase db push --db-url "$NOSE_DB_ADMIN_URL"` | it lists exactly the two `20261209...` migrations and ends without an error | stop; nothing visible has changed |
+| 4 | Open the nose project's **SQL Editor** in two tabs. Paste `store-policies-rollback.sql` in the second and run it once: it changes nothing now, and proves the way back works | it says success | stop |
+| 5 | First tab: paste and run `store-policies.sql` | it says success | it changed nothing; read what it says |
+| 6 | Straight after: paste and run `store-policies-canary.sql` | it says `CANARY PASSED` | run the second tab |
+| 7 | The three checks again. The feed is cached for a minute: wait two, then reload | the page shows the same number of products, and the upload and the vote are accepted | **an empty page: run the second tab at once** |
+| 8 | After the next full hour, `b2b-status` again | `"stale":false` | run the second tab |
 
-Step 6 is the only one that proves the live code names the store, so it needs a store with products in it. With no store live yet, make a test store first (`docs/B2B-ONBOARDING.md`), or repeat step 6 the day the first store goes on, before its shoppers see it.
+Step 7 is the only one that proves the live code names the store.
 
-Any other checkout that runs `scripts/b2b-read-catalog.js` or `scripts/b2b-coverage.js` must be pulled before step 4: older copies would read nothing and not say so.
+Any other checkout that runs `scripts/b2b-read-catalog.js` or `scripts/b2b-coverage.js` must be pulled before step 5: older copies would read nothing and not say so.
 
 ## Undoing it
 
