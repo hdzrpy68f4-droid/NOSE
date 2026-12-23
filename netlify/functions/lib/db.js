@@ -110,7 +110,7 @@ async function withClient(fn, { urlEnv, name = urlEnv, timeoutMs = 4000, _Client
    until then lib/archive.js's reason() left keys and quoted values alone. */
 function scrub(err) {
   return String((err && err.message) || err || 'failed')
-    .replace(/n[sp]k_[0-9A-Za-z_-]+/g, '<key>')
+    .replace(/n[spv]k_[0-9A-Za-z_-]+/g, '<key>')
     .replace(/[0-9a-f]{64}/gi, '<sha256>')
     .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<address>')
     .replace(/\b[\w.-]+\.supabase\.(?:com|co)\b(?::\d+)?/gi, '<database host>')

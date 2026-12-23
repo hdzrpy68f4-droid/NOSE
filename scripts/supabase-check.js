@@ -62,7 +62,7 @@ const PRODUCTION_REF_SHA256 = [
 const NOSE_TABLES = [
   'nose:batch_series', 'nose:documents', 'nose:extractions', 'nose:latest_parses', 'nose:parses',
   'nose:removals', 'nose:reparse_runs', 'nose:terpene_values', 'nose:withheld',
-  'b2b:batch_reads', 'b2b:batches', 'b2b:store_keys', 'b2b:stores',
+  'b2b:batch_reads', 'b2b:batches', 'b2b:demand_products', 'b2b:demand_weeks', 'b2b:store_keys', 'b2b:stores',
 ];
 const PROFILE_SCHEMAS = ['public', 'graphql_public', 'nose', 'b2b', 'storage', 'auth', 'extensions', 'realtime'];
 /* exposed by Supabase's own default */

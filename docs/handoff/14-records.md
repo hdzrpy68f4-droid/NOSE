@@ -3468,3 +3468,17 @@ changed.
 - **`verify-rotation.sh` / `.js`**: `before` and `after`, PASS / FAIL / NOT PROVEN per old and kept value, never a value on screen; exit 0 / 1 / 3.
 - **Every database and Netlify script prints an error through `scrub()`** (the driver's own words can hold an address); `credential-hygiene-test` scans `scripts/` for a raw message and fails on one.
 - Gates `credential hygiene` and `verify rotation`. The rotation itself is the owner's and is not recorded here (open.md, "Standing credentials").
+
+### Aroma demand: a store sees which families its shoppers lean toward, 2026-12-22
+
+- **What it is**: `/b2b/demand/` (noindex, linked from nowhere), a store's own page: family mix, the last eight weeks, demand beside the menu, the products that match the most shoppers. Built, **not switched on**: both endpoints answer 404 unless `B2B_DEMAND_ENABLED=1` as well as `B2B_ENABLED`.
+- **Where the figures come from** (owner, 2026-12-22): a new opt-in in the widget, `demand="on"`, its own question, never inferred from `consent`. NOSE held no shopper palate and still holds none: the browser sends six shares in tenths of a percent (1000 in all) and the in-stock product ids in the two closest bands, once a UTC week per browser, from three batches up. Votes are only counted, never used to work out demand.
+- **Totals only**: `b2b.demand_weeks` and `b2b.demand_products`, one row per store and week (and product). No row for one contribution, no time of day. At most 5,000 a store a week; only products the store has in stock are counted.
+- **Under 10 is held back on the server** (`lib/b2b-demand.js`): a week, a product, a Close or Related count, a vote count. The running week is never shown: 10 and then 11 would give the eleventh away.
+- **A third kind of key**, `nvk_` (`b2b-store.js rotate-keys <slug> --view`): opens the page, uploads nothing, reads no feed, votes on nothing. In the `Authorization` header only; the page never stores it. A bare `revoke` ends it too; `check-published.js` refuses one in git.
+- **Store separation**: the store is the key's own row, every statement names it, and **row level security is on for these two tables from the first day**, on `b2b.store_id` set per transaction. The older b2b tables are unchanged here.
+- **The gap rule is chosen, not proven**: 5 points and 1.25 times the menu's share, from 30 shoppers. The page says so.
+- **The maths is the existing maths**: `palateFrom()`, `rank()`, `familyShares()`, `averageProfiles()`. New: `NoseRank.demand()`, `NoseBar.tenths()`. `renderBar()` is untouched.
+- Migration `20261222120000_nose_b2b_demand.sql`: apply it **before** the switch, and re-run `probe-db.js`. Gates `b2b demand` (sums, the rule of ten, A never B through the endpoints and in the database) and `b2b demand page` (the page and the widget's question in a browser).
+- **Known limit**: ten can be got round with made-up contributions (open.md, "Aroma demand"). To be decided before the switch.
+- **Not covered**: the real pooler and login, real shoppers, and whether a contribution is genuine.

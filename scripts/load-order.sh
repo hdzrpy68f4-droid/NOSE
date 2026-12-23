@@ -17,13 +17,14 @@
 #                  after js/b2b-rank      palateFrom(), rank() and the rest, NoseRank
 #                  after js/b2b-strings   every word it shows, NoseStrings
 #   js/b2b-rank    after js/match-math    all of its maths, NoseMatch
+#   js/b2b-demand  after js/aroma-bar     every bar it draws, NoseBar (and NoseMatch)
 # (js/nose reads NoseMatch too; it follows js/aroma-bar, which follows js/match-math.)
 # (grep finding nothing is the normal case on most pages; "|| true" keeps
 # pipefail from ending the run there.)
 set -euo pipefail
 
 for f in "$@"; do
-  for pair in aroma-bar:match-math nose:aroma-bar b2b-widget:aroma-bar b2b-widget:b2b-rank b2b-widget:b2b-strings b2b-rank:match-math; do
+  for pair in b2b-demand:aroma-bar aroma-bar:match-math nose:aroma-bar b2b-widget:aroma-bar b2b-widget:b2b-rank b2b-widget:b2b-strings b2b-rank:match-math; do
     later=${pair%%:*} earlier=${pair##*:}
     n=$(grep -n -m1 "/js/${later}\\.[0-9a-f]*\\.js" "$f" | cut -d: -f1 || true)
     [ -n "$n" ] || continue

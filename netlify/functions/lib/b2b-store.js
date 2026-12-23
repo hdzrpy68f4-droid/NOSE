@@ -72,7 +72,8 @@
  * on failure one line without detail.
  *
  * Keys: a key is 32 random bytes as hex, behind a visible prefix - nsk_ for a
- * store's secret key, npk_ for its public one. Only keyHash(key) is stored.
+ * store's secret key, npk_ for its public one, nvk_ for the view key that opens
+ * its demand page alone (lib/b2b-demand.js). Only keyHash(key) is stored.
  */
 
 const crypto = require('crypto');
@@ -84,18 +85,18 @@ const DEFAULT_TIMEOUT_MS = 4000;
 
 /* ------------------------------------------------------------------ keys */
 
-const KEY_PREFIX = Object.freeze({ secret: 'nsk_', public: 'npk_' });
-const KEY_SHAPE = /^(nsk|npk)_[0-9a-f]{64}$/;
+const KEY_PREFIX = Object.freeze({ secret: 'nsk_', public: 'npk_', view: 'nvk_' });
+const KEY_SHAPE = /^(n[spv]k_)[0-9a-f]{64}$/;
 
 function newKey(kind) {
-  if (!Object.prototype.hasOwnProperty.call(KEY_PREFIX, kind)) throw new TypeError('newKey: kind is secret or public');
+  if (!Object.prototype.hasOwnProperty.call(KEY_PREFIX, kind)) throw new TypeError('newKey: kind is secret, public or view');
   return KEY_PREFIX[kind] + crypto.randomBytes(32).toString('hex');
 }
 
 /* The kind a well-formed key names, or null. */
 function keyKind(key) {
   const m = typeof key === 'string' ? KEY_SHAPE.exec(key) : null;
-  return m ? (m[1] === 'nsk' ? 'secret' : 'public') : null;
+  return m ? Object.keys(KEY_PREFIX).find(k => KEY_PREFIX[k] === m[1]) : null;
 }
 
 /* The SHA-256, as hex, of the whole key as written, prefix included: what
@@ -756,6 +757,8 @@ module.exports = {
   TEXT_LIMITS, URL_LIMIT, FEED_FIELDS, FEED_STORE_FIELDS,
   scrub,
   _buildBatchRows: buildBatchRows, _buildRead: buildRead,
+  /* for lib/b2b-demand.js */
+  _runEach: runEach, _originAllowed: originAllowed,
   UPSERT_BATCHES_SQL, UPSERT_READ_SQL, STORE_FOR_KEY_SQL,
   UPSERT_UNFETCHED_SQL, APPLY_CATALOG_SQL, SECRET_KEY_SQL, STORE_BY_SLUG_SQL, IN_WINDOW_SQL, LISTED_SQL,
   SCHEDULE_STORES_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL

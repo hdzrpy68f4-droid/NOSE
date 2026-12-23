@@ -50,6 +50,9 @@ site=${site%/}
 fail() { echo "FAIL  $1"; exit 1; }
 ok() { echo "ok    $1"; }
 status() { curl -s -o /dev/null --max-time 30 -w '%{http_code}' "$@"; }
+# Headers are read with grep to the end, never grep -q: that one leaves at the
+# first match, curl then fails to write, and pipefail calls a good answer a
+# failure (CI, 2026-12-23).
 # The fingerprinted files a page links: /js/x.<8 hex>.js, /css/x.<8 hex>.css.
 assets() { grep -oE '/(js|css)/[a-z0-9-]+\.[0-9a-f]{8}\.(js|css)' | sort -u | tr '\n' ' '; }
 
@@ -84,7 +87,7 @@ fi
 
 if [ "$staging" = yes ]; then
   ok "the site names commit $short as its staging build"
-  curl -s -D - -o /dev/null --max-time 30 "$site/" | grep -qi '^x-robots-tag: .*noindex' \
+  curl -s -D - -o /dev/null --max-time 30 "$site/" | grep -i '^x-robots-tag: .*noindex' >/dev/null \
     || fail 'the staging site does not tell search engines to leave it alone'
   ok 'the staging site carries X-Robots-Tag: noindex'
 fi
@@ -119,7 +122,7 @@ ok '/PARSER-HANDOFF.md, /CLAUDE.md, /package.json, /README.md, /build.sh, /LICEN
 # _headers reached the site: Netlify reads it from the publish folder (dist/
 # since 2026-12-02), and without it every page loses its CSP.
 for page in / /app; do
-  curl -s -D - -o /dev/null --max-time 30 "$site$page" | grep -qi "^content-security-policy: default-src 'self'; script-src 'self';" \
+  curl -s -D - -o /dev/null --max-time 30 "$site$page" | grep -i "^content-security-policy: default-src 'self'; script-src 'self';" >/dev/null \
     || fail "$page answered without the site's Content-Security-Policy: _headers did not reach the site"
 done
 ok '/ and /app carry the Content-Security-Policy from _headers'

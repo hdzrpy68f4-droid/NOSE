@@ -184,6 +184,10 @@ gate 'isolation'      'isolation clean'          '^isolation clean$' \
   node test/isolation-test.js
 # A rehearsal of a logical restore of schema b2b, PGlite to PGlite, made-up data:
 # rows, grants, keys and the feed. Not a test of Supabase's backups.
+# Aroma demand: the sums, nothing shown under ten shoppers, store A never store B,
+# through both endpoints and by row level security. Offline, on PGlite.
+gate 'b2b demand'     'b2b-demand clean'         '^b2b-demand clean$' \
+  node test/b2b-demand-test.js
 # The scheduled reader and the public catalog status: PGlite, an injected
 # clock, Blobs and the network stood in for.
 gate 'b2b schedule'   'b2b-schedule clean'       '^b2b-schedule clean$' \
@@ -261,6 +265,9 @@ gate 'sign-in e2e'    'sign-in-e2e clean'        '^sign-in-e2e clean$' \
 # under the store's CSP, against a stand-in feed. Headless Chromium too.
 gate 'b2b widget'     'b2b-widget clean'         '^b2b-widget clean$' \
   node test/b2b-widget-test.mjs
+# A store's aroma demand page, and the widget's question that feeds it.
+gate 'b2b demand page' 'b2b-demand-page clean' '^b2b-demand-page clean$' \
+  node test/b2b-demand-page-test.mjs
 # The native look, the compact size and the discreet launcher: contrast, tokens, keyboard, no request before opening, a pinned release, the matrix.
 gate 'b2b widget modes' 'b2b-widget-modes clean' '^b2b-widget-modes clean$' \
   node test/b2b-widget-modes-test.mjs

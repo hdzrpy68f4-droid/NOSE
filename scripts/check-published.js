@@ -50,6 +50,8 @@ const NETLIFY_TOKEN = [/\bnf[pcoub]_[A-Za-z0-9]{20,}/, 'a Netlify access token']
    Writing about the prefix ("nsk_ for secret", "nsk_…") is not a key. The
    public npk_ key is not a secret: a store's page names it. */
 const NOSE_SECRET_KEY = [/nsk_[A-Za-z0-9_-]{8,}/, 'a NOSE dispensary secret key (nsk_)'];
+/* And its view key, nvk_: it opens the store's demand page. */
+const NOSE_VIEW_KEY = [/nvk_[A-Za-z0-9_-]{8,}/, 'a NOSE dispensary view key (nvk_)'];
 
 /* A Supabase service-role key in the legacy JWT form (eyJ...), found by its
    own payload: a JWT whose middle part decodes to "role":"service_role". The
@@ -71,6 +73,7 @@ const PUBLISHED_PATTERNS = [
   [/sb_secret_/, 'a Supabase secret key prefix'],
   NETLIFY_TOKEN,
   NOSE_SECRET_KEY,
+  NOSE_VIEW_KEY,
   SERVICE_ROLE_JWT
 ];
 const CREDENTIAL_PATTERNS = [
@@ -78,6 +81,7 @@ const CREDENTIAL_PATTERNS = [
   [/sb_secret_[A-Za-z0-9_-]{8,}/, 'a Supabase secret key'],
   NETLIFY_TOKEN,
   NOSE_SECRET_KEY,
+  NOSE_VIEW_KEY,
   SERVICE_ROLE_JWT
 ];
 

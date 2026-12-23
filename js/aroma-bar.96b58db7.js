@@ -16,6 +16,7 @@
  *   familyShares()  a profile as shares of the six families - normalize()
  *                   first, so the bar shows shape, never loudness
  *   renderBar()     the bar, drawn into an element or the element of an id
+ *   tenths()        six shares as whole tenths of a percent, 1000 in all
  *   createDesk()    the equalizer on a canvas (from js/hero, 2026-11-18)
  *   FRESH_REPORT_DAYS and reportAge(): when a test date counts as fresh
  *                   (2026-12-22) - words beside a jar, never its score
@@ -55,6 +56,16 @@
     const FAMILY_ORDER = Object.keys(FAMILIES);
 
     function familyShares(values){ const normalized=normalize(values); const out=Object.fromEntries(FAMILY_ORDER.map(key=>[key,0])); Object.entries(normalized).forEach(([key,value])=>{ if(TERPENES[key]) out[TERPENES[key].family]+=value; }); return out; }
+
+    /* Shares as whole tenths of a percent that add to exactly 1000: each
+       rounded down, then one more to the largest remainders, a tie in family
+       order. What the dispensary widget sends once a shopper agrees. */
+    function tenths(shares){
+      const rows=FAMILY_ORDER.map((key,i)=>{ const x=shares[key]*1000; return {key,i,n:Math.floor(x),rest:x-Math.floor(x)}; });
+      const left=1000-rows.reduce((sum,r)=>sum+r.n,0);
+      [...rows].sort((a,b)=>(b.rest-a.rest)||(a.i-b.i)).slice(0,left).forEach(r=>{ r.n+=1; });
+      return Object.fromEntries(rows.map(r=>[r.key,r.n]));
+    }
 
     /* What a desk says aloud: the words renderBar() gives its bar, below, which
        stays as moved on 2026-10-08; b2b-widget-test holds the two equal. */
@@ -240,5 +251,5 @@
       return { year: y, month: mo, day: d, days, fresh: days >= -1 && days < FRESH_REPORT_DAYS };
     }
 
-    return Object.freeze({ FRESH_REPORT_DAYS, reportAge, FAMILIES, FAMILY_ORDER, familyShares, profileLabel, renderBar, createDesk });
+    return Object.freeze({ FRESH_REPORT_DAYS, reportAge, FAMILIES, FAMILY_ORDER, familyShares, tenths, profileLabel, renderBar, createDesk });
 });

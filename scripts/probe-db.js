@@ -215,10 +215,11 @@ function classifyPlaintext(message) {
  *
  * Both functions return [{ label, pass, detail }] records for main() to
  * print, and test/b2b-store-test.js runs them against a migrated database. */
-const B2B_TABLES = Object.freeze(['stores', 'store_keys', 'batches', 'batch_reads']);
+const B2B_TABLES = Object.freeze(['stores', 'store_keys', 'batches', 'batch_reads', 'demand_weeks', 'demand_products']);
 const B2B_GRANTS = Object.freeze({
   stores: ['SELECT'], store_keys: ['SELECT'],
-  batches: ['INSERT', 'SELECT', 'UPDATE'], batch_reads: ['INSERT', 'SELECT', 'UPDATE']
+  batches: ['INSERT', 'SELECT', 'UPDATE'], batch_reads: ['INSERT', 'SELECT', 'UPDATE'],
+  demand_weeks: ['INSERT', 'SELECT', 'UPDATE'], demand_products: ['INSERT', 'SELECT', 'UPDATE']
 });
 const B2B_EXECUTE = Object.freeze(['b2b.holds_no_person(jsonb)', 'b2b.terps_ok(jsonb)']);
 const B2B_NOT_EXECUTE = Object.freeze(['b2b.https_origins(text[])', 'b2b.refuse_personal_fields()']);
@@ -251,7 +252,7 @@ async function b2bRoleChecks(c) {
   if (who !== 'nose_b2b') return out;
 
   const there = (await c.query(`select ${B2B_TABLES.map(t => `to_regclass('b2b.${t}') is not null`).join(' and ')} as present`)).rows[0];
-  check('the b2b migration is pushed: b2b.stores, store_keys, batches, batch_reads', there.present === true, B2B_PUSH);
+  check('the b2b migration is pushed: b2b.stores, store_keys, batches, batch_reads, demand_weeks, demand_products', there.present === true, B2B_PUSH);
   if (there.present !== true) return out;
 
   for (const t of B2B_TABLES) {
@@ -309,6 +310,17 @@ async function b2bAdminChecks(a) {
   check('the b2b tested_on migration is pushed: b2b.batch_reads keeps the day the lab finished',
     tested.col === true && tested.chk === true, B2B_PUSH);
 
+  /* 20261222120000_nose_b2b_demand.sql: the only tables with row level
+     security so far, each with its one policy, and the view key's kind. */
+  const demand = await one(`select (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                                     where n.nspname = 'b2b' and c.relname in ('demand_weeks', 'demand_products') and c.relrowsecurity) as rls,
+                                   (select count(*)::int from pg_policies where schemaname = 'b2b'
+                                       and tablename in ('demand_weeks', 'demand_products') and qual like '%b2b.store_id%' and with_check like '%b2b.store_id%') as policies,
+                                   exists (select 1 from pg_constraint where conrelid = to_regclass('b2b.store_keys')
+                                              and conname = 'store_keys_kind_check' and pg_get_constraintdef(oid) like '%view%') as kind`);
+  check('the demand migration is pushed: row level security on both demand tables, one store at a time, and the view key',
+    demand.rls === 2 && demand.policies === 2 && demand.kind === true, B2B_PUSH);
+
   const role = await one(`select rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication, rolcanlogin
                             from pg_roles where rolname = 'nose_b2b'`);
   check('nose_b2b has no superuser, bypassrls, createrole, createdb or replication',
@@ -347,7 +359,7 @@ async function b2bAdminChecks(a) {
   const wrong = rels.filter(r => r.privs !== (B2B_GRANTS[r.relname] || []).join(','))
                     .map(r => `${r.relname}: ${r.privs || 'nothing'}`);
   const missing = B2B_TABLES.filter(t => !rels.some(r => r.relname === t));
-  check('nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches and batch_reads, and nothing else in b2b',
+  check('nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches, batch_reads and the two demand tables, and nothing else in b2b',
     wrong.length === 0 && missing.length === 0, [...wrong, ...missing.map(t => `${t} missing`)].join('; '));
   const executes = (await a.query(`
     select p.oid::regprocedure::text as f

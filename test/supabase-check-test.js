@@ -104,7 +104,7 @@ async function main() {
   check('data-api: the control reached the database service', /control: made-up table .*CONTROL-OK \(key reached/.test(r.text));
   check('data-api: nose and b2b profiles are PASS (not exposed)', /schema nose: made-up table.*PASS \(schema not exposed\)/.test(r.text) && /schema b2b: made-up table.*PASS \(schema not exposed\)/.test(r.text));
   check('data-api: public and graphql_public are EXPOSED (Supabase default), not FAIL', /schema public: made-up table.*EXPOSED \(Supabase default\)/.test(r.text) && !/schema (public|graphql_public).*FAIL/.test(r.text));
-  check('data-api: all 13 NOSE tables PASS with limit=0', r.out.filter(l => /^GET (nose|b2b)\./.test(l) && l.includes('PASS (refused or not visible)')).length === 13);
+  check('data-api: all 15 NOSE tables PASS with limit=0', r.out.filter(l => /^GET (nose|b2b)\./.test(l) && l.includes('PASS (refused or not visible)')).length === 15);
   check('data-api: the exposed-schema list is counted (2), not named', r.text.includes('the exposed-schema list has 2 schemas, neither nose nor b2b') && !r.text.includes('graphql_public, ') && !/exposed: /.test(r.text));
   check('data-api: no listing with a publishable key (the documented 401) is a PASS', /GET \/rest\/v1\/ \(listing\) .*PASS \(no listing\)/.test(r.text));
   check('data-api: no key at all is refused six times', r.out.filter(l => !l.startsWith('|') && l.includes('(no key)') && l.includes('PASS (key required)')).length === 6);
