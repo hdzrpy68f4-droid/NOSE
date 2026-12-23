@@ -262,6 +262,11 @@ async function main() {
 
   install(PDF_STORE, fakePdfStore);
   version.pin(PRODUCTION);
+  /* The scan receipt (since 2026-12-22) is test/vote-receipts-test.js's: here
+     none is made, so every reply below is the archive's doing alone. */
+  const receipts = require(path.join(FN, 'lib/vote-receipts.js'));
+  receipts.open = () => ({});
+  receipts.issue = async () => null;
 
   await test('production without NOSE_DB_URL: no PDF kept (the database has not said), the database half is a no-op, store.js never loads', async () => {
     reset();
@@ -807,11 +812,11 @@ async function main() {
     assert.ok(!/\bexports\b|\bmodule\b|\brequire\(|connectLambda|connectBlobs|\bevent\b/.test(code), 'something of the old format is left');
     assert.ok(!/\bcontext\b|\bctx\b|request\.(headers|url|signal)|headers\.get|cookie|user-?agent|\bgeo\b|\.ip\b|x-nf-|waitUntil/i.test(code),
       'coa.js reads something about the caller');
-    /* Every import line, since 2026-10-16: the two lib/ files whole, and
-       netlify/lib/http.js's json() by name. */
+    /* Every import line, since 2026-10-16: the lib/ files whole, and
+       netlify/lib/http.js's helpers by name; vote-receipts.js since 2026-12-22. */
     assert.deepStrictEqual([...code.matchAll(/^import .* from '([^']+)';$/gm)].map(m => m[1]),
-      ['./lib/read-report.js', './lib/archive.js', '../lib/http.js'], 'its imports changed');
-    assert.deepStrictEqual([...code.matchAll(/^import (.*) from /gm)].map(m => m[1]), ['report', 'archive', '{ json }'], 'it imports something new');
+      ['./lib/read-report.js', './lib/archive.js', './lib/vote-receipts.js', '../lib/http.js'], 'its imports changed');
+    assert.deepStrictEqual([...code.matchAll(/^import (.*) from /gm)].map(m => m[1]), ['report', 'archive', 'receipts', '{ json, within }'], 'it imports something new');
     assert.deepStrictEqual(contextReads, [], `the Context was read: ${contextReads.join(', ')}`);
   });
 
