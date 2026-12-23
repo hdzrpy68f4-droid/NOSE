@@ -701,3 +701,10 @@ Nothing below is proven against production; each item says what would prove it.
 - **The gap rule** (5 points, 1.25 times, 30 shoppers) is a choice. Judge it once a store has real weeks.
 - **Row level security**: the two demand tables only. The older b2b tables wait for their own rollout.
 - **Compliance counsel** should read the question's wording, Florida's above all, before a store shows it.
+
+## The staging site (2026-12-22)
+
+- **The owner's setup** in `docs/STAGING.md`: part A (the Netlify project and `STAGING_URL`), then the owner's decision on a third Supabase project for parts B and C. Until part A is done there is no staging site.
+- **First real run**, each untried: two Netlify projects on one repository and folder; `BRANCH` reading `staging` there and `live` on the live project; the workflow's forced push, above all for a pull request that changes a file under `.github/workflows/`, which GitHub may refuse its own token.
+- **The first live deploy with the guard.** Look at the live project's Deploys page: the merge commit must say Published. If `BRANCH` did not read `live` there, the build would be refused, the site would stay on the old version, and `live-check` would still pass, because that change renamed no js or css file.
+- **The two live-project hashes** in `supabase-check.js` were not checked against the real project references in this work. The refusal of a live address rests on them.

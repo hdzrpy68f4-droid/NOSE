@@ -236,6 +236,10 @@ gate 'build'          'OK — ready to deploy'     '^OK — ready to deploy$' \
 # _headers and _redirects as committed, every link in it found in it.
 gate 'dist'           'dist clean'               '^dist clean$' \
   node test/dist-test.js
+# The staging build's guard and marks (scripts/staging-site.js), live-check.sh
+# --staging against a stand-in site, and the workflow's one push. Offline.
+gate 'staging site'   'staging-site clean'       '^staging-site clean$' \
+  node test/staging-site-test.js
 # The family colours' one home, css/tokens.<hash>.css, linked first by every
 # page as built, and the copies that cannot read it (js/aroma-bar, js/hero,
 # favicon.svg, the aroma pages' theme-color) equal to it. Offline.

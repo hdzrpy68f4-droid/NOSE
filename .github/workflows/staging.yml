@@ -1,0 +1,79 @@
+# NOSE - put one pull request on the staging site, then check that site.
+#
+# By hand: Actions -> staging -> Run workflow -> the pull request's number.
+# It moves the branch "staging" to that pull request's newest commit; the
+# staging Netlify project builds that branch, with its own stored data and its
+# own variables (PARSER-HANDOFF.md section 13, "The staging site"). Then
+# scripts/live-check.sh --staging waits for that commit and checks the site.
+#
+# One site, so one pull request at a time: a later run replaces an earlier one.
+# The push is forced, because pull requests do not follow from one another. It
+# names refs/heads/staging and nothing else; live moves only in gates.yml.
+#
+# No secret. The site's address is the repository variable STAGING_URL. The
+# check runs in this same workflow because a push made with GitHub's own token
+# starts no other. No code from the pull request runs here.
+name: staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: The pull request's number, such as 34
+        type: string
+        required: true
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      # main's copy of the scripts, whichever branch the run was started from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: move staging to the pull request
+        id: move
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pull_request }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo '::error::type the pull request number only, such as 34'; exit 1; }
+          read -r state repo sha < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[.state, (.head.repo.full_name // "gone"), .head.sha] | join(" ")')
+          [ "$state" = open ] || { echo "::error::pull request $PR is not open"; exit 1; }
+          # A fork's code would run on the staging site with its variables.
+          [ "$repo" = "$GITHUB_REPOSITORY" ] || { echo "::error::pull request $PR comes from another repository - not put on staging"; exit 1; }
+          git fetch --quiet origin "$sha"
+          # The build guard must be in the commit itself, or nothing would stop
+          # a staging build that holds a live address.
+          git cat-file -e "$sha:scripts/staging-site.js" 2>/dev/null \
+            || { echo "::error::pull request $PR is older than the staging site - merge main into it first"; exit 1; }
+          git merge-base --is-ancestor origin/main "$sha" \
+            || echo "::warning::pull request $PR does not have everything on main - staging will not show those changes"
+          git push --force origin "$sha:refs/heads/staging"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: check the staging site
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          SHA: ${{ steps.move.outputs.sha }}
+        run: |
+          if [[ ! "$STAGING_URL" =~ ^https:// ]]; then
+            echo '::error::the branch staging moved, but the site was NOT checked: the repository variable STAGING_URL is not set to an https:// address'
+            exit 1
+          fi
+          bash scripts/live-check.sh --staging "$STAGING_URL" "$SHA"
