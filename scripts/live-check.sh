@@ -3,6 +3,7 @@
 #
 #   bash scripts/live-check.sh https://nose-app.com            the site answers as it should
 #   bash scripts/live-check.sh https://nose-app.com <commit>   ...and serves that commit's pages
+#   bash scripts/live-check.sh --staging <site> <commit>       the staging site, serving exactly that commit
 #
 # Prints one line per check and ends "live-check clean", or exits 1 with one
 # plain line naming the first check that failed. .github/workflows/gates.yml
@@ -24,12 +25,24 @@
 # in. A commit that renamed no file those two pages link looks the same as
 # the one before it, so for such a commit this shows the site is up, not
 # that the deploy arrived.
+#
+# With --staging (.github/workflows/staging.yml) it also waits for the header
+# X-Nose-Staging to name the commit, which scripts/staging-site.js writes into
+# a staging build and no other - so there the deploy itself is shown - and the
+# site must tell search engines to leave it alone. The live site is refused.
 set -uo pipefail
+
+staging=no
+if [ "${1:-}" = --staging ]; then staging=yes; shift; fi
 
 site=${1:-}
 commit=${2:-}
 if [ -z "$site" ]; then
-  echo 'usage: bash scripts/live-check.sh <site> [<commit>]' >&2
+  echo 'usage: bash scripts/live-check.sh [--staging] <site> [<commit>]' >&2
+  exit 2
+fi
+if [ "$staging" = yes ] && [ -z "$commit" ]; then
+  echo 'usage: bash scripts/live-check.sh --staging <site> <commit>' >&2
   exit 2
 fi
 site=${site%/}
@@ -40,22 +53,40 @@ status() { curl -s -o /dev/null --max-time 30 -w '%{http_code}' "$@"; }
 # The fingerprinted files a page links: /js/x.<8 hex>.js, /css/x.<8 hex>.css.
 assets() { grep -oE '/(js|css)/[a-z0-9-]+\.[0-9a-f]{8}\.(js|css)' | sort -u | tr '\n' ' '; }
 
+# The commit a staging build names in its own header; nothing on the live site.
+staged() { curl -s -D - -o /dev/null --max-time 30 "$site/" | tr -d '\r' | sed -n 's/^x-nose-staging: //Ip'; }
+
+if [ "$staging" = yes ]; then
+  case "$site/" in
+    *://nose-app.com[:/]*|*://www.nose-app.com[:/]*) fail 'that is the live site, not staging' ;;
+  esac
+  full=$(git rev-parse --verify --quiet "$commit^{commit}") || fail "this folder has no commit $commit to compare the site with"
+fi
+
 if [ -n "$commit" ]; then
   short=$(git rev-parse --short "$commit" 2>/dev/null) || fail "this folder has no commit $commit to compare the site with"
   want_home=$(git show "$commit:index.html" | assets)
   want_app=$(git show "$commit:app.html" | assets)
   [ -n "$want_home" ] && [ -n "$want_app" ] || fail "commit $short's index.html or app.html links no fingerprinted file"
   served=no
-  for _ in $(seq 1 31); do
-    if [ "$(curl -s --max-time 30 "$site/" | assets)" = "$want_home" ] &&
+  for _ in $(seq 1 "${LIVE_CHECK_TRIES:-31}"); do
+    if { [ "$staging" = no ] || [ "$(staged)" = "$full" ]; } &&
+       [ "$(curl -s --max-time 30 "$site/" | assets)" = "$want_home" ] &&
        [ "$(curl -s --max-time 30 "$site/app" | assets)" = "$want_app" ]; then
       served=yes
       break
     fi
-    sleep 20
+    sleep "${LIVE_CHECK_WAIT:-20}"
   done
   [ "$served" = yes ] || fail "the site is not serving $short after 10 minutes"
   ok "the home page and /app link the files commit $short does"
+fi
+
+if [ "$staging" = yes ]; then
+  ok "the site names commit $short as its staging build"
+  curl -s -D - -o /dev/null --max-time 30 "$site/" | grep -qi '^x-robots-tag: .*noindex' \
+    || fail 'the staging site does not tell search engines to leave it alone'
+  ok 'the staging site carries X-Robots-Tag: noindex'
 fi
 
 for page in / /app /privacy/ /methodology/; do
@@ -96,7 +127,9 @@ ok '/ and /app carry the Content-Security-Policy from _headers'
 # The certificate: more than 14 days left.
 host=${site#https://}
 host=${host%%/*}
-if command -v openssl >/dev/null 2>&1; then
+if [ "$staging" = yes ] && [[ "$site" = http://127.0.0.1:* ]]; then
+  echo 'skip  the certificate: a stand-in on this machine has none'
+elif command -v openssl >/dev/null 2>&1; then
   cert=$(echo | openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null)
   [ -n "$cert" ] || fail "no certificate could be read from $host"
   if ! printf '%s\n' "$cert" | openssl x509 -noout -checkend $((14 * 86400)) >/dev/null 2>&1; then

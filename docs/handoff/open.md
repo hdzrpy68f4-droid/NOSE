@@ -690,3 +690,10 @@ Nothing below is proven against production; each item says what would prove it.
 ## Does the score predict liking, 2026-12-22
 
 - **No vote asks it.** The app asks if the smell matched the score, the widget if the aroma was close, and no usable vote was stored on 2026-12-22 (`docs/match-score-validation.md`). Owner decision: add "Did you like how it smelled and tasted?" to the vote, the privacy page first.
+
+## The staging site (2026-12-22)
+
+- **The owner's setup** in `docs/STAGING.md`: part A (the Netlify project and `STAGING_URL`), then the owner's decision on a third Supabase project for parts B and C. Until part A is done there is no staging site.
+- **First real run**, each untried: two Netlify projects on one repository and folder; `BRANCH` reading `staging` there and `live` on the live project; the workflow's forced push, above all for a pull request that changes a file under `.github/workflows/`, which GitHub may refuse its own token.
+- **The first live deploy with the guard.** Look at the live project's Deploys page: the merge commit must say Published. If `BRANCH` did not read `live` there, the build would be refused, the site would stay on the old version, and `live-check` would still pass, because that change renamed no js or css file.
+- **The two live-project hashes** in `supabase-check.js` were not checked against the real project references in this work. The refusal of a live address rests on them.
