@@ -6881,20 +6881,34 @@ A review of the whole tree found replies that claimed more than had happened whe
 - `semver` 7.8.5 to 7.8.6 in the lockfile (GHSA-rfgr-cjwv-66j6).
 - Tests: `accounts-test`, `b2b-endpoints-test`, and `input-paths-test` for the jars and the account page's log-out messages.
 
-### The test date and older reports, 2026-12-22
+### Starter picks, 2026-12-22
+
+A new shopper on /app picks one to three aroma families and sees a match before they have a jar. The owner asked for it on "the existing wheel"; the repo has no aroma wheel (searched on every local branch), so the picker is the desk, with a key under each of its six channels in family order.
+
+- **Where.** `#starterBlock`, between the page heading and the ways in, shown only while no jar is saved. The picker is open until it is answered (picks or Skip), then it is one line with "Change picks" and "Remove picks", or "Pick aromas" after a Skip. The scanner's column and the default tab did not move.
+- **Stored** in `localStorage` under `nose-starter-v1` (`{picks, skipped}`), read against `FAMILY_ORDER`, three at most; damaged storage reads as none. Never in `state.saved`, so Export, Import and Save to account cannot carry them.
+- **The score** is the same `cosine()` over the six family shares: the picks in equal parts against the jar's `familyShares()`. A pick names a family, not a compound, so nothing finer is known. Tried and refused: spreading a pick evenly over its family's compounds. Over the 103 accepted fixtures the best possible score was then 0.53 for pine and 0.44 for floral, so neither could leave Different profile (family shares: 0.78 and 0.70), and it would put lab figures in the shopper's name that nobody measured. The family score is coarser than the lab-to-lab score, and the two are not to be compared or pooled.
+- **The hand-off is whole, with no blend.** No saved jar: the picks. One saved jar or more: the picks weigh nothing, and `palateVector()`, `averageProfiles()` and `js/match-math` are as they were. Refused: fading the picks out over the first few jars, which would mix a family-level guess into a measured palate and change real scores. It is the rule the sample stand-in already had (2026-11-19). Remove the last jar and the picks stand in again, labelled; Delete forgets them. A sample chosen as the palate in Samples is used instead of the picks while it is selected.
+- **Labels.** "Your picks (Pine + Herbal)", "Your picks" over the bars and in the table, "Based on your picks" where the similarity line is, and confidence "Low — your picks, not a lab report". The explanation gives the share of the jar's measured aroma that falls in the picked families.
+- **The jar compared** is the sample closest to the picks, named as a sample; a jar the shopper brought is never replaced.
+- **No vote, no analytics.** `#matchFeedback` is hidden and `feedbackContext` is null while the picks stand in, so `sendFeedback()` returns at once. The picks are in no request. The dispensary widget and its votes do not read this key: they run on a store's own origin.
+- **Test**: `input-paths-test`, "starter picks", which holds the first real jar's whole result equal to the one a shopper with no picks gets, and reads every request, the export file and the account copy.
+
+### The test date and fresh reports, 2026-12-22
 
 The parser has read the test date since 2026-10-14 and no parser, database or function changed here: this is what the pages show. On the corpus 100 of 106 fixtures carry `testedOn`; of the 103 accepted, the two TerpLife reports show their report day instead and `MTL-FLW-011` alone is unknown.
 
 ```
-js/aroma-bar.*.js      OLD_REPORT_DAYS (120) and reportAge(): the one setting and the one count, for the app and the widget
-js/nose.*.js           testDate(), dayText(), oldReportText(); the card, the result, and testedOn / reportOn kept with a jar
-app.html               #coaConfirmOld, #resultDate, #resultOld
-js/b2b-widget.*.js     testedLine() on each card with a match; oldNote() under the cards
-js/b2b-strings.*.js    six strings in both variants: tested, testedOld, reportDated, reportDatedOld, testedUnknown, oldNote
+js/aroma-bar.*.js      FRESH_REPORT_DAYS (120) and reportAge(): the one setting and the one count, for the app and the widget
+js/nose.*.js           testDate(), dayText(), testDayText(); the card, the result, and testedOn / reportOn kept with a jar
+app.html               #resultDate
+js/b2b-widget.*.js     testedLine() on each card with a match
+js/b2b-strings.*.js    four strings in both variants: tested, testedFresh, reportDated, testedUnknown
 test/report-age-test.js  a new gate; input-paths-test and b2b-widget-test extended
 ```
 
-- **The card.** The test date always has a row; a harvest day has its own above it. Before, a harvest day hid the test date, on most Kaycha jars. A harvest day never stands in for the test date and never makes a report old. No readable date reads "unknown", with no warning: not knowing is not the same as old.
+- **The card.** The test date always has a row; a harvest day has its own above it. Before, a harvest day hid the test date, on most Kaycha jars. A harvest day never stands in for the test date and is never called fresh. No readable date reads "unknown".
 - **The result.** The compared jar's test date, under the score. The two days are kept with a jar in this browser, beside `form` and never in `terps`. A sample jar has no report and shows no line. A jar typed by hand, saved before this, or restored from an account copy (`palate-sync` keeps four fields) reads "Test date unknown for this jar".
-- **The widget.** Each card with a match has the date, with "older report" beside it when it is; one sentence under the cards explains the words when a card says them. The compact list has a height limit: there the date sits on the name's line, which adds nothing at 1280px, and the sentence is folded with "How this works". On a 390px phone the date needs a line of its own: 289 to 328px in NOSE's own look, and 249 to 289px in the native look under Windows' system font. Native takes the page's font: under a wide one it stood at about 300 already and is about 340 now (CI's Linux font showed it). So both phone limits in `b2b-widget-modes-test` went from 300 (310 with both figures) to 345. Nothing is ranked or left out by age. A store sees this only in a release published after it.
-- **120 days, and why.** In the storage study the learn pages cite (Milay et al., 2020; §4), terpenoids in dried flower fell on average by more than half within four months. That is an average over compounds and conditions, for stored dried flower: it picks a day to start saying so, and does not say what one jar lost, nor anything about a vape or a concentrate. So the words are "may smell quieter ... or different", the same for every form. Old is MORE than 120 days. To change it, edit `OLD_REPORT_DAYS` and run `build.sh`; no sentence spells the number out, and the tests read it from the bundle, so any whole number from 14 to 730 passes the gates.
+- **The widget.** Each card with a match has the date, with "fresh" beside it when it is. The compact list has a height limit: there the date sits on the name's line, which adds nothing at 1280px. On a 390px phone the date needs a line of its own: 289 to 328px in NOSE's own look, and 249 to 289px in the native look under Windows' system font. Native takes the page's font: under a wide one it stood at about 300 already and is about 340 now (CI's Linux font showed it). So both phone limits in `b2b-widget-modes-test` went from 300 (310 with both figures) to 345. Nothing is ranked or left out by age. A store sees this only in a release published after it.
+- **Fresh is said, old is not (2026-12-23).** The first version called a report past 120 days an "older report", with a box in the app and a line under the widget's cards. The owner chose to show what is fresh and leave the rest unlabelled: a dispensary would not want the warning on its shelf. The date itself always shows, whatever its age. Only a test date is called fresh, never a report's own day, which can be later than its tests.
+- **120 days, and why.** In the storage study the learn pages cite (Milay et al., 2020; §4), terpenoids in dried flower fell on average by more than half within four months. That is an average over compounds and conditions, for stored dried flower: it picks a day to stop saying fresh, and does not say what one jar kept or lost. Fresh is FEWER than 120 days since the test. It says nothing about the harvest day. To change it, edit `FRESH_REPORT_DAYS` and run `build.sh`; the tests read it from the bundle, so any whole number from 14 to 730 passes the gates.

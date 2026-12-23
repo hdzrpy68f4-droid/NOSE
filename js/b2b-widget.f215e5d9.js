@@ -105,7 +105,7 @@
      and the stylesheet are. Read once, while the script runs. */
   const SCRIPT = document.currentScript && document.currentScript.src;
   const ORIGIN = SCRIPT ? new URL(SCRIPT).origin : null;
-  const STYLESHEET = '/css/b2b-widget.348cde39.css';
+  const STYLESHEET = '/css/b2b-widget.037c17ee.css';
   /* null on NOSE's own site; a pinned release names its stylesheet's sha384 here. */
   const STYLESHEET_INTEGRITY = null;
   /* b2b-release: shadow module */
@@ -492,23 +492,16 @@
   const placeOf = (S, k, n) => (k === 1 ? fill(S.placeFirst, { n }) : fill(S.placeNth, { ord: ordinal(k), n }));
 
   /* When the batch's lab report was tested, else the day it is dated, else
-     that it is unknown (2026-12-22). Words only: the ranking never reads it. */
+     that it is unknown (2026-12-22). A recent test date is called fresh; an
+     older one has no label (2026-12-23). Words only: the ranking never reads it. */
   function testedLine(S, b) {
     const tested = BAR.reportAge(b.tested_on), age = tested || BAR.reportAge(b.report_on);
     const line = node('p', 'nm-tested');
     if (!age) { line.textContent = S.testedUnknown; return line; }
     const date = `${S.months[age.month].slice(0, 3)} ${age.day}, ${age.year}`;
-    line.textContent = fill(tested ? (age.old ? S.testedOld : S.tested) : (age.old ? S.reportDatedOld : S.reportDated), { date });
-    if (age.old) line.dataset.old = 'true';
+    line.textContent = fill(tested ? (tested.fresh ? S.testedFresh : S.tested) : S.reportDated, { date });
+    if (tested && tested.fresh) line.dataset.fresh = 'true';
     return line;
-  }
-  /* What "older report" means, in one sentence: under the cards when one of
-     them says it. A compact list has no room for it (its height is the
-     owner's), so there it is folded with the method line. */
-  function oldNote(S, list) {
-    const p = node('p', 'nm-oldnote', fill(S.oldNote, { days: BAR.OLD_REPORT_DAYS }));
-    p.hidden = !list.querySelector('.nm-tested[data-old]');
-    return p;
   }
 
   function card(S, entry, k, n, compact) {
@@ -609,8 +602,6 @@
     const method = node('p', 'nm-method', S.method);
     method.id = 'nm-method';
     method.hidden = widget._howOpen !== true;
-    const old = oldNote(S, list), anyOld = !old.hidden;
-    old.hidden = !anyOld || method.hidden;
     const how = node('button', 'nm-button nm-quiet nm-how', S.howButton);
     how.type = 'button';
     how.setAttribute('aria-expanded', String(!method.hidden));
@@ -618,11 +609,10 @@
     how.addEventListener('click', () => {
       widget._howOpen = method.hidden;
       method.hidden = !method.hidden;
-      old.hidden = !anyOld || method.hidden;
       how.setAttribute('aria-expanded', String(!method.hidden));
     });
     foot.append(how, node('p', 'nm-attribution', S.attribution));
-    return [foot, method, old];
+    return [foot, method];
   }
   const scoredIn = list => list.filter(e => !e.unscored).length;
 
@@ -727,7 +717,6 @@
       if (b) s.append(b);
       return s;
     }
-    if (list) s.append(oldNote(S, list));
     if (b) s.append(b);
     if (ranked.length) s.append(node('p', 'nm-method', S.method), node('p', 'nm-attribution', S.attribution));
     return s;
@@ -749,7 +738,7 @@
     }
     else {
       const list = cards(S, found.ranked.slice(0, RAIL_MAX), title, scoredIn(found.ranked));
-      s.append(node('p', 'nm-lead', S.soldOutLead), list, oldNote(S, list), node('p', 'nm-method', S.method), node('p', 'nm-attribution', S.attribution));
+      s.append(node('p', 'nm-lead', S.soldOutLead), list, node('p', 'nm-method', S.method), node('p', 'nm-attribution', S.attribution));
     }
     return s;
   }

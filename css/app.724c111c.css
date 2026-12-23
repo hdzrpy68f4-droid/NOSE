@@ -59,6 +59,15 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .success-message{border:1px solid var(--soft);background:var(--raised);color:var(--ink)}
 .scanner-result{overflow-wrap:anywhere}
 
+/* ---- starter picks: the desk with a key under each channel (js/nose, "Starter picks") ---- */
+.starter{padding-bottom:22px}
+.starter h2{margin-bottom:6px}
+#starterBar{margin-top:14px}
+.starter-keys{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+.starter-keys .note-btn{flex-direction:column;justify-content:center;gap:4px;min-width:0;min-height:52px;padding:0}
+.starter-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.starter-line p{margin:0}
+
 /* ---- samples ---- */
 .sample-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px}
 .sample-chip{min-height:74px;padding:12px;border:1px solid var(--rule);border-radius:var(--r);background:var(--field);color:var(--ink);text-align:left;cursor:pointer}

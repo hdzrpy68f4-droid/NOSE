@@ -160,8 +160,8 @@ From the algorithm spec. Getting these wrong makes the product meaningless.
 - **Never silently assert scraped numbers.** Correct extraction or clear
   rejection. A believable wrong fingerprint is the one unacceptable outcome.
 - **Age never changes a jar's shape or its score.** The card shows when the
-  jar was tested, and harvested, and how long ago, and says when the report is
-  an older one (§13, "The test date and older reports"); nothing in `js/match-math.*.js` reads
+  jar was tested, and harvested, and how long ago, and calls a recent test
+  date fresh (§13, "The test date and fresh reports"); nothing in `js/match-math.*.js` reads
   either day, and `match-test.js` checks that a profile carrying them
   normalises as one without them. A future decay curve may lower intensity -
   total terpenes - only, never the share-of-total profile. Why: a 2020
@@ -288,7 +288,7 @@ someone to look.
 | `accounts-test.js` | the account functions (§13, "A gate for the account system"): `auth-signup`, `auth-login`, `auth-me`, `auth-logout`, `auth-reset`, `account-delete`, `palate-sync` and `sessions-purge` offline over `netlify/lib/auth.js`, `@netlify/blobs` and Supabase (global `fetch`) stood in for - the age attestation and password length, the cookie word for word, the session record's five fields, the fixed bad-password message and the ninth try, a malformed cookie signed-out, logout here and everywhere, deletion's order and each failing step named, the palate's limits and one user never reading another's, one reset reply, the purge of expired sessions, no console line with an address or password |
 | `client-error-test.js` | the app's error reports (§13, "Start-up error reports reach the server"): `client-error.js` offline, `@netlify/blobs` stood in for by `test/lib/functions-harness.js` - `error`, `unhandledrejection` and `init:<step>` stored, every name the bundle passes to `step()` accepted, every other kind refused with `bad-kind` and nothing stored, an init record's fields the same as an error record's |
 | `coa-dates-test.js` | `lib/coa-dates.js` and the parser's `harvestOn` / `reportOn` / `testedOn` (§7): the four forms, a one-digit month or day, a time of day, the near misses, `testedOn` on every fixture and the rule behind each lab's row, and every other field identical without it |
-| `report-age-test.js` | when a report counts as old (§13, "The test date and older reports"): `reportAge()` and `OLD_REPORT_DAYS` in `js/aroma-bar` - the last day not old and the first that is, at any hour and across clock changes; an unknown or impossible day is null; the setting changed in its one line moves the edge, and no sentence spells the number out |
+| `report-age-test.js` | when a test date counts as fresh (§13, "The test date and fresh reports"): `reportAge()` and `FRESH_REPORT_DAYS` in `js/aroma-bar` - the last fresh day and the first that is not, at any hour and across clock changes; an unknown or impossible day is null; the setting changed in its one line moves the edge, and no other file holds the number |
 | `shifted-rows-test.js` | a reading is never one row out or ten times high (§13, "The parser reviewed"): made-up reports, one cell per line - name / limit / result read forward; a name-first table under a stray figure, and a value-first one whose total is not printed value-first, refused in a plain sentence; a value-first table whose total is printed value-first read backward; a table in mg/g alone refused; an inline total in both units read from its percentage |
 | `summed-rows-test.js` | a terpene printed both as a total and as its isomers (§13, "A terpene printed as a total and as its isomers"): made-up reports, one cell per line - Nerolidol beside cis- and trans-, alpha-Terpineol beside Total Terpineol, cis- and trans-Ocimene beside "Ocimene, Total" each read once and accepted with no arithmetic warning; isomers alone still sum; a summed row alone is read; a bare Ocimene beside beta-Ocimene adds as before; the two disagreeing is refused in a plain sentence |
 | `refusal-words-test.js` | the sentences a refused report shows (§13, "Refusal sentences in plain words"): made-up reports, each refused for one reason - no total, nothing above the limit, more than the total, one repeated figure, a total over 100%, one or two terpenes, a total and isomers that disagree - each sentence word for word, none holding a word of the parser's own (parse fault, limit column, modelled, coverage, an internal key); one printed name for every key `ANALYTE_MAP` can give |
@@ -506,9 +506,9 @@ reportDate  client  parserVersion  harvestOn  reportOn  testedOn
   day, when there is one, and always the test date - the day the lab finished,
   else the report day, else that it is unknown - each with how long ago it was
   (since 2026-12-22; until then one row, the harvest day first). The result
-  panel and the widget's cards show the test date too, and a report more than
-  `OLD_REPORT_DAYS` old is called an older one (§13, "The test date and older
-  reports"). Nothing scores any of them (§4).
+  panel and the widget's cards show the test date too, and a test date
+  fewer than `FRESH_REPORT_DAYS` days ago is called fresh (§13, "The test date
+  and fresh reports"). Nothing scores any of them (§4).
 
 - `reportDate` and `client` are read like `harvestDate`: a labelled row, the
   value inline or on the next line, first occurrence wins — except that the
@@ -2261,7 +2261,8 @@ under the cap.
 - [The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14](docs/handoff/13-records.md#the-archive-cap-raises-an-alert-a-pdf-waits-for-the-database-one-port-2026-12-14)
 - [Supabase check tools and the staging harness, 2026-12-14](docs/handoff/13-records.md#supabase-check-tools-and-the-staging-harness-2026-12-14)
 - [When storage fails, say so, 2026-12-21](docs/handoff/13-records.md#when-storage-fails-say-so-2026-12-21)
-- [The test date and older reports, 2026-12-22](docs/handoff/13-records.md#the-test-date-and-older-reports-2026-12-22)
+- [Starter picks, 2026-12-22](docs/handoff/13-records.md#starter-picks-2026-12-22)
+- [The test date and fresh reports, 2026-12-22](docs/handoff/13-records.md#the-test-date-and-fresh-reports-2026-12-22)
 
 ## 14. Dispensary integration
 

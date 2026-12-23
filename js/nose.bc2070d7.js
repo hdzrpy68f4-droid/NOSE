@@ -80,6 +80,7 @@
       heroPalate:'lemon-tart', heroCandidate:'cold-creek',
       palateIds:['lemon-tart'], appCandidate:'cold-creek',
       saved:loadSaved(),
+      starter:loadStarter(), starterOpen:false,
       compared:[]   // the jar met through "Compare with my palate": kept for this visit, never saved
     };
     state.palateIds=savedPalate();
@@ -87,7 +88,7 @@
     /* Your palate is every jar in Saved palate, and a new jar is compared with
        it (the owner, 2026-11-19); the sample stands in while nothing is saved.
        Until then each visit's palate was the sample, and a scanned jar joined it. */
-    function savedPalate(){ return state.saved.length ? state.saved.map(profile=>profile.id) : ['lemon-tart']; }
+    function savedPalate(){ return state.saved.length ? state.saved.map(profile=>profile.id) : state.starter.picks.length ? [] : ['lemon-tart']; }
     /* A jar that is not a sample, saved or being compared is undefined, never
        another jar: until 2026-11-14 it was read as the first sample
        (PARSER-HANDOFF s13, "A jar that is gone"). */
@@ -101,6 +102,97 @@
       if($id('palateSamples')) step('samples after a jar left',renderSampleButtons);
       if($id('fullResult')) step('result after a jar left',updateFullResult);
     }
+    /* ---- Starter picks (2026-12-22): one to three aroma families a new
+       shopper picks before they have a jar. They are not a palate. While no jar
+       is saved and no sample is chosen, a jar is compared with the picks; the
+       first saved jar takes over whole, with no blend, so palateVector() and
+       every score made from real jars are untouched. A family is all a pick
+       says, so the score is cosine() over the six family shares: spreading a
+       pick over compounds would make up a lab reading.
+       Kept under their own key, never in state.saved, so Export and Save to
+       account cannot carry them; a result made from them takes no vote.
+       PARSER-HANDOFF s13, "Starter picks". */
+    const MAX_PICKS=3;
+    function loadStarter(){
+      try{
+        const parsed=JSON.parse(localStorage.getItem('nose-starter-v1')||'{}')||{};
+        const picks=Array.isArray(parsed.picks)?parsed.picks:[];
+        return {picks:FAMILY_ORDER.filter(key=>picks.includes(key)).slice(0,3),skipped:parsed.skipped===true};
+      }catch{ return {picks:[],skipped:false}; }
+    }
+    function setStarter(picks,skipped){
+      state.starter={picks:DESK_ORDER.filter(key=>picks.includes(key)),skipped};
+      try{ localStorage.setItem('nose-starter-v1',JSON.stringify(state.starter)); }catch{ /* kept for this visit */ }
+      state.starterOpen=false;
+      state.palateIds=savedPalate();
+      showClosestSample();
+    }
+    function starterInUse(){ return !state.saved.length&&!state.palateIds.length&&state.starter.picks.length>0; }
+    function pickNames(joiner){ return state.starter.picks.map(key=>FAMILIES[key].label).join(joiner); }
+    /* The picks as a profile the desk and the family table can draw: equal
+       parts, each held by one compound of its family. Only its family shares
+       are ever read. */
+    function picksProfile(picks){ return Object.fromEntries(picks.map(key=>[Object.keys(TERPENES).find(terp=>TERPENES[terp].family===key),1])); }
+    function starterScore(jar){ return cosine(familyShares(picksProfile(state.starter.picks)),familyShares(jar.terps)); }
+    function closestSample(){ return PROFILES.reduce((best,jar)=>starterScore(jar)>starterScore(best)?jar:best); }
+    /* A sample being compared gives way to the sample closest to the picks; a
+       jar the shopper brought never does. */
+    function showClosestSample(){ if(starterInUse()&&PROFILES.some(jar=>jar.id===state.appCandidate)) state.appCandidate=closestSample().id; }
+    function describeStarter(jar){
+      const shares=familyShares(jar.terps), part=Math.round(state.starter.picks.reduce((sum,key)=>sum+shares[key],0)*100);
+      const closest=closestSample().id===jar.id?` ${jar.name} is the closest of the ${PROFILES.length} sample jars.`:'';
+      return `${pickNames(' and ')} ${state.starter.picks.length===1?'makes':'make'} up ${part}% of the measured aroma of this jar.${closest} This compares aroma families only. Add a jar you like to compare full lab profiles.`;
+    }
+
+    let starterDraft=new Set();
+    function drawStarterDraft(){
+      each('#starterKeys .note-btn',btn=>btn.setAttribute('aria-pressed',String(starterDraft.has(btn.dataset.family))));
+      $id('starterUseButton').disabled=!starterDraft.size;
+      renderDesk('starterBar',picksProfile([...starterDraft]));
+    }
+    /* The block above the ways in: the picker, or one line once it is answered,
+       or nothing once a jar is saved. */
+    function renderStarter(){
+      const block=$id('starterBlock'); if(!block) return;
+      const {picks,skipped}=state.starter, answered=picks.length>0||skipped, open=state.starterOpen||!answered;
+      block.hidden=state.saved.length>0;
+      if(open&&$id('starterPicker').hidden){ starterDraft=new Set(picks); $id('starterLimit').textContent=''; $id('starterPicker').hidden=false; }
+      $id('starterPicker').hidden=!open; $id('starterLine').hidden=open;
+      $id('starterSkipButton').textContent=answered?'Cancel':'Skip';
+      $id('starterRemoveButton').hidden=!picks.length;
+      $id('starterChangeButton').textContent=picks.length?'Change picks':'Pick aromas';
+      $id('starterSaid').textContent=!picks.length?'No aromas picked.':`Your picks: ${pickNames(', ')}.${starterInUse()?'':' Not used while a sample jar is your palate.'}`;
+      if(open) drawStarterDraft();
+    }
+    function wireStarter(){
+      const keys=$id('starterKeys');
+      DESK_ORDER.forEach(key=>{
+        const btn=document.createElement('button'); btn.type='button'; btn.className='note-btn'; btn.dataset.family=key; btn.setAttribute('aria-pressed','false');
+        const tick=document.createElement('span'); tick.className='note-tick'; tick.setAttribute('aria-hidden','true'); tick.textContent='✓';
+        btn.append(tick,document.createTextNode(FAMILIES[key].label)); keys.append(btn);
+      });
+      keys.addEventListener('click',event=>{
+        const btn=event.target.closest('.note-btn'); if(!btn) return;
+        const key=btn.dataset.family, full=!starterDraft.has(key)&&starterDraft.size>=MAX_PICKS;
+        $id('starterLimit').textContent=full?'Up to three. Press one you picked to remove it.':'';
+        if(full) return;
+        if(!starterDraft.delete(key)) starterDraft.add(key);
+        drawStarterDraft();
+      });
+      const redraw=()=>{ renderSampleButtons(); updateFullResult(); };
+      const reopen=()=>{ redraw(); keys.querySelector('.note-btn').focus(); };
+      on('starterUseButton','click',()=>{
+        setStarter([...starterDraft],false); redraw();
+        $id('resultTitle').focus({preventScroll:true}); $id('fullResult').scrollIntoView({block:'start'});
+      });
+      on('starterSkipButton','click',()=>{
+        if(state.starterOpen) state.starterOpen=false; else setStarter([],true);
+        redraw(); $id('starterChangeButton').focus();
+      });
+      on('starterChangeButton','click',()=>{ state.starterOpen=true; reopen(); });
+      on('starterRemoveButton','click',()=>{ setStarter([],false); reopen(); });
+    }
+
     function topFamilies(values){ return Object.entries(familyShares(values)).sort((a,b)=>b[1]-a[1]); }
     /* The smallest count of the 15 compounds among the jars compared: each jar
        in the palate, and the new jar. Until 2026-11-14 the palate was counted
@@ -228,7 +320,9 @@
       const sum=document.getElementById('palateSummaryLine');
       if(sum) sum.textContent = state.palateIds.length
         ? 'Palate = average of '+state.palateIds.length+' jar'+(state.palateIds.length===1?'':'s')+': '+palateLabel()
+        : starterInUse() ? `Based on your picks: ${pickNames(' + ')}. Select a jar to use it instead.`
         : 'Select one or more jars you like. Your palate is their averaged aroma shape.';
+      renderStarter();
     }
 
     /* -------- Match feedback loop --------------------------------------
@@ -357,37 +451,40 @@
       const palateVec=palateVector();
       /* No palate, or no jar to compare: no result is shown, and no vote can
          be sent for one that is no longer on screen. */
-      if(!b||!Object.keys(palateVec).length||!Object.keys(normalize(b.terps)).length){ document.getElementById('fullResult').hidden=true; feedbackContext=null; return; }
-      const a={name:palateLabel(),terps:palateVec};
+      const seeded=starterInUse();   // starter picks stand in for the palate, and take no vote
+      if(!b||(!seeded&&!Object.keys(palateVec).length)||!Object.keys(normalize(b.terps)).length){ document.getElementById('fullResult').hidden=true; feedbackContext=null; return; }
+      const a=seeded?{name:`Your picks (${pickNames(' + ')})`,terps:picksProfile(state.starter.picks)}:{name:palateLabel(),terps:palateVec};
       const score=cosine(palateVec,normalize(b.terps));
-      const familyA=familyShares(palateVec), familyB=familyShares(b.terps);
+      const shown=seeded?starterScore(b):score;
+      const familyA=familyShares(a.terps), familyB=familyShares(b.terps);
       const differences=FAMILY_ORDER.map(key=>[key,familyB[key]-familyA[key]]).sort((x,y)=>Math.abs(y[1])-Math.abs(x[1]));
       const shared=FAMILY_ORDER.filter(key=>familyA[key]>.10&&familyB[key]>.10).sort((x,y)=>(familyA[y]+familyB[y])-(familyA[x]+familyB[x]));
       const biggest=differences[0];
       document.getElementById('fullResult').hidden=false;
       document.getElementById('resultNames').textContent=`${a.name} compared with ${b.name}`;
+      document.getElementById('resultPalateLabel').textContent=document.getElementById('resultPalateHead').textContent=seeded?'Your picks':'Your palate';
       document.getElementById('resultCandidateLabel').textContent=b.name||'New jar';   // the name of the jar over its bars (the owner, 2026-11-19); no apostrophe here: pieceOf in match-feedback-test reads one as a quote
       document.getElementById('resultCandidateHead').textContent=b.name||'New jar';    // and over its column in the family table
       /* the button to keep a jar met through Compare, shown while it is not saved (the owner, 2026-11-19) */
       document.getElementById('resultAddButton').hidden=!state.compared.some(jar=>jar.id===b.id);
       document.getElementById('resultAddMessage').hidden=true;
-      document.getElementById('resultBadge').textContent=matchBand(score)[0];
-      document.getElementById('resultScore').textContent=shownScore(score);
-      document.getElementById('resultSummary').textContent=`${shownScore(score)}% aroma similarity`;
-      document.getElementById('resultExplanation').textContent=describeMatch(a,b,score);
+      document.getElementById('resultBadge').textContent=matchBand(shown)[0];
+      document.getElementById('resultScore').textContent=shownScore(shown);
+      document.getElementById('resultSummary').textContent=seeded?'Based on your picks':`${shownScore(score)}% aroma similarity`;
+      document.getElementById('resultExplanation').textContent=seeded?describeStarter(b):describeMatch(a,b,score);
       const formLine=document.getElementById('resultFormNote');
       if(formLine){ const said=formNote(palateProfiles(),b); formLine.textContent=said; formLine.hidden=!said; }
       /* When the compared jar was tested. A sample jar has no report, so no
          line; any other jar without a day NOSE can read says so. */
-      const found=testDate(b), isSample=PROFILES.some(p=>p.id===b.id), oldText=oldReportText(found);
-      const dateLine=document.getElementById('resultDate'), oldLine=document.getElementById('resultOld');
-      dateLine.textContent=isSample?'':found?`${found.label} ${dayText(found.age)}`:'Test date unknown for this jar';
+      const found=testDate(b), isSample=PROFILES.some(p=>p.id===b.id);
+      const dateLine=document.getElementById('resultDate');
+      dateLine.textContent=isSample?'':found?`${found.label} ${testDayText(found)}`:'Test date unknown for this jar';
       dateLine.hidden=isSample;
-      oldLine.textContent=oldText; oldLine.hidden=!oldText;
-      resetFeedback(score,b);
+      document.getElementById('matchFeedback').hidden=seeded;
+      if(seeded) feedbackContext=null; else resetFeedback(score,b);
       document.getElementById('sharedBackbone').textContent=shared.length?shared.slice(0,2).map(key=>FAMILIES[key].label).join(' + '):'No strong shared family';
       document.getElementById('biggestDifference').textContent=`${FAMILIES[biggest[0]].label} ${biggest[1]>=0?'higher':'lower'} by ${Math.round(Math.abs(biggest[1])*100)} points`;
-      document.getElementById('resultConfidence').textContent=confidence([...palateProfiles(),b]);
+      document.getElementById('resultConfidence').textContent=seeded?'Low — your picks, not a lab report':confidence([...palateProfiles(),b]);
       renderDesk('resultPalateBar',a.terps); renderDesk('resultCandidateBar',b.terps);
       const tbody=document.getElementById('accessibleResultRows'); tbody.replaceChildren();
       FAMILY_ORDER.forEach(key=>{ const tr=document.createElement('tr'); [FAMILIES[key].label,`${Math.round(familyA[key]*100)}%`,`${Math.round(familyB[key]*100)}%`,signedPoints(familyB[key]-familyA[key])].forEach(text=>{ const td=document.createElement('td'); td.textContent=text; tr.append(td); }); tbody.append(tr); });
@@ -575,14 +672,14 @@
     const DRIER_GUIDE='/learn/why-your-jar-is-drier-than-its-report/';
     function waterActivityLink(aw){ return {text:aw==null?NO_NUMBER:AW_RANGE,href:DRIER_GUIDE}; }
 
-    /* The days a report prints, each with how long ago it was, so an old
-       report reads as old. Shown only: age never reaches the shape or the
+    /* The days a report prints, each with how long ago it was. Shown only: age never reaches the shape or the
        score (PARSER-HANDOFF s4). harvestOn, testedOn and reportOn are ISO days
        from lib/coa-dates.js, or null. The test date always has a row (since
        2026-12-22): the day the lab finished, else the day the report is dated,
        else that it is unknown. A harvest day is a different fact, so it keeps
        its own row and never stands in for the test date. NoseBar.reportAge()
-       counts the days and says which reports are old. */
+       counts the days and says which test dates are fresh; an older one shows
+       its date and no label (the owner's choice, 2026-12-23). */
     const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const AGE_NOTE='A report describes the jar on test day. Terpenes keep evaporating after that, so an older jar can smell quieter than its numbers.';
     const NO_TEST_DATE='unknown \u2014 NOSE could not read a test date on this report';
@@ -595,9 +692,9 @@
       const tested=reportAge(jar.testedOn), dated=tested?null:reportAge(jar.reportOn);
       return tested?{label:'Tested',age:tested}:dated?{label:'Report dated',age:dated}:null;
     }
-    function oldReportText(found){
-      if(!found||!found.age.old) return '';
-      return `Older report: ${found.age.days} days since ${found.label==='Tested'?'this jar was tested':'this report was dated'}. Terpenes keep evaporating after test day, so the jar may smell quieter than its numbers, or different.`;
+    /* Fresh is said of a test date only: a report's own day can be later than its tests. */
+    function testDayText(found){
+      return dayText(found.age)+(found.label==='Tested'&&found.age.fresh?' \u00b7 fresh':'');
     }
 
     function renderCoaConfirmation(data,messageId){
@@ -624,10 +721,10 @@
         rows.push(['Moisture',data.moisture!=null?`${data.moisture}%`:NO_NUMBER]);
         rows.push(['Water activity',waterActivityText(data.waterActivity),null,waterActivityLink(data.waterActivity)]);
       }
-      const harvested=reportAge(data.harvestOn), found=testDate(data), oldText=oldReportText(found);
+      const harvested=reportAge(data.harvestOn), found=testDate(data);
       rows.splice(rows.findIndex(([label])=>label==='Batch')+1,0,
         ...(harvested?[['Harvested',dayText(harvested)]]:[]),
-        found?[found.label,dayText(found.age),oldText?null:AGE_NOTE]:['Tested',NO_TEST_DATE]);
+        found?[found.label,testDayText(found),AGE_NOTE]:['Tested',NO_TEST_DATE]);
       rows.forEach(([label,value,note,link])=>{
         const dt=document.createElement('dt'); dt.textContent=label;
         const dd=document.createElement('dd');
@@ -651,10 +748,6 @@
         }
         meta.append(dt,dd);
       });
-
-      /* An older report says so in a box of its own, in place of the row's note. */
-      const oldLine=$id('coaConfirmOld');
-      oldLine.textContent=oldText; oldLine.hidden=!oldText;
 
       renderDesk('coaConfirmBar',known);   // on the desk, as the result is (2026-11-17)
 
@@ -795,7 +888,7 @@
       if(how==='compare'){
         state.compared=[profile]; state.appCandidate=profile.id;
         renderSampleButtons(); updateFullResult();
-        showMessage(messageId,`${profile.name} is the new jar, compared with your palate below.`,'success');
+        showMessage(messageId,`${profile.name} is the new jar, compared with your ${starterInUse()?'picks':'palate'} below.`,'success');
         /* The card closing shortens the page, which left the view near the
            footer: go to the result, its heading focused for a screen reader. */
         $id('resultTitle').focus({preventScroll:true});
@@ -1286,6 +1379,7 @@
          conditional on its anchor element and isolated by step(). */
       if($id('heroPalate')) step('hero',()=>{ populateSelect('heroPalate',state.heroPalate); populateSelect('heroCandidate',state.heroCandidate); updateHero(); });
       if($id('homeFamilyCards')||$id('allFamilyCards')||$id('familyDetails')) step('families',renderFamilies);
+      if($id('starterBlock')) step('starter picks',()=>{ wireStarter(); showClosestSample(); });
       if($id('palateSamples')) step('samples',renderSampleButtons);
       if($id('savedPalateSummary')) step('saved summary',updateSavedSummary);
       if($id('manualRows')) step('manual rows',()=>{ addManualRow('limonene'); addManualRow('myrcene'); addManualRow('caryophyllene'); });
@@ -1304,7 +1398,7 @@
       on('chooseQrImageButton','click',()=>{ const f=$id('qrImageFile'); if(f) f.click(); });
       on('qrImageFile','change',event=>{ const file=event.target.files[0]; if(file) scanQrImage(file); event.target.value=''; });
       document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopQrScanner(); });
-      on('palateSamples','click',event=>{ const button=event.target.closest('.sample-chip'); if(!button)return; const id=button.dataset.profile; const i=state.palateIds.indexOf(id); if(i>=0){ if(state.palateIds.length>1) state.palateIds.splice(i,1); } else state.palateIds.push(id); renderSampleButtons(); updateFullResult(); });
+      on('palateSamples','click',event=>{ const button=event.target.closest('.sample-chip'); if(!button)return; const id=button.dataset.profile; const i=state.palateIds.indexOf(id); if(i>=0){ if(state.palateIds.length>1||(state.starter.picks.length&&!state.saved.length)) state.palateIds.splice(i,1); } else state.palateIds.push(id); renderSampleButtons(); updateFullResult(); });
       on('candidateSamples','click',event=>{ const button=event.target.closest('.sample-chip'); if(!button)return; state.appCandidate=button.dataset.profile; renderSampleButtons(); updateFullResult(); });
       on('addRowButton','click',()=>addManualRow());
       on('manualRows','click',event=>{ const button=event.target.closest('.remove-row'); if(button&&document.querySelectorAll('#manualRows tr').length>1) button.closest('tr').remove(); });
@@ -1318,7 +1412,7 @@
       on('exportButton','click',exportSaved);
       on('importButton','click',()=>{ const f=$id('importFile'); if(f) f.click(); });
       on('importFile','change',event=>{ const file=event.target.files[0]; event.target.value=''; if(file) importSaved(file); });
-      on('clearButton','click',()=>{ if(confirm('Delete all locally saved NOSE profiles?')){ state.saved=[]; persistSaved(); updateSavedSummary(); dropMissingJars(); } });
+      on('clearButton','click',()=>{ if(confirm('Delete all locally saved NOSE profiles?')){ state.saved=[]; setStarter([],state.starter.skipped); persistSaved(); updateSavedSummary(); dropMissingJars(); } });
       on('palateBackupButton','click',backupPalate);
       on('palateRestoreButton','click',restorePalate);
       step('route',route);

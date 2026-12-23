@@ -73,14 +73,12 @@
     noPanel: 'No terpene panel available for this batch',
     /* The lab report's test date, on each card with a match (2026-12-22); a
        report that prints no test date shows its own date. {date} is
-       "Aug 4, 2026". oldNote is one sentence under the cards, when a card
-       shown says "older report"; {days} is OLD_REPORT_DAYS in js/aroma-bar. */
+       "Aug 4, 2026". Fresh is a test date fewer than FRESH_REPORT_DAYS (in
+       js/aroma-bar) days ago; an older one has no label (2026-12-23). */
     tested: 'Tested {date}',
-    testedOld: 'Tested {date} · older report',
+    testedFresh: 'Tested {date} · fresh',
     reportDated: 'Report dated {date}',
-    reportDatedOld: 'Report dated {date} · older report',
     testedUnknown: 'Test date unknown',
-    oldNote: 'Older report: more than {days} days old. The batch may smell different now.',
     thc: 'THC {value}%',
     cbd: 'CBD {value}%',
     thcMissing: 'THC not listed',
@@ -146,14 +144,12 @@
     noPanel: 'No terpene panel available for this batch',
     /* The lab report's test date, on each card with a match (2026-12-22); a
        report that prints no test date shows its own date. {date} is
-       "Aug 4, 2026". oldNote is one sentence under the cards, when a card
-       shown says "older report"; {days} is OLD_REPORT_DAYS in js/aroma-bar. */
+       "Aug 4, 2026". Fresh is a test date fewer than FRESH_REPORT_DAYS (in
+       js/aroma-bar) days ago; an older one has no label (2026-12-23). */
     tested: 'Tested {date}',
-    testedOld: 'Tested {date} · older report',
+    testedFresh: 'Tested {date} · fresh',
     reportDated: 'Report dated {date}',
-    reportDatedOld: 'Report dated {date} · older report',
     testedUnknown: 'Test date unknown',
-    oldNote: 'Older report: more than {days} days old. The batch may smell different now.',
     thc: 'THC {value}%',
     cbd: 'CBD {value}%',
     thcMissing: 'THC not listed',

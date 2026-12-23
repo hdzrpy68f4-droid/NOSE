@@ -1071,15 +1071,13 @@ async function group8() {
       /* On a phone the row has no spare width for the test date (2026-12-22), so it takes a line of its own: 300 until then, 345 since. Native takes the page's font, and a wide one (Linux's, Verdana) stood at about 300 before it. */
       const budget = width === 390 ? 345 : 280;
       ck(g, `${label}: collapsed height ${Math.round(m.height)}px is within ${budget}px, ${m.shownRows} rows showing`, m.height <= budget && m.shownRows === 3, JSON.stringify(m));
-      /* The test date (2026-12-22): on every row with a match; what "older report" means is folded with the method line. */
+      /* The test date (2026-12-22): on every row with a match, and nothing calls a report old (2026-12-23). */
       const dates = await page.evaluate(() => {
-        const r = window.__t.root(0), note = r.querySelector('.nm-oldnote'), how = r.querySelector('.nm-how');
-        const before = note.hidden; how.click(); const open = note.hidden; how.click();
-        return { rows: r.querySelectorAll('.nm-match').length, dated: [...r.querySelectorAll('.nm-head .nm-tested')].map(x => x.textContent), note: [before, open, note.hidden] };
+        const r = window.__t.root(0);
+        return { rows: r.querySelectorAll('.nm-match').length, dated: [...r.querySelectorAll('.nm-head .nm-tested')].map(x => x.textContent), old: /older report/i.test(r.textContent) };
       });
-      const older = dates.dated.some(t => t.endsWith('· older report'));
-      ck(g, `${label}: every row with a match has its test date, and "How this works" opens and folds the older-report line when a row says so`,
-        dates.rows > 0 && dates.dated.length === dates.rows && same(dates.note, [true, !older, true]), JSON.stringify(dates));
+      ck(g, `${label}: every row with a match has its test date, and none is called old`,
+        dates.rows > 0 && dates.dated.length === dates.rows && !dates.old, JSON.stringify(dates));
     }
     await finish(c, g, label, 0);
   }
