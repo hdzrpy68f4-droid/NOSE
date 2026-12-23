@@ -976,7 +976,11 @@ try {
         && plain.receipt === 'receipt-1' && plain.candidate === 'custom', JSON.stringify(plain));
     await p.click('#resultAddButton');
     const kept = await p.evaluate(() => localStorage.getItem('nose-palate-v1'));
-    check('verified votes: the jar added after it is saved without the receipt or its batch', !!kept && !/receipt|batch/.test(kept), kept);
+    /* A saved jar holds the batch number its report prints (13-records, "Several
+       batches of one strain"), never the vote's own codes or a field for them. */
+    check('verified votes: the jar added after it is saved without the receipt or its batch code',
+      !!kept && !/receipt|batch-1/i.test(kept)
+        && Object.keys(JSON.parse(kept).at(-1)).every(k => ['id', 'name', 'subtitle', 'terps', 'form', 'lab', 'labId', 'batch', 'testedOn', 'reportOn', 'source', 'liked'].includes(k)), kept);
     const again = await voteOn('receipt-2', 'batch-1');
     check('verified votes: the same batch scanned again sends none', again.vote === 'up' && !('receipt' in again), JSON.stringify(again));
     const edited = await voteOn('receipt-3', 'batch-3', true);
