@@ -2257,6 +2257,7 @@ under the cap.
 - [The archive cap raises an alert, a PDF waits for the database, one port, 2026-12-14](docs/handoff/13-records.md#the-archive-cap-raises-an-alert-a-pdf-waits-for-the-database-one-port-2026-12-14)
 - [Supabase check tools and the staging harness, 2026-12-14](docs/handoff/13-records.md#supabase-check-tools-and-the-staging-harness-2026-12-14)
 - [When storage fails, say so, 2026-12-21](docs/handoff/13-records.md#when-storage-fails-say-so-2026-12-21)
+- [Starter picks, 2026-12-22](docs/handoff/13-records.md#starter-picks-2026-12-22)
 
 ## 14. Dispensary integration
 
