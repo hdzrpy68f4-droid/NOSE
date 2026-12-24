@@ -51,6 +51,13 @@
     /* Before the shopper has said yes: one button and one sentence. */
     consentButton: 'Sort by flavor using what I\'ve bought here',
     consentNote: 'My purchases stay with this store.',
+    demandQuestion: 'Share my aroma mix with this store?',
+    demandNote: 'Once a week: six aroma percentages and which products match. No name, no account, no purchase list. NOSE keeps store totals only.',
+    demandYes: 'Yes, share it',
+    demandNo: 'No thanks',
+    demandOn: 'Sharing my aroma mix with this store once a week.',
+    demandOff: 'Not sharing my aroma mix.',
+    demandStop: 'Stop sharing',
 
     /* The rail. */
     railTitle: 'Closest to your usual',
@@ -125,6 +132,13 @@
   const FLORIDA = Object.freeze({
     consentButton: 'Sort by aroma using my past orders here',
     consentNote: 'My order history stays with this dispensary.',
+    demandQuestion: 'Share my aroma mix with this dispensary?',
+    demandNote: 'Once a week: six aroma percentages and which products match. No name, no account, no order list. NOSE keeps dispensary totals only.',
+    demandYes: 'Yes, share it',
+    demandNo: 'No thanks',
+    demandOn: 'Sharing my aroma mix with this dispensary once a week.',
+    demandOff: 'Not sharing my aroma mix.',
+    demandStop: 'Stop sharing',
 
     railTitle: 'Closest in aroma to your past orders',
     railEmpty: 'Nothing to compare with yet.',

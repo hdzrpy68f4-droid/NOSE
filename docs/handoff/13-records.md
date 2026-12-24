@@ -6974,6 +6974,17 @@ test/report-age-test.js  a new gate; input-paths-test and b2b-widget-test extend
 - **Fresh is said, old is not (2026-12-23).** The first version called a report past 120 days an "older report", with a box in the app and a line under the widget's cards. The owner chose to show what is fresh and leave the rest unlabelled: a dispensary would not want the warning on its shelf. The date itself always shows, whatever its age. The tag is bold and green, at the owner's ask: `#5FE08C` on dark, `#0B7A3B` on light, and in a native widget moved in lightness until it reads at 4.5:1 on the store's own ground (`resolveLook()`). Only a test date is called fresh, never a report's own day, which can be later than its tests.
 - **120 days, and why.** In the storage study the learn pages cite (Milay et al., 2020; §4), terpenoids in dried flower fell on average by more than half within four months. That is an average over compounds and conditions, for stored dried flower: it picks a day to stop saying fresh, and does not say what one jar kept or lost. Fresh is FEWER than 120 days since the test. It says nothing about the harvest day. To change it, edit `FRESH_REPORT_DAYS` and run `build.sh`; the tests read it from the bundle, so any whole number from 14 to 730 passes the gates.
 
+### A staging site, 2026-12-22
+
+Until now every merge to `main` went straight to nose-app.com. The owner asked for a test copy.
+
+- **Why a second Netlify project.** Netlify's Blobs page says a `getStore` store is "available on all deploy contexts" and that "Each blob belongs to a single site" (read 2026-12-22). A `staging` branch deploy of the live project would have written to live votes, sessions and palates even with its own database. Its monorepo page links several sites to one repository; it shows each in its own subdirectory, so two sites on the same folder is expected to work and is not yet seen.
+- **Cost.** A production deploy is 15 credits ("How credits work", read 2026-12-22), and a staging deploy is one, of its own project.
+- **The sign-in functions are unchanged.** They send `redirect_to` naming nose-app.com, but the email templates, as recorded on 2026-11-16, build their links from `{{ .SiteURL }}`, which is the Supabase project's own setting. They were changed again on 2026-12-18 and not read here.
+- **`live-check.sh`** without `--staging` asks what it asked before; run against nose-app.com on 2026-12-22, clean.
+- **Not proven:** nothing has run on Netlify or as a GitHub workflow. Open: `open.md`, "The staging site".
+- Test: `staging-site-test` (gate `staging-site clean`), offline.
+
 ### Liked, beside the vote, 2026-12-23
 
 The vote asks whether the score was right, so an up vote on a Low match says the jar smelled different, not that it was liked (`docs/match-score-validation.md`). No vote could test whether the score predicts liking.
@@ -6982,5 +6993,5 @@ The vote asks whether the score was right, so an up vote on a Low match says the
 - **Sent with the vote, in the one request**, so no second record has to be joined to the first. An answer without a vote is not sent.
 - **Stored** as `liked`: true, false, or null (not answered, or never asked), record v 5. Anything else is refused with `bad-liked`. The key, the band and the vote do not move; `feedback-read`'s CSV ends with `liked`.
 - **Apart from the thumb on a saved jar**, which still stays in the browser.
-- `match-validation.js` reports it by label, with an AUC. The privacy page names it (twenty-first change).
+- `match-validation.js` reports it by label, with an AUC. The privacy page names it (twenty-second change).
 - Tests: `match-feedback-test`, `match-validation-test`, `input-paths-test`.

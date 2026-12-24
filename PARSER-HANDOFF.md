@@ -310,6 +310,7 @@ someone to look.
 | `b2b-pilot-dashboard-test.js` | the pilot report as a page (§14, "Pilot plan and report"): running or short shows no rate, interval or result, and outcomes do not change a byte; a withheld result shows its reason; text escaped; the made-up banner on the sample only; no script, link or fetch; offline |
 | `check-trust-test.js` | `scripts/check-trust.mjs` (§13, "The trust guard") on throwaway sites: every form of the old promise fails, true sentences pass; offline |
 | `dist-test.js` | `dist/`, the folder Netlify publishes since 2026-12-02 (§13, "The build guard, and what it found"): `netlify.toml` publishes it and `.gitignore` keeps it out of git; it holds exactly the tree's files `scripts/lib/served.js` names, byte for byte, `_headers` with the CSP and `_redirects` among them, and no source (`build.sh`, `CLAUDE.md`, `LICENSE`, `netlify/`, `scripts/`, `test/`); every page's local `src`/`href` and every stylesheet's `url()` names a file in it, directly, as a folder's `index.html` or through a `_redirects` rule; after the build |
+| `staging-site-test.js` | the staging build (§13, "The staging site"): the guard in `scripts/staging-site.js`, its two headers, `live-check.sh --staging` against a stand-in site, and the workflow pushing to `staging` alone; offline |
 | `colour-tokens-test.js` | the six families' colours (§13, "One home for the family colours"), since 2026-10-15: one `css/tokens.<hash>.css` holding the twelve properties - `--citrus`, `--citrus-text` and so on to `--herbal-text` - in family order and nothing else; no other stylesheet or page defining one or writing a fill or ink as an opaque colour (`wip/` aside); every page outside `test/` linking the tokens once, before any other stylesheet; `js/aroma-bar`'s `FAMILIES` (loaded as Node loads it), `js/hero`'s `FILLS`, `favicon.svg`'s six bars and each aroma page's `theme-color` equal to the tokens; every ink 4.5:1 or more on white, `#F3F3EE`, its fill at 10% over white and at 11% over `#F3F3EE` (WCAG 2.2 AA); offline; a gate, run after the build |
 | `b2b-release-test.js` | pinned widget releases (§14, "Pinned releases"): `scripts/b2b-release.js`'s build - the same bytes from one commit and version, every time, anywhere; the five files verbatim and in order but for the widget's two stylesheet lines; the stylesheet verbatim; the bundle running as a page runs it - its refusals, its publishing to a stand-in Blobs (never overwriting, going on after a stop, an ETag or a failure, the row last), `netlify/functions/b2b-release.js` (the switch, GET and HEAD, one path shape, the bytes with exactly their five headers, a 404 nothing caches, 503 and one line), `scripts/b2b-release-check.js` against each kind of mismatch, nothing built left in the repo, no effect wording, the integration guide's names; offline, in throwaway git repos; a gate, run after the build |
 | `b2b-widget-test.mjs` | `<nose-matches>` in headless Chromium, Firefox and, on Linux, WebKit (since 2026-11-14) (§14, "The widget"): the built files on a store's page from another origin, under the prompt's CSP, against a stand-in feed and vote; only the feed and the vote leave the page, and no request carries a purchase; consent, denied, control; each mode equal to `js/b2b-rank`'s answers; every profile on the desk, saying what `renderBar()` says (the bar until 2026-11-18); NOSE's two fonts fetched by hash with no cookie or referrer, and the cream and dark (`theme="dark"`) grounds (since 2026-11-18, 14-records, "The widget in NOSE's look"); keyboard reach; the demo page; one copy of the bar; `build.sh`'s load-order rule, `scripts/load-order.sh`; since 2026-10-09 the vote by `fetch` with no cookie or referrer, and a pinned release - one tag with its hash under the integration guide's own CSP lines, the same rail and vote, its stylesheet checked by its hash, an altered file or a missing `crossorigin` refused. Needs Playwright; a gate, run after the build |
@@ -349,6 +350,7 @@ a stale one fails the lint rather than misleading the next session.
 | `remove-by-source.js --sources` / `--host <host> [--day D] --reason <word> [--apply]` | **admin, by hand**: where the last days' reports first came from; takes every stored report first fetched from one host back out through `remove-document.js`; a dry run unless `--apply`; a wildcard must be a whole domain; `--limit` 200 (§13) |
 | `verify-rotation.sh before\|after` | PASS / FAIL / NOT PROVEN for the old and the kept admin address and Netlify token; never prints a value (§14, "Operator credentials") |
 | `supabase-check.js <mode>` | read-only checks of a Supabase project from outside (`data-api`, `auth-headers`, `verify-keyless`) and two staging-only modes; offline-tested, never run live (§13) |
+| `staging-site.js check\|mark` | `build.sh` runs it; on a staging build it refuses a live project's address and marks `dist/_headers` with the commit (§13, "The staging site") |
 | `staging-auth-harness.js --tree <dir>` | the six account functions of a source tree against a STAGING Supabase project, Blobs in memory (§13) |
 | `rls-rehearsal.js` | the row level security rollout rehearsed on a THROWAWAY Supabase project through the real pooler; never the production variables (§14) |
 
@@ -2083,6 +2085,33 @@ deploys and cannot be called by URL. A failure logs `[keep-awake] FAILED` and
 returns 500: Netlify → Logs → Functions → `keep-awake` is where a paused or
 unreachable database shows up first. "Run now" on that page tests it.
 
+### The staging site
+
+Since 2026-12-22 a change goes pull request, then staging, then `main`. The
+owner's steps, and what is set up so far, are in `docs/STAGING.md`.
+
+- **A second Netlify project** on this repository, production branch
+`staging`. Not a branch deploy or a preview of the live project: a project's
+deploys share its Blobs, and only the archive and the dispensary module ask
+for the production context - sessions, palates, rate limits, votes, error
+reports and alerts do not. In its own project the context is `production`, so
+staging runs the code as live does, on its own data.
+- **`.github/workflows/staging.yml`**, by hand with a pull request's number,
+force-moves `staging` to that pull request's commit and checks the site in
+the same run (a push by GitHub's token starts no other workflow). It refuses
+a fork's pull request and one without the build guard. It never moves `live`.
+- **`scripts/staging-site.js`**, called by `build.sh`. On Netlify, any branch
+but `live` is a test build: refused unless it is `staging` in the production
+context, and refused when `SUPABASE_URL`, `NOSE_DB_URL`, `NOSE_B2B_DB_URL` or
+`NOSE_DB_ADMIN_URL` names a live project (the hashes in `supabase-check.js`)
+or names none it can read. On `live`, and off Netlify, it does nothing. If
+the live project's production branch is ever renamed, change it here first,
+or its builds are refused. A third live Supabase project needs its hash added.
+- **`live-check.sh --staging`** is the live check plus two headers that the
+build adds: `X-Nose-Staging`, the commit, and `X-Robots-Tag: noindex`.
+- **Variables** are set in the staging project's Netlify settings, not in
+`netlify.toml`: values there never reach a function, and the file is public.
+
 ### After a deploy — check it
 
 Since 2026-11-14 the workflow's third job, `live-check`, does the first part
@@ -2270,6 +2299,7 @@ under the cap.
 - [Starter picks, 2026-12-22](docs/handoff/13-records.md#starter-picks-2026-12-22)
 - [Several batches of one strain, 2026-12-22](docs/handoff/13-records.md#several-batches-of-one-strain-2026-12-22)
 - [The test date and fresh reports, 2026-12-22](docs/handoff/13-records.md#the-test-date-and-fresh-reports-2026-12-22)
+- [A staging site, 2026-12-22](docs/handoff/13-records.md#a-staging-site-2026-12-22)
 - [Liked, beside the vote, 2026-12-23](docs/handoff/13-records.md#liked-beside-the-vote-2026-12-23)
 
 ## 14. Dispensary integration
@@ -2553,3 +2583,4 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [One store never reaches another: a test of the boundaries, 2026-12-07](docs/handoff/14-records.md#one-store-never-reaches-another-a-test-of-the-boundaries-2026-12-07)
 - [Votes: capped days, raw and trusted counts, flagged days, a cap alert, 2026-12-14](docs/handoff/14-records.md#votes-capped-days-raw-and-trusted-counts-flagged-days-a-cap-alert-2026-12-14)
 - [Operator credentials, 2026-12-14](docs/handoff/14-records.md#operator-credentials-2026-12-14)
+- [Aroma demand: a store sees which families its shoppers lean toward, 2026-12-22](docs/handoff/14-records.md#aroma-demand-a-store-sees-which-families-its-shoppers-lean-toward-2026-12-22)

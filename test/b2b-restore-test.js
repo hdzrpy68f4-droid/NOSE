@@ -78,7 +78,7 @@ const admin = require(path.join(ROOT, 'scripts/b2b-store.js'));
 
 /* In the order their foreign keys need. A table a later migration adds makes
    the check below fail until it is placed here. */
-const TABLES = ['stores', 'store_keys', 'batches', 'batch_reads'];
+const TABLES = ['stores', 'store_keys', 'batches', 'batch_reads', 'demand_weeks', 'demand_products'];
 const IDENTITY = 'b2b.stores_id_seq';
 
 /* Every row as JSON text, kept as text so no number passes through
@@ -198,6 +198,8 @@ async function main() {
   await source.exec(`update b2b.batches set first_listed_on = first_listed_on - 60;
                      update b2b.batches set last_listed_on = last_listed_on - 20 where batch_id = 'F';
                      update b2b.batch_reads set read_on = read_on - 15`);
+  await source.query(`insert into b2b.demand_weeks values ($1::bigint, '2026-10-05', 2, 500, 300, 700, 100, 250, 150)`, [roseId]);
+  await source.query(`insert into b2b.demand_products values ($1::bigint, '2026-10-05', 'P-A', 1, 1)`, [roseId]);
 
   /* ----------------------------------------------------- export and restore */
 
@@ -210,10 +212,10 @@ async function main() {
   const counts = async db => Object.fromEntries(await Promise.all(TABLES.map(async t => [t, (await db.query(`select count(*)::int as n from b2b.${t}`)).rows[0].n])));
   const sourceCounts = await counts(source);
   check('the made-up source holds two stores, their keys (working and revoked), batches and readings', sourceCounts,
-    { stores: 2, store_keys: 6, batches: 7, batch_reads: 5 });
+    { stores: 2, store_keys: 6, batches: 7, batch_reads: 5, demand_weeks: 1, demand_products: 1 });
 
   const target = await fresh();
-  check('a second database from the migrations alone holds no b2b row', await counts(target), { stores: 0, store_keys: 0, batches: 0, batch_reads: 0 });
+  check('a second database from the migrations alone holds no b2b row', await counts(target), { stores: 0, store_keys: 0, batches: 0, batch_reads: 0, demand_weeks: 0, demand_products: 0 });
   await restoreB2b(q(target), data);
   check('restored: the same row counts', await counts(target), sourceCounts);
   const again = await exportB2b(q(target));
@@ -235,7 +237,7 @@ async function main() {
   check('grants: nose_b2b may do the same in the restored database as in the source', await grants(target), sourceGrants);
   check('...reads stores and keys; reads, adds and updates batches and readings; deletes nothing; nothing in schema nose',
     held(sourceGrants).filter(l => l.startsWith('table ')),
-    ['batch_reads', 'batches'].flatMap(t => ['INSERT', 'SELECT', 'UPDATE'].map(p => `table b2b.${t} ${p} true`))
+    ['batch_reads', 'batches', 'demand_products', 'demand_weeks'].flatMap(t => ['INSERT', 'SELECT', 'UPDATE'].map(p => `table b2b.${t} ${p} true`))
       .concat(['store_keys', 'stores'].map(t => `table b2b.${t} SELECT true`)));
   const refused = async sql => { try { await asB2b(target).query(sql); return null; } catch (e) { return e.code; } };
   check('...and in practice: delete, and a change to a store, are refused to it',

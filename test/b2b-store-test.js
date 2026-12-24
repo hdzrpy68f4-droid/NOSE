@@ -163,10 +163,10 @@ async function run(db, log = console.log) {
 
   /* ========================================================= the schema */
 
-  check('schema b2b holds exactly four tables and no view',
+  check('schema b2b holds exactly six tables and no view',
     (await rows(`select table_name as t, table_type as k from information_schema.tables where table_schema = 'b2b' order by 1`))
       .map(r => `${r.t} ${r.k}`),
-    ['batch_reads BASE TABLE', 'batches BASE TABLE', 'store_keys BASE TABLE', 'stores BASE TABLE']);
+    ['batch_reads BASE TABLE', 'batches BASE TABLE', 'demand_products BASE TABLE', 'demand_weeks BASE TABLE', 'store_keys BASE TABLE', 'stores BASE TABLE']);
   const columns = async t => (await rows(`select column_name as c from information_schema.columns
                                             where table_schema = 'b2b' and table_name = $1 order by ordinal_position`, [t])).map(r => r.c);
   check('stores: id, slug, display_name, allowed_origins, window_months, the guardrail, created_on', await columns('stores'),
@@ -209,7 +209,7 @@ async function run(db, log = console.log) {
                    join pg_namespace n on n.oid = c.relnamespace join pg_proc p on p.oid = t.tgfoid
                   where n.nspname = 'b2b' and not t.tgisinternal and p.proname = 'refuse_personal_fields' order by 1`))
       .map(r => [r.t, r.type]),
-    [['batch_reads', 23], ['batches', 23], ['store_keys', 23], ['stores', 23]]);
+    [['batch_reads', 23], ['batches', 23], ['demand_products', 23], ['demand_weeks', 23], ['store_keys', 23], ['stores', 23]]);
   check('nothing joins the two schemas: no foreign key across them, no function of one naming the other',
     [await count(`select count(*)::int as n from pg_constraint k
                     join pg_class a on a.oid = k.conrelid join pg_namespace na on na.oid = a.relnamespace
@@ -360,7 +360,7 @@ async function run(db, log = console.log) {
   };
   /* Each refusal is asserted by the object it names: refused for another
      reason - a CHECK's function, a sequence - it would prove nothing. */
-  for (const t of ['stores', 'store_keys', 'batches', 'batch_reads']) {
+  for (const t of ['stores', 'store_keys', 'batches', 'batch_reads', 'demand_weeks', 'demand_products']) {
     await refusedRole('nose_b2b', `nose_b2b cannot DELETE from b2b.${t}`, `delete from b2b.${t} where false`, new RegExp(`permission denied for table ${t}$`));
     await refusedRole('nose_b2b', `nose_b2b cannot TRUNCATE b2b.${t}`, `truncate b2b.${t}`, new RegExp(`permission denied for table ${t}$`));
   }
@@ -388,13 +388,13 @@ async function run(db, log = console.log) {
   const readsNow = await count('select count(*)::int as n from b2b.batch_reads');
   for (const [what, grant, revoke, expect] of [
     ['DELETE granted on batches', 'grant delete on b2b.batches to nose_b2b', 'revoke delete on b2b.batches from nose_b2b',
-     ['nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches and batch_reads, and nothing else in b2b',
+     ['nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches, batch_reads and the two demand tables, and nothing else in b2b',
       'nose_b2b holds exactly INSERT, SELECT, UPDATE on b2b.batches', 'nose_b2b cannot DELETE from b2b.batches']],
     ['TRUNCATE granted on batch_reads', 'grant truncate on b2b.batch_reads to nose_b2b', 'revoke truncate on b2b.batch_reads from nose_b2b',
-     ['nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches and batch_reads, and nothing else in b2b',
+     ['nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches, batch_reads and the two demand tables, and nothing else in b2b',
       'nose_b2b holds exactly INSERT, SELECT, UPDATE on b2b.batch_reads', 'nose_b2b cannot TRUNCATE b2b.batch_reads']],
     ['INSERT granted on store_keys', 'grant insert on b2b.store_keys to nose_b2b', 'revoke insert on b2b.store_keys from nose_b2b',
-     ['nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches and batch_reads, and nothing else in b2b',
+     ['nose_b2b holds exactly SELECT on stores and store_keys, SELECT, INSERT and UPDATE on batches, batch_reads and the two demand tables, and nothing else in b2b',
       'nose_b2b holds exactly SELECT on b2b.store_keys', 'nose_b2b cannot add a key']],
     ['PUBLIC given a b2b function', 'grant execute on function b2b.https_origins(text[]) to public',
      'revoke execute on function b2b.https_origins(text[]) from public',
@@ -558,7 +558,7 @@ async function run(db, log = console.log) {
   };
   check('the database holds a hash and nothing else: a key itself is refused where its hash goes',
     await keyRefused(`(${storeId}, 'secret', '${sk}', default, null)`, 'store_keys_key_sha256_check'), true);
-  check('...a kind is secret or public', await keyRefused(`(${storeId}, 'admin', '${sha('k1')}', default, null)`, 'store_keys_kind_check'), true);
+  check('...a kind is secret, public or view', await keyRefused(`(${storeId}, 'admin', '${sha('k1')}', default, null)`, 'store_keys_kind_check'), true);
   await db.query(`insert into b2b.store_keys (store_id, kind, key_sha256) values ($1::bigint, 'secret', $2)`, [storeId, sha('k2')]);
   check('...one working key of each kind per store',
     await keyRefused(`(${storeId}, 'secret', '${sha('k3')}', default, null)`, 'store_keys_one_current_idx'), true);

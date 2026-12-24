@@ -690,3 +690,21 @@ Nothing below is proven against production; each item says what would prove it.
 ## Does the score predict liking, 2026-12-22
 
 - **No answers yet.** The app asks "Did you like how it smelled and tasted?" beside its vote (13-records, "Liked, beside the vote"). Run `export-votes.js`, then `match-validation.js`, when answers exist; about 93 are needed in Close match and again in Different profile. The store widget does not ask it.
+
+## Aroma demand, 2026-12-22 (built, switched off)
+
+- **To switch on, in this order, each at the owner's word**: apply migration `20261222120000`, run `probe-db.js`; publish the privacy wording as in force and set `B2B_DEMAND_ENABLED=1`; publish a widget release that has `demand`; make the store's view key.
+- **Contributions are not verified**: a public key and its origin pass, as for votes. Someone determined could add false ones, up to the weekly cap.
+- **DECIDE BEFORE SWITCHING ON: the rule of ten does not hold against made-up contributions.** Anyone who reads the page, the store included, could send nine contributions whose contents they know (a public key and a forged `Origin` are enough) and take them away from a week of ten: what is left is one real shopper's six shares and matched products, though not who they are. The rule holds against an honest store and page, not against that. What would help: verified contributions, or a store's own promise in its contract, or noise added to the totals.
+- **Until the migration is applied**, `delete-store` fails (it clears the new tables, and refuses whole) and `probe-db.js` reports the missing tables. Apply it soon after the merge.
+- **Migration order**: the store separation branches (PR #32 and #40) hold migrations dated 2026-12-09, before this one. Whichever is applied second: do `npx supabase db push --dry-run` first; an older-dated one may need `--include-all`.
+- **The gap rule** (5 points, 1.25 times, 30 shoppers) is a choice. Judge it once a store has real weeks.
+- **Row level security**: the two demand tables only. The older b2b tables wait for their own rollout.
+- **Compliance counsel** should read the question's wording, Florida's above all, before a store shows it.
+
+## The staging site (2026-12-22)
+
+- **The owner's setup** in `docs/STAGING.md`: part A (the Netlify project and `STAGING_URL`), then the owner's decision on a third Supabase project for parts B and C. Until part A is done there is no staging site.
+- **First real run**, each untried: two Netlify projects on one repository and folder; `BRANCH` reading `staging` there and `live` on the live project; the workflow's forced push, above all for a pull request that changes a file under `.github/workflows/`, which GitHub may refuse its own token.
+- **The first live deploy with the guard.** Look at the live project's Deploys page: the merge commit must say Published. If `BRANCH` did not read `live` there, the build would be refused, the site would stay on the old version, and `live-check` would still pass, because that change renamed no js or css file.
+- **The two live-project hashes** in `supabase-check.js` were not checked against the real project references in this work. The refusal of a live address rests on them.

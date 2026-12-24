@@ -8,6 +8,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# On Netlify, a build of any branch but live is a test build: refused if it
+# could reach the live site's data (scripts/staging-site.js). Elsewhere, and on
+# live, this does nothing.
+node scripts/staging-site.js check || exit 1
+
 # Every HTML file in the tree but vendor/: what git tracks or would (a new page
 # counts), never what .gitignore keeps out, such as research/ (scripts/lib/tracked.js).
 mapfile -t HTML < <(node scripts/lib/tracked.js | grep -E '\.html$' | grep -vE '^(vendor|node_modules)/' | sed 's#^#./#')
@@ -129,6 +134,8 @@ grep -q "'/${widget_css[0]}'" js/b2b-widget*.js \
 fingerprint js  b2b-widget js
 fingerprint js  b2b-demo js
 fingerprint css b2b-demo css
+fingerprint js  b2b-demand js
+fingerprint css b2b-demand css
 fingerprint css tokens  css
 fingerprint css app     css
 fingerprint css world   css
@@ -230,6 +237,7 @@ done
 # The folder Netlify publishes (netlify.toml): the served files only, so a
 # new top-level file such as LICENSE is never public (scripts/make-dist.js).
 node scripts/make-dist.js || exit 1
+node scripts/staging-site.js mark || exit 1   # the staging build only
 
 if grep -rql 'nose\.example' --include='*.html' --include='*.xml' --include='*.txt' . 2>/dev/null; then
   echo

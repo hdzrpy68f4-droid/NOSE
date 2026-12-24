@@ -45,6 +45,9 @@
  *   display    inline (the default) | discreet: a launcher only, and no request
  *              of any kind until the shopper opens it. Not for vote
  *   launcher   discreet: chip (the default) | strip | link | corner
+ *   demand     off (the default) | on: under a rail, asks the shopper apart from
+ *              consent whether their aroma mix may be added to the store's
+ *              weekly totals, and sends it at most once a week after a yes
  *
  * Events, each bubbling out of the element: nose:consent { consent },
  * nose:palate-removed and nose:palate-restored { batchId, removed } - the
@@ -114,6 +117,7 @@
      send the shared files down their Node branch. */
   const FEED_PATH = '/.netlify/functions/b2b-feed';
   const VOTE_PATH = '/.netlify/functions/b2b-vote';
+  const DEMAND_PATH = '/.netlify/functions/b2b-demand';
   const PUBLIC_KEY = /^npk_[0-9a-f]{64}$/;
   const MODES = ['rail', 'sold-out', 'vote'];
   const CATEGORIES = ['flower', 'pre-roll', 'vape', 'concentrate'];
@@ -805,6 +809,70 @@
     return s;
   }
 
+  /* demand="on" (2026-12-22): under a rail, one question of its own - may this
+     shopper's aroma mix be added to the store's weekly totals? Never taken
+     from consent="granted", which was given for sorting the menu. The answer
+     and the week last sent stay in this browser, as [answer, week]; where they
+     cannot be kept nothing is asked, since once a week could not be held to. */
+  const DEMAND_KEY = 'nose-matches-demand';
+  function demandState() {
+    try {
+      window.localStorage.setItem(DEMAND_KEY + '-check', '1');
+      window.localStorage.removeItem(DEMAND_KEY + '-check');
+      const v = JSON.parse(window.localStorage.getItem(DEMAND_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return null; }
+  }
+  const keepDemand = (answer, week) => { try { window.localStorage.setItem(DEMAND_KEY, JSON.stringify([answer, week || null])); return true; } catch (e) { return false; } };
+  const thisWeek = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+
+  function demandView(S, feed, purchases, removed, key) {
+    const mine = RANK.demand(feed, purchases, { removed });
+    const first = demandState();
+    if (!first || first[0] === 'no' || (!mine && first[0] !== 'yes')) return null;
+    const box = node('section', 'nm-demand');
+    box.setAttribute('aria-label', S.demandQuestion);
+    const button = (text, act) => {
+      const b = node('button', 'nm-button nm-quiet', text);
+      b.type = 'button';
+      b.addEventListener('click', act);
+      return b;
+    };
+    /* The week is noted before anything goes: a reply that is lost costs one
+       contribution, never adds a second. */
+    const send = () => {
+      const [answer, sent] = demandState() || [];
+      const week = thisWeek();
+      if (!mine || answer !== 'yes' || sent === week || !keepDemand('yes', week)) return;
+      const body = JSON.stringify({ key, mix: BAR.tenths(BAR.familyShares(mine.vector)), close: mine.close, related: mine.related });
+      try {
+        fetch(ORIGIN + DEMAND_PATH, { method: 'POST', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', body }).catch(() => {});
+      } catch (e) {}
+    };
+    const answer = value => {
+      const sent = (demandState() || [])[1];
+      if (!keepDemand(value, sent)) return;
+      draw(value);
+      (box.querySelector('button') || box.firstChild).focus();
+    };
+    const draw = value => {
+      if (value === 'yes') {
+        send();
+        box.replaceChildren(node('p', 'nm-note', S.demandOn), button(S.demandStop, () => answer('no')));
+      } else if (value === 'no') {
+        const off = node('p', 'nm-note', S.demandOff);
+        off.tabIndex = -1;
+        box.replaceChildren(off);
+      } else {
+        const group = node('div', 'nm-vote-buttons');
+        group.append(button(S.demandYes, () => answer('yes')), button(S.demandNo, () => answer('no')));
+        box.replaceChildren(node('p', 'nm-basis-title', S.demandQuestion), node('p', 'nm-note', S.demandNote), group);
+      }
+    };
+    draw(first[0]);
+    return box;
+  }
+
   /* ------------------------------------------------------------ element */
 
   const LIVE = new Set();
@@ -844,7 +912,7 @@
   class NoseMatches extends HTMLElement {
     static get observedAttributes() {
       return ['key', 'mode', 'category', 'routes', 'purchases', 'consent', 'group', 'product', 'strings', 'feed',
-              'look', 'tailor', 'size', 'display', 'launcher'];
+              'look', 'tailor', 'size', 'display', 'launcher', 'demand'];
     }
     constructor() {
       super();
@@ -1108,6 +1176,11 @@
         : mode === 'sold-out' ? soldOutView(S, this, feed, purchases, removed, routes)
         : voteView(S, feed, purchases, removed, product, key);
       if (!content) { this._none(); return; }
+      /* never from the demo's feed file: its store is made up */
+      if (mode === 'rail' && this.getAttribute('demand') === 'on' && !this.hasAttribute('feed') && content.querySelector('li.nm-card')) {
+        const ask = demandView(S, feed, purchases, removed, key);
+        if (ask) content.append(ask);
+      }
       this._show(content);
       this._mode = mode;
       const count = mode === 'vote' ? 1 : content.querySelectorAll('li.nm-card').length;

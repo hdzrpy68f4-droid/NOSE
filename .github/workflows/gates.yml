@@ -50,7 +50,7 @@ defaults:
 jobs:
   gates:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # a green run reached 30 on 2026-12-23 and was stopped before promote
     permissions:
       contents: read
     steps:

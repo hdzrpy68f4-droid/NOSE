@@ -21,7 +21,7 @@ npm install --no-save playwright@1.64.1 && npx playwright install --with-deps ch
 bash scripts/gates.sh
 ```
 
-The last command must end `ALL GATES GREEN`. There is no manual deploy: a green run on `main` moves the branch `live`, and the site builds from `live`.
+The last command must end `ALL GATES GREEN`. There is no manual deploy: a green run on `main` moves the branch `live`, and the site builds from `live`. A pull request can be tried on the staging site first ([`docs/STAGING.md`](docs/STAGING.md)).
 
 ## Licence
 

@@ -6,8 +6,8 @@
  *   node scripts/b2b-store.js create <slug> --name "<display name>" --origin https://<host> [--origin ...]
  *                            [--window-months N] [--guardrail-thc N] [--guardrail-cbd N]
  *   node scripts/b2b-store.js add-origin <slug> https://<host>
- *   node scripts/b2b-store.js rotate-keys <slug> [--secret | --public]
- *   node scripts/b2b-store.js revoke <slug> [--secret | --public]
+ *   node scripts/b2b-store.js rotate-keys <slug> [--secret | --public | --view]
+ *   node scripts/b2b-store.js revoke <slug> [--secret | --public | --view]
  *   node scripts/b2b-store.js delete-store <slug> [--yes]
  *
  * create        a store, with its first secret key (nsk_, for its server's
@@ -20,12 +20,14 @@
  * add-origin    one more https origin the store's page may load the widget
  *               from.
  * rotate-keys   a new key of each kind (or only --secret, or only --public);
- *               the old one stops working at once.
+ *               the old one stops working at once. --view makes the key
+ *               (nvk_) that opens the store's aroma demand page and nothing
+ *               else; no other command makes one.
  * revoke        the store's working key of each kind (or one kind) stops
  *               working, with none to replace it: the store is cut off until
  *               rotate-keys gives it new ones.
- * delete-store  the end of a license: the store, its keys, its batches and
- *               their readings - and, since 2026-10-08, its votes in Netlify
+ * delete-store  the end of a license: the store, its keys, its demand totals,
+ *               its batches and their readings - and, since 2026-10-08, its votes in Netlify
  *               Blobs (the "b2b-votes" store, everything under
  *               votes/<slug>/). A dry run unless --yes. The database half
  *               goes first, in one transaction, so the store's key has
@@ -59,11 +61,12 @@ const USAGE = `usage:
   node scripts/b2b-store.js create <slug> --name "<display name>" --origin https://<host> [--origin ...]
                             [--window-months N] [--guardrail-thc N] [--guardrail-cbd N]
   node scripts/b2b-store.js add-origin <slug> https://<host>
-  node scripts/b2b-store.js rotate-keys <slug> [--secret | --public]
-  node scripts/b2b-store.js revoke <slug> [--secret | --public]
+  node scripts/b2b-store.js rotate-keys <slug> [--secret | --public | --view]
+  node scripts/b2b-store.js revoke <slug> [--secret | --public | --view]
   node scripts/b2b-store.js delete-store <slug> [--yes]`;
 const COMMANDS = ['create', 'add-origin', 'rotate-keys', 'revoke', 'delete-store'];
-const KINDS = ['secret', 'public'];
+const KINDS = ['secret', 'public'];         // what create and a bare rotate-keys make
+const ALL_KINDS = [...KINDS, 'view'];       // view only when asked for; a bare revoke ends all three
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ORIGIN = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
 
@@ -114,7 +117,7 @@ function parseArgs(argv) {
   };
   const allowed = {
     create: ['--name', '--origin', '--window-months', '--guardrail-thc', '--guardrail-cbd'],
-    'add-origin': [], 'rotate-keys': ['--secret', '--public'], revoke: ['--secret', '--public'], 'delete-store': ['--yes']
+    'add-origin': [], 'rotate-keys': ['--secret', '--public', '--view'], revoke: ['--secret', '--public', '--view'], 'delete-store': ['--yes']
   }[command];
   const plain = [];
   for (let i = 0; i < rest.length; i++) {
@@ -137,7 +140,7 @@ function parseArgs(argv) {
       opts.guardrailThc = points(value(i++, a), a);
     } else if (a === '--guardrail-cbd') {
       opts.guardrailCbd = points(value(i++, a), a);
-    } else if (a === '--secret' || a === '--public') {
+    } else if (a === '--secret' || a === '--public' || a === '--view') {
       opts.kinds.push(a.slice(2));
     } else if (a === '--yes') {
       opts.yes = true;
@@ -152,7 +155,7 @@ function parseArgs(argv) {
     if (!opts.origins.length) throw new UsageError(`create needs at least one --origin\n${USAGE}`);
     if (new Set(opts.origins).size !== opts.origins.length) throw new UsageError(`an --origin is given twice\n${USAGE}`);
   }
-  opts.kinds = opts.kinds.length ? KINDS.filter(k => opts.kinds.includes(k)) : [...KINDS];
+  opts.kinds = opts.kinds.length ? ALL_KINDS.filter(k => opts.kinds.includes(k)) : [...(command === 'revoke' ? ALL_KINDS : KINDS)];
   return opts;
 }
 
@@ -180,9 +183,11 @@ const ADD_ORIGIN_SQL = `
   update b2b.stores set allowed_origins = allowed_origins || $2::text
    where slug = $1 and not ($2::text = any (allowed_origins))
   returning to_json(allowed_origins) as origins`;
-/* Readings first, then batches, keys and the store: each refers to the one
+/* The demand totals and the readings first, then batches, keys and the store: each refers to the one
    after it. b2b has no ON DELETE CASCADE, so a forgotten table fails loudly. */
 const DELETE_SQL = [
+  'delete from b2b.demand_products where store_id = $1::bigint',
+  'delete from b2b.demand_weeks where store_id = $1::bigint',
   'delete from b2b.batch_reads where store_id = $1::bigint',
   'delete from b2b.batches where store_id = $1::bigint',
   'delete from b2b.store_keys where store_id = $1::bigint',
@@ -222,13 +227,13 @@ function showKeys(keys, log) {
   log(`${keys.length === 1 ? 'Its new key' : 'Its new keys'} - shown this once and kept nowhere, not even as text in the database. Copy now:`);
   log('');
   for (const { kind, key } of keys) {
-    log(kind === 'secret'
-      ? `  secret key  ${key}`
-      : `  public key  ${key}`);
+    log(`  ${kind} key  ${key}`);
   }
   log('');
   for (const { kind } of keys) {
-    log(kind === 'secret'
+    log(kind === 'view'
+      ? '  The view key opens the store\'s aroma demand page, https://nose-app.com/b2b/demand/, and nothing else. Hand it over by a channel you trust: whoever holds it sees that page.'
+      : kind === 'secret'
       ? '  The secret key is for the store\'s server, to upload its catalog. Hand it over by a channel you trust; never put it in a page, a repo or a chat.'
       : '  The public key goes in the store\'s page, where the widget names it. It is not a secret: it only opens the store\'s feed, and only from its origins.');
   }

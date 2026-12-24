@@ -27,6 +27,8 @@
  *     -> null, or { productId, batch, palate, ranked }
  *   voteScore(feed, purchases, productId, { removed, today })
  *     -> null, or { batch, score, shown, band, label, palate, payload }
+ *   demand(feed, purchases, { removed, today })
+ *     -> null, or { vector, close: [productId], related: [productId] }
  *
  * The feed is b2b-feed's reply, the same for every visitor of a store (s14,
  * "Feed and votes"). Nothing here reads a batch's name or brand, nor its lab,
@@ -301,5 +303,32 @@
              payload: { candidate: productId, score: shown, band: band[1], palateSize } };
   }
 
-  return Object.freeze({ palateFrom, rank, soldOut, voteScore, REASONS });
+  /* ------------------------------------------------------------- demand */
+
+  /* What a shopper who agreed to share adds to the store's weekly totals: the
+     palate of all their purchases, every category together, and the in-stock
+     products in the two closest bands. A product counts
+     once, by its best batch. The routes the shopper may buy and the store's
+     guardrail are left out: this is what the palate matches, not what one
+     shopper is shown, and either would say something about the shopper. null
+     under DEMAND_MIN batches: the palate of one batch is that batch. */
+  const DEMAND_MIN = 3;
+  const DEMAND_PRODUCTS = 500;   // the most b2b-demand takes; the best matches are kept
+  /* The two closest bands' names, as matchBand() gives them from 1 down. */
+  const [CLOSEST, NEXT] = [...new Set(Array.from({ length: 101 }, (_, i) => M.matchBand((100 - i) / 100)[1]))];
+  function demand(feed, purchases, options) {
+    const opts = options || {};
+    const palate = palateFrom(feed, purchases, opts.removed, { today: todayOf(opts) });
+    if (palate.basis.used.length < DEMAND_MIN) return null;
+    const bands = new Map();
+    CATEGORIES.flatMap(category => rank(feed, palate, { category, routes: ROUTES, guardrail: {} }))
+      .filter(e => e.band === CLOSEST || e.band === NEXT)
+      .sort((x, y) => y.score - x.score)
+      .forEach(e => { if (!bands.has(e.batch.product_id)) bands.set(e.batch.product_id, e.band); });
+    const kept = [...bands].slice(0, DEMAND_PRODUCTS);
+    const ids = band => kept.filter(([, b]) => b === band).map(([id]) => id);
+    return { vector: palate.vector, close: ids(CLOSEST), related: ids(NEXT) };
+  }
+
+  return Object.freeze({ palateFrom, rank, soldOut, voteScore, demand, REASONS });
 });
