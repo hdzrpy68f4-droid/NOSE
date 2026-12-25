@@ -465,6 +465,12 @@
       return held.receipt;
     }
     let feedbackJar=null;
+    /* Whether the person liked the jar, apart from whether the score was right:
+       true, false, or null when not answered. Asked only of a jar they brought,
+       as nobody has smelled a built-in sample, and sent only with a vote.
+       PARSER-HANDOFF s13, "Liked, beside the vote". */
+    let feedbackLiked=null;
+    function showLiked(){ document.querySelectorAll('#feedbackLiked .note-btn').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.liked===String(feedbackLiked)))); }
     function resetFeedback(score,candidate){
       feedbackJar=candidate&&candidate.id;
       feedbackContext={
@@ -474,6 +480,8 @@
         palateSize:palateProfiles().length,
         candidate:reportableId(candidate)
       };
+      feedbackLiked=null;
+      const liked=document.getElementById('feedbackLiked'); if(liked) liked.hidden=feedbackContext.candidate!=='custom';
       const wrap=document.getElementById('matchFeedback');
       wrap.querySelectorAll('.feedback-btn').forEach(btn=>{ btn.setAttribute('aria-pressed','false'); btn.disabled=false; });
       const ack=document.getElementById('feedbackAck'); ack.hidden=true; ack.textContent='';
@@ -485,6 +493,7 @@
     function sendFeedback(vote){
       if(!feedbackContext) return;
       const payload={...feedbackContext,vote,notes:chosenNotes()};
+      if(feedbackContext.candidate==='custom') payload.liked=feedbackLiked;
       const receipt=takeReceipt();
       if(receipt) payload.receipt=receipt;
       try{
@@ -524,6 +533,14 @@
           feedbackNotes.add(slug); btn.setAttribute('aria-pressed','true'); if(limit) limit.textContent='';
         });
       }
+      /* Pressing the picked answer again takes it back. */
+      wrap.querySelectorAll('#feedbackLiked .note-btn').forEach(btn=>{
+        btn.addEventListener('click',()=>{
+          const answer=btn.dataset.liked==='true';
+          feedbackLiked=feedbackLiked===answer?null:answer;
+          showLiked();
+        });
+      });
       wrap.querySelectorAll('.feedback-btn').forEach(btn=>{
         btn.addEventListener('click',()=>{
           const vote=btn.dataset.vote;

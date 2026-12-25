@@ -166,12 +166,18 @@ function validate(d) {
     notes = NOTES.filter((w) => n.includes(w));
   }
 
+  // Optional: did the person like how the jar smelled and tasted. true, false,
+  // or null - not answered, or never asked (an older page, a built-in sample).
+  // Kept apart from the vote, which says whether the SCORE was right.
+  const liked = Object.hasOwn(d, 'liked') ? d.liked : null;
+  if (liked !== null && typeof liked !== 'boolean') return { ok: false, reason: 'bad-liked' };
+
   const day = utcDay();
 
   return {
     ok: true,
     value: {
-      v: 4,                              // schema version: 4 added verified and batch, last (2026-12-22); 3 keeps the day, no time (2026-11-14); 2 added notes (2026-10-14); 1 had none
+      v: 5,                              // schema version: 5 added liked (2026-12-23); 4 added verified and batch, last (2026-12-22); 3 keeps the day, no time (2026-11-14); 2 added notes (2026-10-14); 1 had none
       vote,
       band: d.band,                      // canonical casing preserved
       score: d.score,
@@ -181,6 +187,7 @@ function validate(d) {
       day,                               // the server's UTC day; never a time. A ts from a page opened before 2026-12-07 is ignored.
       ctx: contextHash([d.band, d.score, d.candidate, d.palateSize, d.palate.join(',')]),
       notes,                             // smell words, in NOTES order; null when the page sent none
+      liked,                             // true, false or null; apart from vote
       _bandSlug: bandSlug,               // key building only, stripped below
     },
   };

@@ -93,7 +93,7 @@ const SMELL_WORDS = [['gas', 'Gas or fuel'], ['skunk', 'Skunk'], ['savory', 'Sav
 /* verified and batch, last, since 2026-12-22, v 4: test/vote-receipts-test.js.
    Since 2026-11-14 a vote keeps day, never ts or clientTs (PARSER-HANDOFF s13,
    "Votes and error reports keep the day, not the time"). */
-const FIELDS = ['v', 'vote', 'band', 'score', 'candidate', 'palate', 'palateSize', 'day', 'ctx', 'notes', 'verified', 'batch'];
+const FIELDS = ['v', 'vote', 'band', 'score', 'candidate', 'palate', 'palateSize', 'day', 'ctx', 'notes', 'liked', 'verified', 'batch'];
 const NEW_KEY = /^votes\/(strong|good|moderate|low)\/(up|down)\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{32}$/;
 const TODAY = () => new Date().toISOString().slice(0, 10);
 
@@ -276,9 +276,9 @@ async function main() {
     kept.filter(k => /T\d{2}:\d{2}|\d{2}:\d{2}:\d{2}|\d{9}-/.test(k + JSON.stringify(recordAt(k)))), []);
   check('one store, "match-feedback", site-wide and strongly consistent, as before',
     [...new Set(blobs.opened.map(o => JSON.stringify(o)))], [JSON.stringify({ name: 'match-feedback', consistency: 'strong' })]);
-  check('the record: its nine fields, then notes - null, as these votes send none - v 4, not verified, no batch, the band as matchBand() names it, the score as sent',
+  check('the record: its nine fields, then notes - null, as these votes send none - v 5, not verified, no batch, the band as matchBand() names it, the score as sent',
     kept.map(k => { const r = recordAt(k); return [Object.keys(r), r.v, r.band, r.score, r.notes, r.verified, r.batch]; }),
-    NAMES.map((n, i) => [FIELDS, 4, n, M.shownScore(inBand[i]), null, false, null]));
+    NAMES.map((n, i) => [FIELDS, 5, n, M.shownScore(inBand[i]), null, false, null]));
 
   /* ============================================================ refusals */
 
@@ -329,12 +329,28 @@ async function main() {
     const res = await quietly(() => post(ballot(c.band, M.shownScore(inBand[i]), { vote: c.vote, notes: c.notes, candidate: 'violet-hour' })));
     const added = votesIn().filter(k => !before.includes(k));
     const r = added[0] && recordAt(added[0]);
-    check(`notes stored, ${c.label}: 204, one vote, under votes/${SLUGS[i]}/${c.vote}/, its twelve fields, v 4, notes ${JSON.stringify(c.want)}, nothing logged`,
+    check(`notes stored, ${c.label}: 204, one vote, under votes/${SLUGS[i]}/${c.vote}/, its thirteen fields, v 5, notes ${JSON.stringify(c.want)}, nothing logged`,
       [res.value.status, added.length, added.every(k => k.startsWith(`votes/${SLUGS[i]}/${c.vote}/`)), r && Object.keys(r), r && r.v, r && r.notes, res.lines],
-      [204, 1, true, FIELDS, 4, c.want, []]);
+      [204, 1, true, FIELDS, 5, c.want, []]);
     noted.push(...added);
   }
-  /* The same match as the first, without words: v 4, notes null. */
+  /* Liked, beside the vote and never in its place: true, false and null kept as
+     sent; anything else refuses the vote and stores nothing. */
+  for (const liked of [true, false, null]) {
+    const before = votesIn();
+    const res = await post(ballot('Good', 80, { vote: 'down', liked, candidate: 'custom' }));
+    const added = votesIn().filter(k => !before.includes(k));
+    check(`liked ${liked} is stored as sent, and the vote stays down`,
+      [res.status, added.length, recordAt(added[0]).liked, recordAt(added[0]).vote, added[0].startsWith('votes/good/down/')], [204, 1, liked, 'down', true]);
+    blobs.stores.get('match-feedback').delete(added[0]);
+  }
+  for (const liked of ['true', 1, 0, '', [], {}]) {
+    const before = writes();
+    const res = await post(ballot('Good', 80, { liked }));
+    check(`liked ${JSON.stringify(liked)} is refused with bad-liked, nothing stored`, [res.status, JSON.parse(await res.text()).reason, writes() - before], [400, 'bad-liked', 0]);
+  }
+
+  /* The same match as the first, without words: v 5, notes null. */
   let unnoted;
   {
     const before = votesIn();
@@ -343,7 +359,7 @@ async function main() {
   }
   kept.push(...noted, unnoted);
   check('a vote with no notes field is stored with notes null - never asked, not the same as none picked',
-    [Object.keys(recordAt(unnoted)), recordAt(unnoted).v, recordAt(unnoted).notes], [FIELDS, 4, null]);
+    [Object.keys(recordAt(unnoted)), recordAt(unnoted).v, recordAt(unnoted).notes], [FIELDS, 5, null]);
   check('...the key layout has not moved for a vote with words',
     noted.map(k => { const r = recordAt(k); return NEW_KEY.test(k) && k.split('/')[3] === r.day; }),
     noted.map(() => true));
@@ -443,23 +459,23 @@ async function main() {
     [['Low', 'down', 0], ['Low', 'down', M.shownScore(inBand[3])]]);
   const csv = await get('?format=csv');
   const rows = (await csv.text()).trim().split('\n');
-  check('the CSV export: day first, no clientTs, notes, then verified and batch; a row for every vote of the four, every band in it',
+  check('the CSV export: day first, no clientTs, notes, then verified, batch and liked; a row for every vote of the four, every band in it',
     [csv.status, csv.headers.get('content-type'), rows[0], rows.length - 1,
      NAMES.map(n => rows.slice(1).filter(r => r.split(',')[2] === n).length)],
-    [200, 'text/csv; charset=utf-8', 'day,vote,band,score,candidate,palateSize,palate,palateTruncated,ctx,notes,verified,batch', kept.length,
+    [200, 'text/csv; charset=utf-8', 'day,vote,band,score,candidate,palateSize,palate,palateTruncated,ctx,notes,verified,batch,liked', kept.length,
      SLUGS.map(s => kept.filter(k => k.split('/')[1] === s).length)]);
   /* One row, one record, by what tells them apart here: ctx and vote. */
   const sample = [...noted, unnoted, V1_KEY, V2_KEY];
   const rowOf = key => { const r = recordAt(key); const m = rows.slice(1).map(x => x.split(',')).filter(c => c[8] === r.ctx && c[1] === r.vote); return m.length === 1 ? m[0] : null; };
   check('...each vote\'s words in its notes column, space-separated like palate; empty for none picked, for null and for a v1 record',
     sample.map(k => { const c = rowOf(k); return c && [c.length, c[9]]; }),
-    [[12, 'gas skunk'], [12, 'gas hay pine'], [12, ''], [12, ''], [12, ''], [12, 'pine']]);
+    [[13, 'gas skunk'], [13, 'gas hay pine'], [13, ''], [13, ''], [13, ''], [13, 'pine']]);
   check('...and its day column: today for a new vote; the day of ts for a v1 or v2 record that still keeps one',
     sample.map(k => rowOf(k) && rowOf(k)[0]), [TODAY(), TODAY(), TODAY(), TODAY(), '2026-10-01', '2026-11-01']);
   const json = await (await get('?limit=50')).json();
   check('the JSON records carry notes as stored: the words, [] and null; a v1 record has no notes field',
     sample.map(k => { const want = recordAt(k); const m = json.records.filter(x => x.ctx === want.ctx && x.vote === want.vote); return m.length === 1 ? [m[0].v, 'notes' in m[0] ? m[0].notes : 'no field'] : null; }),
-    [[4, ['gas', 'skunk']], [4, ['gas', 'hay', 'pine']], [4, []], [4, null], [1, 'no field'], [2, ['pine']]]);
+    [[5, ['gas', 'skunk']], [5, ['gas', 'hay', 'pine']], [5, []], [5, null], [1, 'no field'], [2, ['pine']]]);
   {
     const gets = blobs.calls.filter(c => c[0] === 'get').length;
     const again = await (await get()).json();
@@ -534,6 +550,7 @@ async function main() {
       [res.status, added.length, added[0] && added[0].split('/').slice(0, 3).join('/'), added[0] && recordAt(added[0]).notes], [204, 1, 'votes/moderate/down', ['gas', 'pine']]);
     sandbox.run('up');
     check('...and a new result starts with none: the next vote sends notes []', JSON.parse(sent[2].body).notes, []);
+    check('a vote on a built-in sample never says liked: nobody has that jar', sent.some(s => 'liked' in JSON.parse(s.body)), false);
   }
 
   const html = fs.readFileSync(APP_HTML, 'utf8');
@@ -563,7 +580,7 @@ async function main() {
     ' ' + sandbox.list().map(w => w[1]).join(' ') + ' ' + limitNote;
   check('no effect word in the feedback block, read or heard - the words\' labels and the note included', (words.match(new RegExp(EFFECT_WORDS.source, 'gi')) || []), []);
   check('the privacy page\'s sentence about votes names what a vote sends, the smell words included',
-    fs.readFileSync(PRIVACY, 'utf8').includes('When you press &ldquo;Matched&rdquo; or &ldquo;Didn\'t match&rdquo; on a result, we receive: the similarity score, its match band, how many jars were in your palate, which built-in sample jars were involved, the day (not the time), and up to three smell words you picked from a fixed list.</p>'),
+    fs.readFileSync(PRIVACY, 'utf8').includes('When you press &ldquo;Matched&rdquo; or &ldquo;Didn\'t match&rdquo; on a result, we receive: the similarity score, its match band, how many jars were in your palate, which built-in sample jars were involved, the day (not the time), up to three smell words you picked from a fixed list and, on a jar you brought yourself, whether you liked how it smelled and tasted, if you answered that.</p>'),
     true);
   check('...and says a vote is filed under its day and a random code, never a time, and what that does not prevent',
     fs.readFileSync(PRIVACY, 'utf8').includes('<p>A vote is filed under its day and a random code, never a time, so votes cannot be put back in the order they arrived. That is not enough on its own:'),

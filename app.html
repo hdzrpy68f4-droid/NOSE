@@ -18,7 +18,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/agegate.1249e052.css">
   <link rel="stylesheet" href="/css/world.2185f07a.css">
-  <link rel="stylesheet" href="/css/app.70fc5cf7.css">
+  <link rel="stylesheet" href="/css/app.a696c97a.css">
   <meta property="og:image" content="https://nose-app.com/images/og-card.jpg">
   <meta name="twitter:image" content="https://nose-app.com/images/og-card.jpg">
   <meta property="og:url" content="https://nose-app.com/app">
@@ -232,6 +232,13 @@
                 </table>
               </div>
               <div class="match-feedback" id="matchFeedback">
+                <div class="match-feedback-liked" id="feedbackLiked" role="group" aria-labelledby="feedbackLikedQ" hidden>
+                  <p class="match-feedback-liked-q" id="feedbackLikedQ">Did you like how it smelled and tasted? Optional, sent with your answer below.</p>
+                  <div class="note-btns">
+                    <button type="button" class="note-btn" data-liked="true" aria-pressed="false"><span class="note-tick" aria-hidden="true">✓</span>Yes, I liked it</button>
+                    <button type="button" class="note-btn" data-liked="false" aria-pressed="false"><span class="note-tick" aria-hidden="true">✓</span>No, not for me</button>
+                  </div>
+                </div>
                 <p class="match-feedback-q">This score is a hypothesis, not a proven prediction. Did the smell and taste match the score?</p>
                 <div class="match-feedback-notes" role="group" aria-labelledby="feedbackNotesQ">
                   <p class="match-feedback-notes-q" id="feedbackNotesQ">What did you smell? Optional, up to three.</p>
@@ -291,7 +298,7 @@
   <script src="/js/match-math.65bb9941.js" defer></script>
   <script src="/js/aroma-bar.96b58db7.js" defer></script>
   <script src="/js/hero.b1d9b5b3.js" defer></script>
-  <script src="/js/nose.d390e6b0.js" defer></script>
+  <script src="/js/nose.dc3c51dd.js" defer></script>
   <script src="/js/agegate.47a7d3ff.js" defer></script>
 <script src="/js/menu.6e9f8bdc.js" defer></script>
 </body>

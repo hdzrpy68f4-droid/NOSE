@@ -202,12 +202,13 @@ function summarize(parsed) {
 // words (match-feedback.js, since 2026-10-14), space-separated like palate.
 // Empty for a v1 record, which has none, and for a v2 vote with none - the
 // JSON records tell those apart (no field; null; []).
-// verified and batch, last, since 2026-12-22: empty for a vote stored before
+// verified and batch, since 2026-12-22: empty for a vote stored before
 // then, which counts as not verified.
+// liked, last, since 2026-12-23: true or false; empty when not answered or never asked.
 // day replaced ts on 2026-11-14 and clientTs went (a v3 vote keeps the day
 // alone); for an older record still holding ts, its first ten characters.
 const COLS = ['day', 'vote', 'band', 'score', 'candidate',
-              'palateSize', 'palate', 'palateTruncated', 'ctx', 'notes', 'verified', 'batch'];
+              'palateSize', 'palate', 'palateTruncated', 'ctx', 'notes', 'verified', 'batch', 'liked'];
 
 function csv(records) {
   const esc = (v) => {

@@ -177,8 +177,8 @@ async function main() {
     [yes.records.map(r => r.verified), no.totalRecords, no.records.some(r => r.verified), no.records.some(r => r.v === 3), (await (await get('?verified=yes')).json()).totalRecords],
     [[true, true], all.length - 2, false, true, all.length]);
   const rows = (await (await get('?format=csv&verified=1')).text()).trim().split('\n');
-  check('the CSV ends with verified and batch', [rows[0].split(',').slice(-2), rows.slice(1).map(r => r.split(',').slice(-2)).sort()],
-    [['verified', 'batch'], [R.batch, two.batch].map(b => ['true', b]).sort()]);
+  check('the CSV ends with verified, batch and liked', [rows[0].split(',').slice(-3), rows.slice(1).map(r => r.split(',').slice(-3)).sort()],
+    [['verified', 'batch', 'liked'], [R.batch, two.batch].map(b => ['true', b, '']).sort()]);
 
   /* ------------------------------------------------------------ the purge */
 

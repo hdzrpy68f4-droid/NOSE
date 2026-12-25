@@ -1,7 +1,6 @@
 # Does the match score predict liking?
 
-**Not enough data yet, and the votes do not ask it.** As of 2026-12-22 no
-usable vote exists, so nothing here supports or counts against the score.
+**Not enough data yet.** As of 2026-12-22 no usable vote exists, so nothing here supports or counts against the score.
 It stays what the site calls it: a hypothesis.
 
 ## What is stored
@@ -23,7 +22,7 @@ only. Nothing was changed, and no vote's contents were opened.
 - **Votes that can be counted: 0.** A like rate, a correlation or an AUC from
   these would be made up, so none is given.
 
-## The votes ask a different question
+## The two votes ask a different question
 
 | Where | Question | What a thumbs up means |
 |---|---|---|
@@ -39,8 +38,8 @@ is not evidence that the score predicts liking**, however many votes come in.
 The widget's share should climb with the score, but that tests closeness of
 smell, not liking.
 
-The method page says the thumbs "are there to test" whether similarity
-predicts enjoyment. The question asked today does not test that directly.
+Until this was added, the method page said the thumbs "are there to test" whether similarity
+predicts enjoyment, which neither question tests directly.
 
 ## How many votes are needed
 
@@ -74,19 +73,20 @@ live votes**: this computer has no access key for them.
 It sets aside app votes up to 2026-10-14 (the question changed that day) and
 votes naming a built-in sample, because nobody has that jar in hand.
 
-## Proposed, not built: ask the question
+## The question that does ask it
 
-After the vote, one optional question about the jar: **"Did you like how it
-smelled and tasted?" Yes / No**, stored beside the score as `liked`.
+Beside the app's vote, on a jar the person brought: **"Did you like how it
+smelled and tasted?"**, optional, stored as `liked` (true, false or null) with
+the score. The script reports it by label with its own AUC. The answer goes
+only with a vote, so someone who answers it and presses neither Matched nor
+Didn't match sends nothing.
 
-- It needs the owner's decision: a new stored field means changing the privacy
-  page first (the rule at the top of `match-feedback.js`).
-- It stays about aroma and flavor, never effects.
-- Until it exists, no number of votes answers the question in this title.
+The thumbs on saved jars ask much the same, and stay in the browser: they are
+not collected, as the privacy page says.
 
 ## Limits that stay
 
-- Votes are not verified, and nobody can tell two votes by one person from two
+- Nobody can tell two votes by one person from two
   people's. The intervals assume they are different people.
 - People choose which jars to try and whether to vote, so voters are not a
   random sample.

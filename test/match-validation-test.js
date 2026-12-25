@@ -27,7 +27,7 @@ check('AUC and its standard error: the published worked example', [got.auc.toFix
 check('no AUC from one kind of vote', V.auc(many(5, { vote: 'up', score: 90 })), null);
 check('few votes: an AUC, no interval', V.auc([{ vote: 'up', score: 90 }, { vote: 'down', score: 20 }]).interval, null);
 
-const own = { day: '2026-12-01', band: 'Low', vote: 'up', score: 0, candidate: 'custom', palate: ['custom', 'custom'] };
+const own = { day: '2026-12-01', band: 'Low', vote: 'up', score: 0, candidate: 'custom', palate: ['custom', 'custom'], liked: false };
 const s = V.sortApp([
   own,
   { ...own, day: '2026-10-14' }, { ...own, day: undefined, ts: '2026-08-01T10:00:00.000Z' }, { ...own, day: undefined },
@@ -52,9 +52,9 @@ check('feedback-read\'s JSON', V.read(JSON.stringify({ totalRecords: 1, records:
 
 const text = V.report(both);
 check('totals only: no store, product or jar in the output', /hidden-shop|secret-product|custom|cold-creek/.test(text), false);
-check('it says liking is not measured, and that these votes are too few - for both', [/LIKING: not measured/.test(text), (text.match(/NOT ENOUGH VOTES/g) || []).length], [true, 2]);
+check('liking is its own answer: an up vote that says not liked counts as not liked, and all three questions have too few', [/1 answered of the app's 1 counted/.test(text), (text.match(/Different profile   0-54 +0      1   0\.0%/g) || []).length, (text.match(/NOT ENOUGH VOTES/g) || []).length], [true, 2, 3]);
 check('votes needed, as b2b-sample-size gives them', [/50\.0% from 70\.0%: 93 each/.test(text), /50\.0% from 60\.0%: 388 each/.test(text)], [true, true]);
-check('no votes at all is a report, not a crash', (V.report({ app: [], widget: [] }).match(/no votes/g) || []).length, 8);
+check('no votes at all is a report, not a crash', (V.report({ app: [], widget: [] }).match(/no votes/g) || []).length, 12);
 check('enough needs both ends: 93 Close match and 93 Different profile', [
   V.enough([...many(93, { band: 'Strong' }), ...many(93, { band: 'Low' })]),
   V.enough([...many(500, { band: 'Strong' }), ...many(92, { band: 'Low' })])], [true, false]);
