@@ -265,9 +265,9 @@ async function main() {
     [(fnCode.match(/^export /gm) || []).length, /^export default async \(request\) => \{$/m.test(fnCode)], [1, true]);
   check('...it asks the switch first, before the method, the key or the body',
     fnCode.split('\n')[fnCode.split('\n').findIndex(l => l.startsWith('export default')) + 1].trim(), 'if (!flag.b2bEnabled()) return notFound();');
-  check('...it imports the switch, the store layer and the format reader, whole, and from netlify/lib/http.js its replies (since 2026-10-16), and nothing else',
+  check('...it imports the switch, the store layer, the format reader and what both uploads share (since 2026-12-28), whole, and from netlify/lib/http.js its replies (since 2026-10-16), and nothing else',
     (fnCode.match(/^import .*$/gm) || []), ["import flag from './lib/b2b-flag.js';", "import b2b from './lib/b2b-store.js';",
-                                              "import format from './lib/b2b-catalog-format.js';",
+                                              "import format from './lib/b2b-catalog-format.js';", "import uploads from './lib/b2b-upload.js';",
                                               "import { json, notFound, JSON_UTF8 } from '../lib/http.js';"]);
   check('...it reads nothing about the caller: no address, user agent, cookie, context, geography or time - and logs only by console.error',
     /x-forwarded|client-ip|connection-ip|user-agent|cookie|\bcontext\b|\bgeo\b|Date\.now|new Date|console\.(log|info|warn|debug)/i.test(fnCode), false);

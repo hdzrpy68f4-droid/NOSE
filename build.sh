@@ -136,6 +136,7 @@ fingerprint js  b2b-demo js
 fingerprint css b2b-demo css
 fingerprint js  b2b-demand js
 fingerprint css b2b-demand css
+fingerprint js  b2b-inventory js
 fingerprint css tokens  css
 fingerprint css app     css
 fingerprint css world   css

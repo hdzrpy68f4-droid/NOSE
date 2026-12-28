@@ -176,6 +176,9 @@ gate 'b2b store'      'b2b-store clean'          '^b2b-store clean$' \
   node test/b2b-store-test.js
 gate 'b2b catalog'    'b2b-catalog clean'        '^b2b-catalog clean$' \
   node test/b2b-catalog-test.js
+# The daily inventory: the file, the matching, two stores kept apart, on PGlite.
+gate 'b2b inventory'  'b2b-inventory clean'      '^b2b-inventory clean$' \
+  node test/b2b-inventory-test.js
 gate 'b2b endpoints'  'b2b-endpoints clean'      '^b2b-endpoints clean$' \
   node test/b2b-endpoints-test.js
 # One store, or one account, never reaches another's: the real handlers on
@@ -268,6 +271,9 @@ gate 'b2b widget'     'b2b-widget clean'         '^b2b-widget clean$' \
 # A store's aroma demand page, and the widget's question that feeds it.
 gate 'b2b demand page' 'b2b-demand-page clean' '^b2b-demand-page clean$' \
   node test/b2b-demand-page-test.mjs
+# The daily inventory page, the real function behind it, and the widget before and after.
+gate 'b2b inventory page' 'b2b-inventory-page clean' '^b2b-inventory-page clean$' \
+  node test/b2b-inventory-page-test.mjs
 # The native look, the compact size and the discreet launcher: contrast, tokens, keyboard, no request before opening, a pinned release, the matrix.
 gate 'b2b widget modes' 'b2b-widget-modes clean' '^b2b-widget-modes clean$' \
   node test/b2b-widget-modes-test.mjs

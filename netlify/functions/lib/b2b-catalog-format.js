@@ -182,24 +182,32 @@ function readRows(records, index) {
   return { rows, blank };
 }
 
-function readCatalog(buffer) {
-  if (!buffer || !buffer.length) return refuse('the file is empty');
-  if (buffer.length > MAX_FILE_BYTES) return refuse(`the file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB`);
+/* A store's CSV, bytes in, rows out: the size, the encoding, the header alone
+   first - a file it refuses has none of its rows parsed - and then the rows.
+   spec is what differs between the catalog and the daily inventory
+   (lib/b2b-inventory.js, since 2026-12-28): refuse(why), checkHeader(header)
+   -> { refusal } or { index }, and readRows(records, index). */
+function readFile(buffer, spec) {
+  if (!buffer || !buffer.length) return spec.refuse('the file is empty');
+  if (buffer.length > MAX_FILE_BYTES) return spec.refuse(`the file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB`);
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
-  catch { return refuse('the file is not UTF-8 text - save it as "CSV UTF-8"'); }
-  /* The header alone first: a file it refuses has none of its rows parsed. */
+  catch { return spec.refuse('the file is not UTF-8 text - save it as "CSV UTF-8"'); }
   const end = text.search(/\r\n|\n|\r/);
   const head = parseCsv(end < 0 ? text : text.slice(0, end));
-  if (head.error || !head.records.length || head.records[0].every(v => v.trim() === '')) return refuse('the first line is not a header row');
-  const checked = checkHeader(head.records[0]);
+  if (head.error || !head.records.length || head.records[0].every(v => v.trim() === '')) return spec.refuse('the first line is not a header row');
+  const checked = spec.checkHeader(head.records[0]);
   if (checked.refusal) return checked;
   const all = parseCsv(text);
-  if (all.error) return refuse(all.error);
-  return readRows(all.records, checked.index);
+  if (all.error) return spec.refuse(all.error);
+  return spec.readRows(all.records, checked.index);
+}
+
+function readCatalog(buffer) {
+  return readFile(buffer, { refuse, checkHeader, readRows });
 }
 
 module.exports = {
   COLUMNS, REQUIRED, CATEGORIES, ROUTES, STOCK, PERSONAL_WORDS, MAX_FILE_BYTES, FORMAT_DOC, ROW_REFUSED,
-  looksPersonal, wrongSeparator, parseCsv, checkHeader, readRows, readCatalog, shown
+  looksPersonal, wrongSeparator, parseCsv, checkHeader, readRows, readFile, readCatalog, shown, listed
 };

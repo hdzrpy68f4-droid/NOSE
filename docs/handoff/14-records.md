@@ -3482,3 +3482,15 @@ changed.
 - Migration `20261222120000_nose_b2b_demand.sql`: apply it **before** the switch, and re-run `probe-db.js`. Gates `b2b demand` (sums, the rule of ten, A never B through the endpoints and in the database) and `b2b demand page` (the page and the widget's question in a browser).
 - **Known limit**: ten can be got round with made-up contributions (open.md, "Aroma demand"). To be decided before the switch.
 - **Not covered**: the real pooler and login, real shoppers, and whether a contribution is genuine.
+
+### The daily inventory: matches show only what is in stock, 2026-12-28
+
+- **What it is** (owner, "POS inventory import, CSV first"): a store sends its register's daily export, by hand at `/b2b/inventory/` or from its server, and each batch's `in_stock` follows it. The widget already offers only `in_stock` batches, so no widget release is needed. Behind `B2B_ENABLED`, which is on: **merging makes it live**. No migration.
+- **Matched by batch, else by report link**, to batches the store's catalog already lists; never by product or strain name. No row is guessed: unknown, ambiguous or contradictory ones come back by row number with a reason.
+- **It adds no batch.** A batch needs a category and a route, which this file does not have; the catalog upload stays the way in.
+- **Stricter than the catalog**: a row refused for a typo leaves its batch OUT of stock here (a catalog leaves it as it was). The promise is "only what is in stock", and the page shows what will change first.
+- **No sales data**: a quantity is read as above zero or not, then dropped - counts from day to day would show sales. Any column outside the format refuses the file.
+- `last_listed_on` moves for batches a usable row names, so the daily file also keeps the stale-catalog alert quiet.
+- **The write names its batches**, so one a catalog adds between the read and the write is not swept.
+- **Per store by the key**, in code: every statement carries the key's own store id. `isolation-test` and `b2b-inventory-test` run two stores with the same batches and links. The database does not enforce it (open.md, "Daily inventory").
+- **Not covered**: a real POS export, the real pooler, a real store.

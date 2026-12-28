@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1410">
+<meta name="robots" content="noindex, nofollow">
+<title>Daily inventory — NOSE</title>
+<meta name="description" content="A dispensary's own page: upload the day's inventory export so NOSE matches show only what is in stock. Opened with the store's secret key.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/tokens.a99f0132.css">
+<link rel="stylesheet" href="/css/agegate.1249e052.css">
+<link rel="stylesheet" href="/css/world.6d65c67b.css">
+<link rel="stylesheet" href="/css/b2b-demand.6c8909ac.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<main id="main" class="wrap demand" tabindex="-1">
+  <nav class="demand-crumb" aria-label="Breadcrumb"><a href="/dispensaries/">For dispensaries</a><span aria-hidden="true">/</span><span>Daily inventory</span></nav>
+  <header class="demand-head">
+    <h1>Daily inventory</h1>
+    <p>Upload today&rsquo;s inventory export and NOSE matches show only what is in stock at your store. Each row is matched to a lab report already in your catalog by its batch or its lab report link, never by product or strain name.</p>
+  </header>
+
+  <form id="stockForm" class="demand-form">
+    <label for="stockKey"><span>Your store&rsquo;s secret key</span><input id="stockKey" type="password" autocomplete="off" spellcheck="false" required aria-describedby="stockKeyNote"></label>
+    <p id="stockKeyNote" class="demand-note">It starts with nsk_. This page does not keep it.</p>
+    <label for="stockFile"><span>Inventory file (CSV)</span><input id="stockFile" type="file" accept=".csv,text/csv" required aria-describedby="stockFileNote"></label>
+    <p id="stockFileNote" class="demand-note">Columns: product_name, strain, batch, lab_report_link, in_stock, quantity. Leave out sales and customer columns. <a href="/b2b/inventory/sample-inventory.csv" download>Download a sample CSV</a></p>
+    <button id="stockCheck" class="button button-primary" type="submit">Check the file</button>
+  </form>
+  <p id="stockMessage" class="demand-message" role="alert" hidden></p>
+
+  <section id="stockResult" class="demand-section" aria-labelledby="stockTitle" hidden>
+    <h2 id="stockTitle" tabindex="-1"></h2>
+    <p id="stockWhat" class="demand-note"></p>
+    <dl id="stockCounts" class="stock-counts"></dl>
+    <div id="stockActions" class="button-row"><button id="stockSave" class="button button-primary" type="button">Update stock</button></div>
+    <div id="stockUnused"></div>
+  </section>
+</main>
+<script src="/js/b2b-inventory.99d5ed8a.js" defer></script>
+<script src="/js/agegate.47a7d3ff.js" defer></script>
+</body>
+</html>

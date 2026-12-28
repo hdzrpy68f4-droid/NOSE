@@ -1,0 +1,13 @@
+product_name,strain,batch,lab_report_link,in_stock,quantity
+SFV OG 3.5g,SFV OG,DB-1101,https://reports.example/DB-1101.pdf,yes,24
+SFV OG 7g,SFV OG,DB-1101,https://reports.example/DB-1101.pdf,no,0
+OG Pluto 3.5g,OG Pluto,DB-1102,,yes,8
+Gassius Clay 3.5g,Gassius Clay,DB-1103,,no,0
+Banana Papaya 3.5g,Banana Papaya,,https://reports.example/DB-1104.pdf,,15
+"Purple Brulee, 3.5g",Purple Brulee,DB-1105,,,0
+Cold Creek Kush 3.5g,Cold Creek Kush,DB-1106,,yes,30
+Crippy 3.5g,Crippy,DB-1107,,yes,12
+Indica Blend Pre-Roll,Indica Blend,DB-1120,,yes,40
+Grease Monkey Cart 0.5g,Grease Monkey,DB-1130,,yes,6
+Rolling papers,,ACC-0042,,yes,200
+Sunset Haze 3.5g,Sunset Haze,DB-1118,,yes,about 10

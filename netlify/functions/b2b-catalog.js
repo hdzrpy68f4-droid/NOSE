@@ -56,6 +56,7 @@
 import flag from './lib/b2b-flag.js';
 import b2b from './lib/b2b-store.js';
 import format from './lib/b2b-catalog-format.js';
+import uploads from './lib/b2b-upload.js';
 import { json, notFound, JSON_UTF8 } from '../lib/http.js';
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -84,37 +85,11 @@ const LOG = Object.freeze({
 const unauthorized = () => json({ error: 'unauthorized', reason: SAYS.unauthorized }, 401, { ...JSON_UTF8, 'www-authenticate': 'Bearer' });
 const unavailable = () => json({ error: 'unavailable', reason: SAYS.unavailable }, 503, JSON_UTF8);
 
-/* "Bearer <key>", the scheme in any case (RFC 7235), one key and nothing else. */
-function bearer(value) {
-  const m = /^bearer[ \t]+(\S+)[ \t]*$/i.exec(value || '');
-  return m ? m[1] : null;
-}
-
-/* The body, counted as it arrives: { bytes }, { tooLarge } or { unreadable }. */
-async function readCapped(request, max) {
-  if (!request.body) return { bytes: Buffer.alloc(0) };
-  const reader = request.body.getReader();
-  const chunks = [];
-  let size = 0;
-  for (;;) {
-    let got;
-    try { got = await reader.read(); } catch { return { unreadable: true }; }
-    if (got.done) break;
-    size += got.value.byteLength;
-    if (size > max) {
-      try { await reader.cancel(); } catch { /* the reply is the same */ }
-      return { tooLarge: true };
-    }
-    chunks.push(Buffer.from(got.value.buffer, got.value.byteOffset, got.value.byteLength));
-  }
-  return { bytes: Buffer.concat(chunks) };
-}
-
 export default async (request) => {
   if (!flag.b2bEnabled()) return notFound();
   if (request.method !== 'POST') return json({ error: 'method-not-allowed', reason: SAYS.method }, 405, { ...JSON_UTF8, allow: 'POST' });
 
-  const key = bearer(request.headers.get('authorization'));
+  const key = uploads.bearer(request.headers.get('authorization'));
   if (b2b.keyKind(key) !== 'secret') return unauthorized();
 
   const declared = request.headers.get('content-length');
@@ -134,7 +109,7 @@ export default async (request) => {
   }
   if (!store) return unauthorized();
 
-  const body = await readCapped(request, MAX_UPLOAD_BYTES);
+  const body = await uploads.readCapped(request, MAX_UPLOAD_BYTES);
   if (body.tooLarge) return json({ error: 'too-large', reason: SAYS.tooLarge }, 413, JSON_UTF8);
   if (body.unreadable) return json({ error: 'unreadable-body', reason: SAYS.unreadable }, 400, JSON_UTF8);
 

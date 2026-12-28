@@ -708,3 +708,11 @@ Nothing below is proven against production; each item says what would prove it.
 - **First real run**, each untried: two Netlify projects on one repository and folder; `BRANCH` reading `staging` there and `live` on the live project; the workflow's forced push, above all for a pull request that changes a file under `.github/workflows/`, which GitHub may refuse its own token.
 - **The first live deploy with the guard.** Look at the live project's Deploys page: the merge commit must say Published. If `BRANCH` did not read `live` there, the build would be refused, the site would stay on the old version, and `live-check` would still pass, because that change renamed no js or css file.
 - **The two live-project hashes** in `supabase-check.js` were not checked against the real project references in this work. The refusal of a live address rests on them.
+
+## Daily inventory, 2026-12-28
+
+- **Stores are not separated by the database.** `b2b.batches` has no row level security; the import keeps to one store because every statement names the store of the key. If PR #40 merges after this, `stockOf` and `applyStock` in `lib/b2b-store.js` must run inside its `inStore`, or with the policies on they read and change nothing. If it merges first, the same change is made here.
+- **The page takes the store's secret key**, which can also upload a catalog. A key that can only change stock needs a migration (a new kind in `b2b.store_keys`); decide before store staff use the page rather than a manager.
+- **No real POS export has been seen.** Get one from a first store: its batch column must hold the same text as the catalog's `batch_id`, or its report link the same address.
+- **A daily inventory keeps the stale-catalog alert quiet** even if no catalog has come for weeks; new batches then show up only in `unused`.
+- **No POS company connector and no sales data**, by the owner's word.

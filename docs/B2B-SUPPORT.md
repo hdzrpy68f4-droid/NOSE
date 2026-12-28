@@ -54,7 +54,7 @@ or a rollback; the feed and vote functions are.
 |---|---|---|
 | Widget blank on one store's page | Store | Store; NOSE if the console shows a widget fault |
 | Widget blank everywhere | NOSE | NOSE |
-| Wrong or missing stock | Store's upload | Store |
+| Wrong or missing stock | Store's latest catalog or inventory upload; `unused` in the inventory's reply says which rows did not count | Store |
 | Missing or refused profile | NOSE's coverage report | Store for links and data; NOSE for reading faults |
 | Wrong shopper's purchases shown | Store, immediately: remove the element | Store; then tell NOSE |
 | Leaked secret key | Whoever notices | NOSE rotates it the same day |
