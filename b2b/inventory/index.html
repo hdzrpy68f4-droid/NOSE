@@ -27,7 +27,7 @@
     <label for="stockKey"><span>Your store&rsquo;s secret key</span><input id="stockKey" type="password" autocomplete="off" spellcheck="false" required aria-describedby="stockKeyNote"></label>
     <p id="stockKeyNote" class="demand-note">It starts with nsk_. This page does not keep it.</p>
     <label for="stockFile"><span>Inventory file (CSV)</span><input id="stockFile" type="file" accept=".csv,text/csv" required aria-describedby="stockFileNote"></label>
-    <p id="stockFileNote" class="demand-note">Columns: product_name, strain, batch, lab_report_link, in_stock, quantity. Leave out sales and customer columns. <a href="/b2b/inventory/sample-inventory.csv" download>Download a sample CSV</a></p>
+    <p id="stockFileNote" class="demand-note">Columns: product_name, strain, batch, lab_report_link, in_stock, quantity. Leave out sales and customer columns. <a href="sample-inventory.csv" download>Download a sample CSV</a></p>
     <button id="stockCheck" class="button button-primary" type="submit">Check the file</button>
   </form>
   <p id="stockMessage" class="demand-message" role="alert" hidden></p>
