@@ -1,0 +1,33 @@
+/* NOSE - the break-even calculator, /dispensaries/roi/ (DESIGN.md). After
+   css/world and css/dispensaries: layout only. build.sh fingerprints it. */
+.roi-head{padding:clamp(28px,5vw,64px) 0 clamp(28px,4vw,48px)}
+.roi-head h1{max-width:15em;margin:0;font-size:clamp(2.2rem,5vw,4rem);line-height:1.03;letter-spacing:-.025em}
+
+.roi{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:start;padding-bottom:var(--section)}
+.roi-form{display:grid;gap:24px}
+.roi-field label{display:block;font-weight:650}
+.roi-optional{color:var(--soft);font-weight:450}
+.roi-note{margin:2px 0 8px;font-size:.875rem;color:var(--soft)}
+.roi-box{display:flex;align-items:center;max-width:22em;min-height:48px;background:var(--field);border:1px solid var(--soft);border-radius:var(--r)}
+.roi-box:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+.roi-box:has([aria-invalid="true"]){border-color:var(--ink)}
+.roi-box span{padding:0 0 0 12px;color:var(--soft)}
+.roi-box input + span{padding:0 12px 0 0}
+.roi-box input{flex:1;min-width:0;min-height:46px;padding:0 12px;border:0;background:none;color:var(--ink);font-variant-numeric:tabular-nums}
+.roi-box input:focus-visible{outline:none}
+.roi-error{margin:8px 0 0;font-size:.875rem;font-weight:650}
+
+.roi-result{position:sticky;top:88px;padding:clamp(20px,3vw,32px);background:var(--raised);border:1px solid var(--rule);border-radius:var(--r)}
+.roi-result h2{margin:0;font-size:1.625rem;line-height:1.15}
+.roi-lift{margin:8px 0 12px;font-family:var(--display);font-size:clamp(3.1rem,8vw,5.5rem);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.roi-result p{margin-bottom:0}
+.roi-result .roi-lift{margin-bottom:12px}
+.roi-rows{margin:20px 0 0}
+.roi-rows > div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--rule)}
+.roi-rows dt{color:var(--soft)}
+.roi-rows dd{margin:0;font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+
+@media (max-width:899px){
+  .roi{grid-template-columns:1fr;gap:32px}
+  .roi-result{position:static}
+}

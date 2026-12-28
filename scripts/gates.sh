@@ -228,6 +228,9 @@ gate 'b2b strings'    'b2b-strings clean'        '^b2b-strings clean$' \
 gate 'b2b pilot'      'b2b-pilot clean'          '^b2b-pilot clean$' \
   node test/b2b-pilot-test.js
 gate 'b2b pilot dashboard' 'b2b-pilot-dashboard clean' '^b2b-pilot-dashboard clean$'   node test/b2b-pilot-dashboard-test.js
+# The case study filled from the pilot report: same gating, no figure of its own.
+gate 'b2b case study' 'b2b-case-study clean'     '^b2b-case-study clean$' \
+  node test/b2b-case-study-test.js
 gate 'trust guard'    'check-trust clean'        '^check-trust clean$' \
   node test/check-trust-test.js
 gate 'build'          'OK — ready to deploy'     '^OK — ready to deploy$' \
@@ -268,6 +271,9 @@ gate 'b2b widget'     'b2b-widget clean'         '^b2b-widget clean$' \
 # A store's aroma demand page, and the widget's question that feeds it.
 gate 'b2b demand page' 'b2b-demand-page clean' '^b2b-demand-page clean$' \
   node test/b2b-demand-page-test.mjs
+# The break-even calculator, /dispensaries/roi/: its sums, its refusals, nothing sent or kept.
+gate 'roi page'       'roi clean'                '^roi clean$' \
+  node test/roi-test.mjs
 # Budtender mode: the questions, the picker, the ranking, and that nothing about a
 # shopper is stored or sent.
 gate 'b2b counter'    'b2b-counter clean'        '^b2b-counter clean$' \

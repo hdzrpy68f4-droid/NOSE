@@ -3495,3 +3495,14 @@ changed.
 - **A menu open for more than ten minutes is read again at "Next shopper"**; if that fails the old one stays, with the time it was read on screen.
 - Its words suit both variants: aroma, never flavor, no buying words. The gate checks this.
 - Pictures: `docs/design/budtender-mode/`. The gate ran in Chromium here; WebKit and Firefox run on GitHub. **Not covered**: the function on Netlify, a real store's menu, a real phone.
+
+### Pilot proof kit, 2026-12-28
+
+The owner asked for a measurement plan for a chain, a case study that fills from the pilot's data, and a break-even calculator for stores.
+
+- **No pricing research was found.** The task named pricing research in the repository; a search of every branch, open pull requests included, found only hosting costs and "no fee for the pilot". So nothing here suggests a price: it is an empty box the store fills in.
+- **The two numbers were already the plan's**: inhalable orders per assigned shopper, and the up share of Strong against Low votes. Sell-through and dead stock were considered and left deciding nothing: test and control shoppers buy from one shelf, so neither can be split between them.
+- **The chain is not named** anywhere public: no store has agreed to it.
+- **The case study computes nothing.** It lays out `pilotReport()`'s object, as the dashboard does. A running pilot is refused, a short one gives no rate, a withheld one leads with the reason, and a fall has a headline as plain as a rise. It says "offered NOSE", not "saw": every assigned shopper counts, opted in or not. The template and the report must name the same figures or it fails.
+- **The calculator**: cost = price x locations; extra sales = cost / gross margin; lift = extra sales / monthly sales. Margin is asked for because a lift worked out on sales alone would look smaller than it is. An optional box gives the lift on the sales NOSE could reach, which is what a pilot measures. Lifts and dollars round up. A number typed in another country's style is refused, not guessed at. The inputs have no names, so a page without scripts cannot put them in an address.
+- **Checked**: `roi-test` in Chromium with the site's own headers, phone and desktop; pictures in `docs/design/break-even/`, with made-up amounts. **Not covered**: a real store's figures, a real pilot, Firefox or WebKit on this page.

@@ -284,6 +284,30 @@ function parseArgs(argv) {
 
 function refused(text) { console.error(text); process.exit(1); }
 
+/* What pilotReport() needs, for a parsed command line: the made-up sample, or
+   the plan, the export and the votes. Exits with the reason when one is
+   refused. scripts/b2b-case-study.js reads the same inputs through it. */
+function inputsFor(opts, env) {
+  if (opts.sample) return sampleInputs();
+  let loaded;
+  try { loaded = report.loadPlan(ROOT, opts.store); }
+  catch (e) {
+    if (e instanceof report.Refusal) refused(`REFUSED: ${e.message}`);
+    throw e;
+  }
+  let size;
+  try { size = fs.statSync(opts.file).size; }
+  catch { refused('REFUSED: the export file cannot be read'); }
+  if (size > format.MAX_FILE_BYTES) refused(`refused: the file is larger than ${format.MAX_FILE_BYTES / 1024 / 1024} MB`);
+  const exported = report.readExport(fs.readFileSync(opts.file));
+  if (exported.refusal) refused(exported.refusal);
+  const missing = rerun.missingSecrets(report.SECRETS, env);
+  if (missing) refused(`REFUSED: ${missing} - the band table lists the store's votes in Netlify Blobs`);
+  return { plan: loaded.plan, planRel: loaded.rel, values: loaded.values, exported, exportName: path.basename(opts.file),
+    slug: opts.store, votes: b2bVotes.open({ siteID: env.NETLIFY_SITE_ID, token: env.NETLIFY_AUTH_TOKEN }),
+    today: new Date().toISOString().slice(0, 10), git: report.gitIn(ROOT) };
+}
+
 async function main(argv = process.argv.slice(2), env = process.env) {
   let opts;
   try { opts = parseArgs(argv); }
@@ -291,27 +315,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     if (e instanceof report.UsageError) { console.error(`${e.message}\n${USAGE}`); process.exit(2); }
     throw e;
   }
-  let inputs;
-  if (opts.sample) inputs = sampleInputs();
-  else {
-    let loaded;
-    try { loaded = report.loadPlan(ROOT, opts.store); }
-    catch (e) {
-      if (e instanceof report.Refusal) refused(`REFUSED: ${e.message}`);
-      throw e;
-    }
-    let size;
-    try { size = fs.statSync(opts.file).size; }
-    catch { refused('REFUSED: the export file cannot be read'); }
-    if (size > format.MAX_FILE_BYTES) refused(`refused: the file is larger than ${format.MAX_FILE_BYTES / 1024 / 1024} MB`);
-    const exported = report.readExport(fs.readFileSync(opts.file));
-    if (exported.refusal) refused(exported.refusal);
-    const missing = rerun.missingSecrets(report.SECRETS, env);
-    if (missing) refused(`REFUSED: ${missing} - the band table lists the store's votes in Netlify Blobs`);
-    inputs = { plan: loaded.plan, planRel: loaded.rel, values: loaded.values, exported, exportName: path.basename(opts.file),
-      slug: opts.store, votes: b2bVotes.open({ siteID: env.NETLIFY_SITE_ID, token: env.NETLIFY_AUTH_TOKEN }),
-      today: new Date().toISOString().slice(0, 10), git: report.gitIn(ROOT) };
-  }
+  const inputs = inputsFor(opts, env);
   try {
     const { html } = await build(inputs, { sample: opts.sample });
     const file = path.resolve(opts.out || path.join(ROOT, 'b2b-out', inputs.slug, 'pilot-report.html'));
@@ -324,7 +328,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   }
 }
 
-module.exports = { BANNER, USAGE, esc, render, build, sampleInputs, parseArgs, main };
+module.exports = { BANNER, USAGE, esc, render, build, sampleInputs, inputsFor, parseArgs, main };
 if (require.main === module) {
   main().catch(e => { console.error('pilot dashboard failed:', require('../netlify/functions/lib/db.js').scrub(e)); process.exit(1); });
 }
