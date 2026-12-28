@@ -703,6 +703,13 @@ Nothing below is proven against production; each item says what would prove it.
 - **Row level security**: the two demand tables only. The older b2b tables wait for their own rollout.
 - **Compliance counsel** should read the question's wording, Florida's above all, before a store shows it.
 
+## Budtender mode, 2026-12-28
+
+- **Not seen live.** After the deploy: open `/b2b/counter/#demo`, then a real store's menu by its public key, on a phone.
+- **`b2b-menu` has no edge rate limit** (Pro's five are in use) and no origin rule: whoever has a store's public key can read its in-stock menu and name. Its reply is cached for 60 seconds, as the feed's is.
+- **Store separation (PR #32 and #40)**: `menuFor()` reads `store_keys`, `stores`, `batches` and `batch_reads` by the key's own store. When policies are switched on for those tables it needs the same per-transaction store setting as `feedFor()`.
+- **Florida counsel has not read its words.** They follow the Florida variant, but a shopper can see the screen.
+
 ## The staging site (2026-12-22)
 
 - **The owner's setup** in `docs/STAGING.md`: part A (the Netlify project and `STAGING_URL`), then the owner's decision on a third Supabase project for parts B and C. Until part A is done there is no staging site.

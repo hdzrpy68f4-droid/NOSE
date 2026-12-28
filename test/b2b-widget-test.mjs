@@ -1324,7 +1324,10 @@ check('the stylesheet colours the four bands by matchBand()\'s own names, and no
   const OK = [0, 'load order ok'];
   const cases = [
     [page('match-math', 'aroma-bar', 'b2b-rank', 'b2b-strings', 'b2b-widget'), OK],
-    [page('match-math', 'aroma-bar', 'nose'), OK],
+    [page('match-math', 'aroma-bar', 'aroma-picks', 'nose'), OK],
+    [page('match-math', 'aroma-bar', 'nose'), fail('nose', 'aroma-picks')],
+    [page('match-math', 'aroma-picks', 'aroma-bar'), fail('aroma-picks', 'aroma-bar')],
+    [page('match-math', 'aroma-bar', 'aroma-picks', 'b2b-counter'), fail('b2b-counter', 'b2b-rank')],
     [page('match-math', 'b2b-rank', 'b2b-strings', 'b2b-widget'), fail('b2b-widget', 'aroma-bar')],
     [page('match-math', 'aroma-bar', 'b2b-strings', 'b2b-widget'), fail('b2b-widget', 'b2b-rank')],
     [page('match-math', 'aroma-bar', 'b2b-rank', 'b2b-widget'), fail('b2b-widget', 'b2b-strings')],

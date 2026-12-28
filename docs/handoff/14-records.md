@@ -3483,6 +3483,19 @@ changed.
 - **Known limit**: ten can be got round with made-up contributions (open.md, "Aroma demand"). To be decided before the switch.
 - **Not covered**: the real pooler and login, real shoppers, and whether a contribution is genuine.
 
+### Budtender mode, 2026-12-28
+
+- **What it is**: `/b2b/counter/` (noindex, linked from nowhere). Staff open their store's menu with its public key, ask a shopper three either-or aroma questions or use the app's aroma picker, and see the closest in-stock batches of one product type, five at a time, each with its score, family bar and the share its picks make up. For shoppers who do not scan anything themselves. `#demo` opens the demo's made-up menu and asks no function.
+- **The questions are the picker.** Each of the six families is in one of three pairs, so three answers are at most three picks, and either way in edits the same picks.
+- **The score is the app's starter-picks score**, cosine over the six family shares, moved without change from `js/nose` to `js/aroma-picks` so there is one copy. `rank()` still decides what is listed and in what order; it takes the score as an option, because a pick names a family and spreading it over compounds would make up a lab reading.
+- **The store's THC and CBD guardrail is not applied**: it is a distance from what a shopper bought, and here there are no purchases.
+- **Nothing about a shopper is stored or sent.** Answers and product type live in the page's memory and go with "Next shopper" or a reload; the page writes no storage and no cookie. There is no vote. Its one request carries the public key alone. No table, column or migration was added, because the older b2b tables are not yet separated by the database.
+- **The key** sits after the `#` of the page's address, for a bookmark; a browser never sends that part. A secret or view key typed by mistake is refused in the page, before the address or a request.
+- **`b2b-menu` has no origin rule**: a browser sends no `Origin` with a same-origin GET. It sends no CORS header, so another site's page cannot read it, and gives only what the store's own visitors' browsers can already read, plus the store's name. Behind `B2B_ENABLED`; cacheable for 60 seconds, as the feed is.
+- **A menu open for more than ten minutes is read again at "Next shopper"**; if that fails the old one stays, with the time it was read on screen.
+- Its words suit both variants: aroma, never flavor, no buying words. The gate checks this.
+- Pictures: `docs/design/budtender-mode/`. The gate ran in Chromium here; WebKit and Firefox run on GitHub. **Not covered**: the function on Netlify, a real store's menu, a real phone.
+
 ### Aroma demand: the monthly report, 2026-12-28
 
 - **What it is**: a second view of `/b2b/demand/`, "Monthly report": the last finished month's family mix, families to consider restocking, the products that matched the most shoppers and those that matched few. Same page, view key, endpoint (`b2b-demand-view`, new field `month`) and switch (`B2B_DEMAND_ENABLED`), so it is **off** with the rest. No migration, nothing new collected, no change to the widget.

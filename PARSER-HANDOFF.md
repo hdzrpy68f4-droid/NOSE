@@ -221,7 +221,7 @@ file) runs, first, `node-version-test` - the Node running the gates is
 `.nvmrc`'s, 24 since 2026-10-15 (§13, "Node 24 everywhere") - then these, the Kaycha anchors,
 `novelty-test`, `fetch-guard-test`, `coa-dates-test`, `summed-rows-test`, `shifted-rows-test`, `refusal-words-test`, `store-test`, `probe-test`, `archive-wiring-test`,
 `archive-scripts-test`, `rerun-test`, `review-queue-test`, `match-test`, `match-props-test`,
-`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `isolation-test` (since 2026-12-07), `b2b-restore-test` (since 2026-12-04), `b2b-schedule-test`, `export-votes-test`, `match-validation-test` (since 2026-12-22) and `restore-drill-test` (since 2026-12-04), `catalog-alert-test` (since 2026-12-05), `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test`, `b2b-widget-modes-test`, `b2b-integration-test` (since 2026-12-04) and `b2b-compliance-kit-test`.
+`match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `isolation-test` (since 2026-12-07), `b2b-restore-test` (since 2026-12-04), `b2b-schedule-test`, `export-votes-test`, `match-validation-test` (since 2026-12-22) and `restore-drill-test` (since 2026-12-04), `catalog-alert-test` (since 2026-12-05), `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test`, `b2b-counter-test` (since 2026-12-28), `b2b-widget-modes-test`, `b2b-integration-test` (since 2026-12-04) and `b2b-compliance-kit-test`.
 It prints the line each gate produced and ends with `ALL GATES GREEN`. It passes
 a gate only on its exact expected line, so when a session legitimately changes
 a count, update the script in the same commit.
@@ -2552,6 +2552,19 @@ scripts/b2b-compliance-kit.js         RETIRED: cbdMissing kept there, so a relea
 
 THC is unchanged, "THC not listed" included. Reaches a store only in a release published after it.
 
+From "Budtender mode, 2026-12-28":
+
+```
+b2b/counter/index.html               /b2b/counter/: staff ask a shopper, NOSE lists the closest in-stock batches; noindex
+js/b2b-counter.<hash>.js, css/b2b-counter.<hash>.css   the page; no storage, no cookie, one request: the menu
+js/aroma-picks.<hash>.js, css/aroma-picks.<hash>.css   the app's picker and pick score, moved out of js/nose and css/app; window.NosePicks
+js/b2b-rank.<hash>.js                rank() takes an optional score function; without one, as before
+netlify/functions/b2b-menu.js        GET ?key=npk_...: the store's name and its batches in stock; no origin rule, no CORS header, writes nothing
+netlify/functions/lib/b2b-store.js   menuFor
+test/b2b-counter-test.mjs            Playwright, after the build, a gate: "b2b-counter clean"
+test/isolation-test.js               the menu: A's never B's, revoked keys, the switch
+```
+
 ### The records, by date
 
 - [The coverage report, 2026-10-05](docs/handoff/14-records.md#the-coverage-report-2026-10-05)
@@ -2585,4 +2598,5 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [Votes: capped days, raw and trusted counts, flagged days, a cap alert, 2026-12-14](docs/handoff/14-records.md#votes-capped-days-raw-and-trusted-counts-flagged-days-a-cap-alert-2026-12-14)
 - [Operator credentials, 2026-12-14](docs/handoff/14-records.md#operator-credentials-2026-12-14)
 - [Aroma demand: a store sees which families its shoppers lean toward, 2026-12-22](docs/handoff/14-records.md#aroma-demand-a-store-sees-which-families-its-shoppers-lean-toward-2026-12-22)
+- [Budtender mode, 2026-12-28](docs/handoff/14-records.md#budtender-mode-2026-12-28)
 - [Aroma demand: the monthly report, 2026-12-28](docs/handoff/14-records.md#aroma-demand-the-monthly-report-2026-12-28)

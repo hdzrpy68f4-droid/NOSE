@@ -33,6 +33,8 @@
  *
  * and, since 2026-10-08 (Prompt 4, the feed and votes):
  *
+ *   menuFor(key)                          budtender mode's menu: the store's name
+ *                                         and its batches in stock
  *   feedFor(key, origin)                  the widget's feed: a working PUBLIC
  *                                         key's store, for an origin it
  *                                         allows - every batch it listed in
@@ -409,6 +411,13 @@ const FEED_STORE_SQL = `
     from b2b.store_keys k join b2b.stores s on s.id = k.store_id
    where k.key_sha256 = $1 and k.kind = 'public' and k.revoked_on is null`;
 
+/* The same key, for budtender mode's menu: the store's name, for its own staff
+   to see whose menu is open. */
+const MENU_STORE_SQL = `
+  select s.id::text as store_id, s.display_name
+    from b2b.store_keys k join b2b.stores s on s.id = k.store_id
+   where k.key_sha256 = $1 and k.kind = 'public' and k.revoked_on is null`;
+
 /* The feed: every batch the store listed within its window (IN_WINDOW_SQL),
    in stock or not, and of its reading only what NOSE stands by
    (CURRENT_READ_SQL) - so a link the store has corrected, or one that gave no
@@ -734,6 +743,22 @@ async function feedFor(key, origin, opts = {}) {
   }, opts);
 }
 
+/* Budtender mode's menu (b2b-menu, 2026-12-28): the store's name and its
+   batches IN STOCK, each as the feed gives it. A working PUBLIC key opens it.
+   No origin rule: NOSE's own page asks, and a browser sends no Origin with a
+   same-origin GET. It says less than the feed any visitor's browser can read,
+   but for the name. Or { refused: 'key' }. */
+async function menuFor(key, opts = {}) {
+  if (keyKind(key) !== 'public') return { refused: 'key' };
+  if (!opts.client && !configured()) return NOT_CONFIGURED;
+  return runEach(async c => {
+    const s = (await c.query(MENU_STORE_SQL, [keyHash(key)])).rows[0];
+    if (!s) return { refused: 'key' };
+    const rows = (await c.query(FEED_SQL, [storeIdOf(s.store_id)])).rows;
+    return { menu: { name: s.display_name, batches: rows.map(feedBatch).filter(b => b.in_stock === true) } };
+  }, opts);
+}
+
 /* Where a vote goes: { slug, day } - the store's slug and today's UTC day by
    the database's clock - or { refused } with 'key', 'origin' or 'candidate'
    (a product the store did not list within its window). */
@@ -751,7 +776,7 @@ async function voteTarget(key, origin, productId, opts = {}) {
 module.exports = {
   upsertBatches, upsertRead, storeForKey,
   batchesFromCatalog, applyCatalog, storeForSecretKey, upsertUnfetched, storeBySlug, listedInWindow,
-  feedFor, voteTarget, storesForSchedule,
+  feedFor, menuFor, voteTarget, storesForSchedule,
   newKey, keyHash, keyKind, coaLink, configured,
   BATCH_FIELDS, OPTIONAL_BATCH_FIELDS, READ_FIELDS, KEY_PREFIX, PERSONAL_KEYS, NOT_CONFIGURED, DEFAULT_TIMEOUT_MS,
   TEXT_LIMITS, URL_LIMIT, FEED_FIELDS, FEED_STORE_FIELDS,
@@ -761,5 +786,5 @@ module.exports = {
   _runEach: runEach, _originAllowed: originAllowed,
   UPSERT_BATCHES_SQL, UPSERT_READ_SQL, STORE_FOR_KEY_SQL,
   UPSERT_UNFETCHED_SQL, APPLY_CATALOG_SQL, SECRET_KEY_SQL, STORE_BY_SLUG_SQL, IN_WINDOW_SQL, LISTED_SQL,
-  SCHEDULE_STORES_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL
+  SCHEDULE_STORES_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, MENU_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL
 };

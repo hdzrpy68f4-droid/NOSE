@@ -6,7 +6,7 @@
  *   node test/page-chrome-test.js     -> "page-chrome clean", or FAIL lines and exit 1
  *
  * Reads the pages as the build leaves them, offline. It checks:
- *   - every page but b2b/demo carries each marker once, and b2b/demo none
+ *   - every page but the three under b2b/ carries each marker once, and b2b/demo none
  *   - between the markers sits exactly the partial, aria-current aside
  *   - aria-current is right for each page's address: "page" on its own link,
  *     "true" on its section's, nothing else; none on the app header
@@ -32,11 +32,11 @@ const noCurrent = h => h.replace(/ aria-current="[^"]*"/g, '');
 const P = S.readPartials();
 const pages = S.pages();
 
-check('27 pages in the tree, b2b/demo, b2b/demand, /account/reset/, /account/confirmed/ and /dispensaries/ among them', [pages.length, pages.includes('account/confirmed/index.html'), pages.includes('b2b/demo/index.html'), pages.includes('b2b/demand/index.html'), pages.includes('account/reset/index.html'), pages.includes('dispensaries/index.html')], [27, true, true, true, true, true]);
+check('28 pages in the tree, b2b/demo, b2b/demand, b2b/counter, /account/reset/, /account/confirmed/ and /dispensaries/ among them', [pages.length, pages.includes('account/confirmed/index.html'), pages.includes('b2b/demo/index.html'), pages.includes('b2b/demand/index.html'), pages.includes('b2b/counter/index.html'), pages.includes('account/reset/index.html'), pages.includes('dispensaries/index.html')], [28, true, true, true, true, true, true]);
 const marked = pages.filter(p => !S.NO_CHROME.has(p));
 const counts = p => { const h = fs.readFileSync(path.join(ROOT, p), 'utf8'); return [/<!-- nose:header (static|app) -->/g, /<!-- \/nose:header -->/g, /<!-- nose:footer -->/g, /<!-- \/nose:footer -->/g].map(re => (h.match(re) || []).length); };
-check('every page but b2b/demo and b2b/demand carries each marker once', marked.filter(p => JSON.stringify(counts(p)) !== '[1,1,1,1]'), []);
-check('b2b/demo and b2b/demand carry none', [counts('b2b/demo/index.html'), counts('b2b/demand/index.html')], [[0, 0, 0, 0], [0, 0, 0, 0]]);
+check('every page but b2b/demo, b2b/demand and b2b/counter carries each marker once', marked.filter(p => JSON.stringify(counts(p)) !== '[1,1,1,1]'), []);
+check('b2b/demo, b2b/demand and b2b/counter carry none', [counts('b2b/demo/index.html'), counts('b2b/demand/index.html'), counts('b2b/counter/index.html')], [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
 
 const kinds = {};
 const wrongBody = [], wrongCurrent = [], noLegal = [];
