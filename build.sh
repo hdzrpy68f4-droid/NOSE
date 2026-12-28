@@ -113,6 +113,8 @@ fingerprint() {
 fingerprint js  nose    js
 fingerprint js  match-math js
 fingerprint js  aroma-bar js
+fingerprint js  aroma-picks js
+fingerprint css aroma-picks css
 fingerprint js  b2b-rank js
 fingerprint js  b2b-strings js
 # The dispensary widget links its own stylesheet inside its shadow root, by
@@ -136,6 +138,8 @@ fingerprint js  b2b-demo js
 fingerprint css b2b-demo css
 fingerprint js  b2b-demand js
 fingerprint css b2b-demand css
+fingerprint js  b2b-counter js
+fingerprint css b2b-counter css
 fingerprint js  b2b-inventory js
 fingerprint css tokens  css
 fingerprint css app     css

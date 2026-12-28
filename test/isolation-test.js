@@ -7,7 +7,7 @@
  *   node test/isolation-test.js --verbose   every check by name
  *
  * The real handlers, on PGlite with every migration: b2b-catalog, b2b-inventory, b2b-feed,
- * b2b-vote, b2b-status, b2b-read-scheduled, scripts/b2b-store.js (delete-store,
+ * b2b-menu, b2b-vote, b2b-status, b2b-read-scheduled, scripts/b2b-store.js (delete-store,
  * rotate-keys, revoke), auth-login, auth-me, auth-logout, palate-sync and
  * account-delete. pg is stood in for (every statement runs AS nose_b2b),
  * @netlify/blobs too, and fetch answers only a made-up Supabase. Opening a
@@ -137,8 +137,8 @@ async function main() {
   process.env.NOSE_B2B_DB_URL = fakeB2bUrl();
   process.env.B2B_ENABLED = '1';
 
-  const [catalog, inventory, feed, vote, status, scheduled, login, me, logout, palate, accountDelete] = await loadFunctions(blobs, [
-    'netlify/functions/b2b-catalog.js', 'netlify/functions/b2b-inventory.js', 'netlify/functions/b2b-feed.js', 'netlify/functions/b2b-vote.js',
+  const [catalog, inventory, feed, menu, vote, status, scheduled, login, me, logout, palate, accountDelete] = await loadFunctions(blobs, [
+    'netlify/functions/b2b-catalog.js', 'netlify/functions/b2b-inventory.js', 'netlify/functions/b2b-feed.js', 'netlify/functions/b2b-menu.js', 'netlify/functions/b2b-vote.js',
     'netlify/functions/b2b-status.js', 'netlify/functions/b2b-read-scheduled.js', 'netlify/functions/auth-login.js',
     'netlify/functions/auth-me.js', 'netlify/functions/auth-logout.js', 'netlify/functions/palate-sync.js',
     'netlify/functions/account-delete.js']);
@@ -172,6 +172,7 @@ async function main() {
   });
   const getFeed = (key, origin, { query = `?key=${key}`, method = 'GET' } = {}) =>
     dispensary(feed, `${FN}b2b-feed${query}`, { method, headers: origin === null ? {} : { origin } });
+  const getMenu = (query, { method = 'GET', headers = {} } = {}) => dispensary(menu, `${FN}b2b-menu${query}`, { method, headers });
   const sendVote = (key, origin, candidate, { extra = {}, method = 'POST' } = {}) => dispensary(vote, `${FN}b2b-vote`, {
     method,
     headers: { 'content-type': 'text/plain;charset=UTF-8', ...(origin === null ? {} : { origin }) },
@@ -328,6 +329,22 @@ async function main() {
   check('control: those marks of B are all in B\'s own feed', B_MARKS.filter(m => !feedB.text.includes(m)), []);
   check('...and none is in A\'s', B_MARKS.filter(m => feedA.text.includes(m)), []);
   const hashes = (await rows('select key_sha256 from b2b.store_keys')).map(r => r.key_sha256);
+  /* Budtender mode's menu: the same key, the same batches, only those in stock. */
+  const menuA = await getMenu(`?key=${A.public}`), menuB = await getMenu(`?key=${B.public}`);
+  check('the menu: each store\'s name and its batches in stock, as its feed gives them, no CORS header, 60 seconds',
+    [[menuA, feedA], [menuB, feedB]].map(([m, f]) => [m.status, m.acao, m.headers['cache-control'], m.data.name, Object.keys(m.data),
+      JSON.stringify(m.data.batches) === JSON.stringify(f.data.batches.filter(x => x.in_stock))]),
+    [[200, null, 'public, max-age=60', 'Alpha Shop', ['name', 'batches'], true], [200, null, 'public, max-age=60', 'Bravo Shop', ['name', 'batches'], true]]);
+  check('...A\'s sold-out LOT-2 is not in it, and none of B\'s marks', [menuA.data.batches.map(x => x.batch_id).sort(), B_MARKS.filter(m => menuA.text.includes(m)), menuA.text.includes('Bravo')],
+    [['LOT-1', 'LOT-A', 'LOT-B'], [], false]);
+  check('...it takes one public key and nothing else', [
+    (await getMenu('')).status, (await getMenu(`?key=${A.secret}`)).status, (await getMenu(`?key=${A.public}&key=${B.public}`)).status,
+    (await getMenu(`?key=${A.public}&picks=citrus`)).status, (await getMenu(`?key=${b2b.newKey('public')}`)).status, (await getMenu(`?key=${A.public}`, { method: 'POST' })).status],
+    [400, 400, 400, 400, 403, 405]);
+  delete process.env.B2B_ENABLED;
+  check('...and with B2B switched off it is a plain 404', await quietly(async () => { const r = await menu(new Request(`${FN}b2b-menu?key=${A.public}`)); return [r.status, await r.text()]; }).then(r => r.value), [404, 'Not Found']);
+  process.env.B2B_ENABLED = '1';
+
   for (const [who, f] of [['A', feedA], ['B', feedB]]) {
     check(`${who}'s feed carries no lab-report link and no key or key hash`,
       [/coa_url|read_url|reports\.example\.org|n[sp]k_/.test(f.text), [...ALL_KEYS.map(k => k.slice(4)), ...hashes].filter(s => f.text.includes(s.slice(0, 12)))],
@@ -437,6 +454,7 @@ async function main() {
     check(`${what}: refused on the inventory`, (await sendStock(secret, ['LOT-1,'])).status, 401);
     check(`${what}: refused on the feed as an unknown key is, and on the vote`,
       [face(f), v.status, f.acao, v.acao, votesIn()], [face(await getFeed(b2b.newKey('public'), ORIGIN_A)), 403, null, null, before]);
+    check(`${what}: refused on the menu as an unknown key is`, face(await getMenu(`?key=${publicKey}`)), face(await getMenu(`?key=${b2b.newKey('public')}`)));
   };
   const A2 = await adminCmd(['rotate-keys', SLUG_A]);
   ALL_KEYS.push(A2.secret, A2.public);

@@ -410,9 +410,10 @@ if (fs.existsSync(AK)) {
      sixteenth, the same day (the copy of the votes). Nine with the
      seventeenth, the same day (what the end-of-pilot file counts). Ten since
      2026-12-22: a twenty-first change (sharing an aroma mix, not switched on).
-     Eleven since 2026-12-28: a twenty-third (the daily inventory file). */
+     Eleven since 2026-12-28: a twenty-third (budtender mode).
+     Twelve the same day: a twenty-fourth (the daily inventory file). */
   check('...and every other paragraph or list item of the page that names dispensaries, under its own heading',
-    outside.length === 11 && outside.every(t => elsewhere.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/\s+/g, ' ').includes(t))
+    outside.length === 12 && outside.every(t => elsewhere.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/\s+/g, ' ').includes(t))
       && (elsewhere.match(/^### /gm) || []).length === 3, JSON.stringify(outside));
   check('...saying it is this checkout\'s page, not compared with the published one, under --offline',
     /^From `privacy\/index\.html` at NOSE commit `[0-9a-f]{7}`, the page this checkout deploys\. \*\*Not compared with the published page\*\* \(`--offline`\)/m.test(data));

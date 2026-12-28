@@ -56,6 +56,8 @@
        bar. Moved there verbatim on 2026-10-08. PARSER-HANDOFF s14. */
     const { FAMILIES, FAMILY_ORDER, familyShares, renderBar } = window.NoseBar;
     const { reportAge } = window.NoseBar;
+    /* The picks and their score, shared with budtender mode: js/aroma-picks. */
+    const { MAX_PICKS, picksProfile, picksScore, picksPart, mountKeys } = window.NosePicks;
     /* The matching algorithm - TERPENES, the spec-compliance rules
        (sanitizeTerps), normalize, averageProfiles, cosine and matchBand - lives
        in js/match-math.*.js, which the page loads before this file, so that the
@@ -194,12 +196,11 @@
        Kept under their own key, never in state.saved, so Export and Save to
        account cannot carry them; a result made from them takes no vote.
        PARSER-HANDOFF s13, "Starter picks". */
-    const MAX_PICKS=3;
     function loadStarter(){
       try{
         const parsed=JSON.parse(localStorage.getItem('nose-starter-v1')||'{}')||{};
         const picks=Array.isArray(parsed.picks)?parsed.picks:[];
-        return {picks:FAMILY_ORDER.filter(key=>picks.includes(key)).slice(0,3),skipped:parsed.skipped===true};
+        return {picks:FAMILY_ORDER.filter(key=>picks.includes(key)).slice(0,MAX_PICKS),skipped:parsed.skipped===true};
       }catch{ return {picks:[],skipped:false}; }
     }
     function setStarter(picks,skipped){
@@ -212,26 +213,22 @@
     }
     function starterInUse(){ return !state.saved.some(isLiked)&&!state.palateIds.length&&state.starter.picks.length>0; }
     function pickNames(joiner){ return state.starter.picks.map(key=>FAMILIES[key].label).join(joiner); }
-    /* The picks as a profile the desk and the family table can draw: equal
-       parts, each held by one compound of its family. Only its family shares
-       are ever read. */
-    function picksProfile(picks){ return Object.fromEntries(picks.map(key=>[Object.keys(TERPENES).find(terp=>TERPENES[terp].family===key),1])); }
-    function starterScore(jar){ return cosine(familyShares(picksProfile(state.starter.picks)),familyShares(jar.terps)); }
+    function starterScore(jar){ return picksScore(state.starter.picks,jar.terps); }
     function closestSample(){ return PROFILES.reduce((best,jar)=>starterScore(jar)>starterScore(best)?jar:best); }
     /* A sample being compared gives way to the sample closest to the picks; a
        jar the shopper brought never does. */
     function showClosestSample(){ if(starterInUse()&&PROFILES.some(jar=>jar.id===state.appCandidate)) state.appCandidate=closestSample().id; }
     function describeStarter(jar){
-      const shares=familyShares(jar.terps), part=Math.round(state.starter.picks.reduce((sum,key)=>sum+shares[key],0)*100);
+      const part=Math.round(picksPart(state.starter.picks,jar.terps)*100);
       const closest=closestSample().id===jar.id?` ${jar.name} is the closest of the ${PROFILES.length} sample jars.`:'';
       return `${pickNames(' and ')} ${state.starter.picks.length===1?'makes':'make'} up ${part}% of the measured aroma of this jar.${closest} This compares aroma families only. Add a jar you like to compare full lab profiles.`;
     }
 
-    let starterDraft=new Set();
+    let starterDraft=null;   // the six keys, once wireStarter() has mounted them
     function drawStarterDraft(){
-      each('#starterKeys .note-btn',btn=>btn.setAttribute('aria-pressed',String(starterDraft.has(btn.dataset.family))));
-      $id('starterUseButton').disabled=!starterDraft.size;
-      renderDesk('starterBar',picksProfile([...starterDraft]));
+      const draft=starterDraft.get();
+      $id('starterUseButton').disabled=!draft.length;
+      renderDesk('starterBar',picksProfile(draft));
     }
     /* The block above the ways in: the picker, or one line once it is answered,
        or nothing once a liked jar is saved. With every saved batch down it is
@@ -240,7 +237,7 @@
       const block=$id('starterBlock'); if(!block) return;
       const {picks,skipped}=state.starter, answered=picks.length>0||skipped, open=state.starterOpen||!answered;
       block.hidden=state.saved.length>0&&(state.saved.some(isLiked)||!picks.length);
-      if(open&&$id('starterPicker').hidden){ starterDraft=new Set(picks); $id('starterLimit').textContent=''; $id('starterPicker').hidden=false; }
+      if(open&&$id('starterPicker').hidden){ starterDraft.set(picks); $id('starterPicker').hidden=false; }
       $id('starterPicker').hidden=!open; $id('starterLine').hidden=open;
       $id('starterSkipButton').textContent=answered?'Cancel':'Skip';
       $id('starterRemoveButton').hidden=!picks.length;
@@ -250,23 +247,11 @@
     }
     function wireStarter(){
       const keys=$id('starterKeys');
-      DESK_ORDER.forEach(key=>{
-        const btn=document.createElement('button'); btn.type='button'; btn.className='note-btn'; btn.dataset.family=key; btn.setAttribute('aria-pressed','false');
-        const tick=document.createElement('span'); tick.className='note-tick'; tick.setAttribute('aria-hidden','true'); tick.textContent='✓';
-        btn.append(tick,document.createTextNode(FAMILIES[key].label)); keys.append(btn);
-      });
-      keys.addEventListener('click',event=>{
-        const btn=event.target.closest('.note-btn'); if(!btn) return;
-        const key=btn.dataset.family, full=!starterDraft.has(key)&&starterDraft.size>=MAX_PICKS;
-        $id('starterLimit').textContent=full?'Up to three. Press one you picked to remove it.':'';
-        if(full) return;
-        if(!starterDraft.delete(key)) starterDraft.add(key);
-        drawStarterDraft();
-      });
+      starterDraft=mountKeys(keys,$id('starterLimit'),drawStarterDraft);
       const redraw=()=>{ renderSampleButtons(); updateFullResult(); };
       const reopen=()=>{ redraw(); keys.querySelector('.note-btn').focus(); };
       on('starterUseButton','click',()=>{
-        setStarter([...starterDraft],false); redraw();
+        setStarter(starterDraft.get(),false); redraw();
         $id('resultTitle').focus({preventScroll:true}); $id('fullResult').scrollIntoView({block:'start'});
       });
       on('starterSkipButton','click',()=>{

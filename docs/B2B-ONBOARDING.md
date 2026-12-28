@@ -56,6 +56,10 @@ Never ask for: shopper names, contact details, patient numbers, or an export of 
 
 **Step 5, a first catalog, is read by hand.** A scheduled run, once an hour, reads what is added after that, a few reports a run; it was seen to read an added batch on 2026-12-05. A new batch shows "No terpene panel available for this batch" until it is read. An upload, of the catalog or the daily inventory, is also the only thing that changes stock: if uploads stop, the widget keeps showing the last stock it was told about.
 
+### Budtender mode: for staff at the counter
+
+Works from step 5 on, with no change to the store's website. Staff open `https://nose-app.com/b2b/counter/`, enter the store's **public** key (`npk_…`, never the secret one) and bookmark the page. It asks a shopper up to three aroma questions and lists the closest in-stock products. It keeps and sends nothing about the shopper. After `rotate-keys --public` staff open it again with the new key.
+
 ## 4. Integration acceptance checklist
 
 Run on the store's real page, on a real iPhone (Safari), a real Android phone (Chrome) and a desktop browser. Record date, device and release number.
