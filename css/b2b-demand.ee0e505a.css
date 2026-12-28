@@ -1,6 +1,7 @@
 /* NOSE - a store's aroma demand page, b2b/demand/ (DESIGN.md). Linked after
  * css/tokens and css/world: layout only, every colour and typeface is theirs.
- * PARSER-HANDOFF s14, "Aroma demand".
+ * PARSER-HANDOFF s14, "Aroma demand". The daily inventory page,
+ * b2b/inventory/, shares it.
  */
 .demand{padding:24px 0 var(--section)}
 .demand:focus,#demandStore:focus{outline:none}
@@ -47,6 +48,17 @@
 .data-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .data-table th,.data-table td{padding:12px 12px 12px 0;border-bottom:1px solid var(--rule);text-align:left;font-size:.875rem;font-weight:450}
 .data-table thead th{font-weight:650;color:var(--soft)}
+
+#stockTitle:focus{outline:none}
+#stockResult{margin-top:32px}
+#stockForm input[type=file]{padding:12px;color:var(--soft)}
+#stockForm .demand-note{margin:-8px 0 0}
+#stockForm .demand-note a{color:var(--ink)}
+.stock-counts{max-width:33em;margin:0 0 24px}
+.stock-counts div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.stock-counts dt{color:var(--soft)}
+.stock-counts dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
+.button-row[hidden]{display:none}
 
 #demandTrend .data-table{min-width:560px}
 

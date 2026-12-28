@@ -2565,6 +2565,20 @@ test/b2b-counter-test.mjs            Playwright, after the build, a gate: "b2b-c
 test/isolation-test.js               the menu: A's never B's, revoked keys, the switch
 ```
 
+From "The daily inventory, 2026-12-28":
+
+```
+netlify/functions/b2b-inventory.js         POST [?preview=1], Bearer nsk_..., the CSV: stock only
+netlify/functions/lib/b2b-inventory.js     the file read, and matched by batch or report link to ONE store's batches
+netlify/functions/lib/b2b-upload.js        bearer(), readCapped(): moved out of b2b-catalog.js, both uploads use them
+netlify/functions/lib/b2b-catalog-format.js  readFile(): the size, encoding and header-first rules, shared
+netlify/functions/lib/b2b-store.js         stockOf, applyStock
+b2b/inventory/                             the page (noindex, linked from nowhere) and sample-inventory.csv
+docs/B2B-INVENTORY-FORMAT.md               the format
+test/b2b-inventory-test.js                 PGlite, offline, a gate: "b2b-inventory clean"
+test/b2b-inventory-page-test.mjs           Playwright, after the build, a gate: "b2b-inventory-page clean"
+```
+
 ### The records, by date
 
 - [The coverage report, 2026-10-05](docs/handoff/14-records.md#the-coverage-report-2026-10-05)
@@ -2599,4 +2613,5 @@ test/isolation-test.js               the menu: A's never B's, revoked keys, the 
 - [Operator credentials, 2026-12-14](docs/handoff/14-records.md#operator-credentials-2026-12-14)
 - [Aroma demand: a store sees which families its shoppers lean toward, 2026-12-22](docs/handoff/14-records.md#aroma-demand-a-store-sees-which-families-its-shoppers-lean-toward-2026-12-22)
 - [Budtender mode, 2026-12-28](docs/handoff/14-records.md#budtender-mode-2026-12-28)
+- [The daily inventory: matches show only what is in stock, 2026-12-28](docs/handoff/14-records.md#the-daily-inventory-matches-show-only-what-is-in-stock-2026-12-28)
 - [Aroma demand: the monthly report, 2026-12-28](docs/handoff/14-records.md#aroma-demand-the-monthly-report-2026-12-28)
