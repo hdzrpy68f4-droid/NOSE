@@ -4,13 +4,17 @@
  * The store picks its CSV and types its secret key. "Check the file" asks
  * b2b-inventory what the file would do; "Update stock" sends the very bytes
  * that were checked. The key and the file stay in this page's memory: never in
- * an address, a cookie or storage. Nothing is worked out here. */
+ * an address, a cookie or storage. Nothing is worked out here.
+ *
+ * At #sample it is the sample store's (scripts/b2b-sample-store.js): no key, no
+ * file to choose, and the answers are read from this site. Nothing is sent. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
   const URL_ = '/.netlify/functions/b2b-inventory';
   let checked = null;              // the bytes and key last checked
   let asked = 0;                   // a reply to an earlier file is dropped
+  const SAMPLE = location.hash === '#sample';
 
   function el(tag, text) { const n = document.createElement(tag); n.textContent = text; return n; }
   const say = text => { $('stockMessage').textContent = text; $('stockMessage').hidden = !text; };
@@ -52,7 +56,8 @@
 
   function draw(d) {
     $('stockTitle').textContent = d.saved ? 'Stock updated' : 'What this file will do';
-    $('stockWhat').textContent = `Store: ${d.store}. ` + (d.saved ? 'Your pages show it within about a minute.' : 'Nothing has been changed yet.');
+    $('stockWhat').textContent = `Store: ${d.store}. ` + (SAMPLE && d.saved ? 'This is a sample: nothing was sent or kept. Step 2 shows the menu with this stock.'
+      : d.saved ? 'Your pages show it within about a minute.' : 'Nothing has been changed yet.');
     $('stockCounts').replaceChildren(...[
       ['Batches in stock', d.inStock], ['of those, with a terpene panel NOSE can match', d.readable],
       ['Coming into stock', d.cameIn], ['Going out of stock', d.wentOut]
@@ -86,16 +91,33 @@
     } catch (e) { if (mine === asked) say(SAYS.other); } finally { buttons.forEach(b => { b.disabled = false; }); }
   }
 
+  async function sample(step) {
+    const mine = ++asked;
+    say('');
+    try {
+      const r = await fetch('/b2b/sample/import.json', { credentials: 'omit' });
+      if (!r.ok) throw new Error('sample');
+      const d = await r.json();
+      if (mine === asked) draw(d[step]);
+    } catch (e) { if (mine === asked) say(SAYS.other); }
+  }
+  if (SAMPLE) {
+    $('stockForm').querySelectorAll('label, .demand-note').forEach(n => { n.hidden = true; });
+    $('stockForm').noValidate = true;   // the fields it hides are required
+    $('stockSample').hidden = false;
+  }
+
   $('stockForm').addEventListener('submit', async event => {
     event.preventDefault();
     clear();
+    if (SAMPLE) { sample('check'); return; }
     const mine = asked, key = $('stockKey').value.trim();
     let bytes;
     try { bytes = await $('stockFile').files[0].arrayBuffer(); }
     catch (e) { say('That file could not be opened. Choose it again.'); return; }
     if (mine === asked) await send({ bytes, key }, true);
   });
-  $('stockSave').addEventListener('click', () => { if (checked) send(checked, false); });
+  $('stockSave').addEventListener('click', () => { if (SAMPLE) sample('saved'); else if (checked) send(checked, false); });
   /* Another key or file: what is on the screen is no longer about it. */
   $('stockForm').addEventListener('input', clear);
 })();

@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- NOSE - the one-page pilot offer. scripts/pilot-offer.js fills {{...}}, puts css/tokens and pilot-offer.css into the page and prints it.
+     Every claim rests on the repository: the widget and pilot on docs/B2B-INTEGRATION.md and
+     docs/B2B-PILOT-PLAN.md, the counter on PARSER-HANDOFF s14, the inventory on
+     docs/B2B-INVENTORY-FORMAT.md, the report on netlify/functions/lib/b2b-demand.js. The price is
+     the owner's to set and is never written here. Aroma and flavor only. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/css/tokens.a99f0132.css">
+<title>NOSE: a three-month pilot for Florida dispensary chains</title>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>NOSE</div>
+  <div class="soft">Prepared for ____________________ &nbsp; Date ____________</div>
+</div>
+
+<h1>Help shoppers find what they like the smell of, on your own menu</h1>
+<p class="lead">A pilot offer for Florida dispensary chains. NOSE reads the terpene panel on each batch&rsquo;s lab report and matches products by how alike their aroma profiles are.</p>
+
+<section class="offer">
+  <div>
+    <h2>3 months at 50% off, then list price</h2>
+    <p>Priced per location. Before the three months end, you decide whether to carry on at list price. Billing, renewal and cancellation terms go in the written agreement.</p>
+  </div>
+  <div class="price">
+    <div><span>List price, per location a month</span><b>{{list}}</b></div>
+    <div><span>Pilot, months 1 to 3 (half)</span><b>{{pilot}}</b></div>
+    <div><span>Pilot locations</span><b class="blank">________</b></div>
+  </div>
+</section>
+
+<h2>What each location gets</h2>
+<ul class="gets">
+  <li><b>On your website</b><span>A small widget that shows a shopper the in-stock products closest in aroma to what they bought from you before, or to a favorite that has sold out.</span></li>
+  <li><b>At the counter</b><span>Budtender mode: staff ask up to three aroma questions and see the closest products in stock. Nothing about the shopper is kept or sent.</span></li>
+  <li><b>Every morning</b><span>Inventory import: upload your register&rsquo;s stock file as a CSV and matches show only what is on the shelf.</span></li>
+  <li><b>Every month</b><span>An aroma report: which families shoppers leaned toward, which to consider restocking, which products matched most and least. Totals only, from shoppers who agree to share, and only for weeks with at least 10 of them.</span></li>
+</ul>
+
+<div class="cols">
+  <section>
+    <h2>How it runs</h2>
+    <ol>
+      <li><b>Your menu first.</b> We show you how many of your in-stock batches have a lab report NOSE can read, and why the rest don&rsquo;t.</li>
+      <li><b>Your compliance team reads every word</b> before anything goes on your site. Florida wording is included for their review.</li>
+      <li><b>Your web team</b> adds one script tag and one page element, and your server sends us your catalog.</li>
+      <li><b>We agree in writing, before day one,</b> what the pilot has to show for you to carry on.</li>
+    </ol>
+  </section>
+  <section>
+    <h2>What to know before you say yes</h2>
+    <ul>
+      <li><b>The match score is a hypothesis.</b> It has not been validated at scale, and we have no results from other dispensaries to show you yet.</li>
+      <li><b>Aroma and flavor only.</b> NOSE says nothing about how a product makes anyone feel.</li>
+      <li><b>No guessing.</b> A batch without a lab report we can read gets no score, whatever its strain name.</li>
+      <li><b>Purchase history stays with you.</b> The widget ranks your menu in the shopper&rsquo;s own browser.</li>
+    </ul>
+  </section>
+</div>
+
+<div class="foot">
+  <p><b>Chris Carreon, NOSE</b><br>contact@nose-app.com</p>
+  <p class="soft">See a sample store, made up from start to finish: nose-app.com/b2b/sample</p>
+</div>
+</body>
+</html>

@@ -1219,15 +1219,20 @@ const tree = require(path.join(ROOT, 'scripts/lib/tracked.js')).trackedFiles(ROO
 const under = (f, dirs) => f.split('/').slice(0, -1).some(d => dirs.includes(d));
 const pages = tree.filter(f => f.endsWith('.html') && !under(f, ['vendor', 'test'])).map(f => path.join(ROOT, f));
 /* Since 2026-11-15 /dispensaries/ links the demo's pitch view, and nothing
-   else links it; it stays out of the sitemap and robots.txt, and noindex. */
-const demoLinkers = pages.filter(p => !p.endsWith(path.join('b2b', 'demo', 'index.html')) && /\/b2b\//.test(fs.readFileSync(p, 'utf8')))
-  .map(p => path.relative(ROOT, p).split(path.sep).join('/'));
+   else links it; it stays out of the sitemap and robots.txt, and noindex.
+   Since 2026-12-28 a store's pages and the sample store link each other, and
+   the pilot offer, docs/sales/, prints the sample store's address: no page of
+   the site outside b2b/ may link any page under it but this one. */
+const linkers = (what, where) => pages.map(p => path.relative(ROOT, p).split(path.sep).join('/'))
+  .filter(p => where(p) && what.test(fs.readFileSync(path.join(ROOT, p), 'utf8')));
+const demoLinkers = linkers(/\/b2b\/demo\//, p => p !== 'b2b/demo/index.html');
+const siteLinkers = linkers(/\/b2b\//, p => !/^(b2b|docs)\//.test(p));
 check('the demo page is linked from /dispensaries/ alone, by its pitch view, and from neither the sitemap nor robots.txt; it stays noindex',
-  JSON.stringify(demoLinkers) === '["dispensaries/index.html"]'
+  [demoLinkers, siteLinkers].every(l => JSON.stringify(l) === '["dispensaries/index.html"]')
     && [...fs.readFileSync(path.join(ROOT, 'dispensaries/index.html'), 'utf8').matchAll(/href="([^"]*\/b2b\/[^"]*)"/g)].every(m => m[1] === '/b2b/demo/?view=pitch')
     && !/b2b/.test(fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8')) && !/b2b/.test(fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8'))
     && /<meta name="robots" content="noindex, nofollow">/.test(fs.readFileSync(path.join(ROOT, 'b2b/demo/index.html'), 'utf8')),
-  JSON.stringify(demoLinkers));
+  JSON.stringify([demoLinkers, siteLinkers]));
 check('the demo page holds no inline script or style, so build.sh\'s checks pass it',
   !/style="|<style/.test(DEMO_SRC.html) && !(DEMO_SRC.html.match(/<script[^>]*>[^<]/g) || []).length);
 

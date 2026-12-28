@@ -6,6 +6,9 @@
  * request: never in an address, a cookie or storage. What must be held back
  * (weeks and products under 10 shoppers, the running week) never arrives.
  *
+ * At #sample it draws the sample store's figures, a file on this site marked
+ * `example` (scripts/b2b-sample-store.js): no key, no request to the server.
+ *
  * Two views of one reply: week by week, and the last finished month
  * (drawMonth). Both are filled when the page opens; the buttons show one.
  *
@@ -113,6 +116,7 @@
     table('Demand and menu by family', ['Family', 'Demand', 'Menu', 'Difference'],
       rows.map(r => [key(r.family), pct(r.demand), pct(r.menu), `${signed(r.difference)} points${r.flagged ? ', clearly above your menu' : ''}`])),
     note(`"Clearly above" means at least ${GAP_TENTHS / 10} points and ${GAP_TIMES} times your menu's share, with ${GAP_SHOPPERS} or more ${who}. NOSE chose that rule; it has not been tested against sales. What shoppers bought also depends on what you had in stock${where}.`)];
+  const trust = d => (d.example ? 'Example figures, made up.' : 'Unverified.');
   const thin = min => el('p', 'demand-thin', `Not enough data yet. This needs at least ${min} shoppers in one full week.`);
   const votesText = (votes, week, min) => {
     if (!votes) return 'votes could not be counted';
@@ -124,7 +128,7 @@
     const weeks = d.weeks, last = weeks[weeks.length - 1];
     const menu = menuMix(d.menu.panels);
     const readable = `${menu.readable} of ${d.menu.inStock} in-stock batches have a terpene panel NOSE can read.`;
-    const sample = last.enough ? `Week of ${day(last.week)}: ${last.shoppers} shoppers, ${votesText(d.votes, last.week, d.minimum)}. Unverified.` : null;
+    const sample = last.enough ? `Week of ${day(last.week)}: ${last.shoppers} shoppers, ${votesText(d.votes, last.week, d.minimum)}. ${trust(d)}` : null;
 
     $('demandStore').textContent = d.store;
     $('demandWhen').textContent = `Weeks run Monday to Sunday, UTC. The next full week is ready on ${day(d.nextWeekOn)}.`;
@@ -147,7 +151,7 @@
       const c = change(weeks);
       const words = c ? `Change from the week before, in percentage points: ${FAMILY_ORDER.map(f => `${label(f)} ${signed(c[f])}`).join(', ')}.`
         : 'Change from the week before: not enough data yet.';
-      trend.replaceChildren(note('Shopper and vote counts are unverified.'), rows, el('p', '', words),
+      trend.replaceChildren(note(d.example ? 'Example figures, made up.' : 'Shopper and vote counts are unverified.'), rows, el('p', '', words),
         table('Family mix by week', ['Week of', ...FAMILY_ORDER.map(label)],
           weeks.map(w => [day(w.week), ...FAMILY_ORDER.map(f => (w.enough ? pct(w.mix[f]) : '–'))])));
     }
@@ -186,13 +190,13 @@
 
     $('monthTitle').textContent = monthName(m.month);
     $('monthWeeks').replaceChildren(
-      note(`The ${m.weeks.length} weeks that began in ${monthName(m.month)}, Monday to Sunday, UTC. The next monthly report is ready on ${day(m.nextOn)}.`),
+      note(`The ${m.weeks.length} weeks that began in ${monthName(m.month)}, Monday to Sunday, UTC. The next monthly report is ready on ${day(m.nextOn)}.${d.example ? ' Example figures, made up.' : ''}`),
       table('Shoppers by week', ['Week of', 'Shoppers'], m.weeks.map(w => [day(w.week), w.enough ? String(w.shoppers) : `Fewer than ${d.minimum}, left out`])),
       note('A shopper is one browser, counted once a week. NOSE cannot tell whether two weeks had the same shoppers, so the month adds up weekly counts: someone who shared in three weeks is counted three times.'));
     const places = ['monthMix', 'monthRestock', 'monthTop', 'monthFew'].map($);
     if (!m.enough) { places.forEach(p => p.replaceChildren(none())); return; }
     const [mix, restock, top, few] = places;
-    const sample = `${m.counts} weekly counts from ${used.length} of ${m.weeks.length} weeks; ${m.busiest} shoppers in the busiest week. Unverified.`;
+    const sample = `${m.counts} weekly counts from ${used.length} of ${m.weeks.length} weeks; ${m.busiest} shoppers in the busiest week. ${trust(d)}`;
 
     mix.replaceChildren(note(sample), bar(m.mix), ranked(m.mix));
 
@@ -238,6 +242,20 @@
     other: 'The figures could not be read just now. Try again in a minute.'
   };
   const say = text => { $('demandMessage').textContent = text; $('demandMessage').hidden = !text; };
+  function open(d, view) {
+    draw(d); drawMonth(d); show(view);
+    $('demandSignIn').hidden = true;
+    $('demandFigures').hidden = false;
+    $('demandStore').focus();
+  }
+  if (location.hash === '#sample') {
+    $('demandForm').hidden = true;
+    $('demandClose').hidden = true;
+    $('demandUnverified').textContent = 'Every shopper and vote count here is an example, made up to show the report. None is a result from any store.';
+    fetch('/b2b/sample/report.json', { credentials: 'omit' })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('sample'))))
+      .then(d => open(d, 'Monthly')).catch(() => say(SAYS.other));
+  }
   $('demandForm').addEventListener('submit', async event => {
     event.preventDefault();
     const button = $('demandOpen'), field = $('demandKey');
@@ -248,11 +266,8 @@
         headers: { authorization: `Bearer ${field.value.trim()}` }, cache: 'no-store', credentials: 'omit' });
       if (!r.ok) { say(SAYS[r.status] || SAYS.other); return; }
       const d = await r.json();
-      draw(d); drawMonth(d); show('Weekly');
+      open(d, 'Weekly');
       field.value = '';
-      $('demandSignIn').hidden = true;
-      $('demandFigures').hidden = false;
-      $('demandStore').focus();
     } catch (e) { say(SAYS.other); } finally { button.disabled = false; }
   });
   $('demandClose').addEventListener('click', () => {

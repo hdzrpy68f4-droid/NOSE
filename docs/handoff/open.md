@@ -724,3 +724,11 @@ Nothing below is proven against production; each item says what would prove it.
 - **No real POS export has been seen.** Get one from a first store: its batch column must hold the same text as the catalog's `batch_id`, or its report link the same address.
 - **A daily inventory keeps the stale-catalog alert quiet** even if no catalog has come for weeks; new batches then show up only in `unused`.
 - **No POS company connector and no sales data**, by the owner's word.
+
+## The sales kit, 2026-12-28
+
+- **The list price per location** is the owner's to set: `node scripts/pilot-offer.js --list-price <amount>`. It is per location per month, and the chain decides whether to carry on before the three months end, with no automatic move to list price (owner, 2026-12-28).
+- **Do not send the offer until what it lists can be delivered**: the daily inventory and the monthly report are on `main` (PR 46 and PR 47, merged 2026-12-28); still to do: aroma demand switched on, with its decision on made-up contributions taken ("Aroma demand", above); a widget release that asks the shopper to share. Budtender mode is on `main`.
+- **Paid terms**: `/terms/` says paid plans are not offered yet, and needs price, billing, renewal, cancellation and refunds before anyone is charged.
+- **The pilot plan is written for one store and 90 days.** A chain's pilot over several locations needs one plan a store, or a plan of its own.
+- **Florida counsel has not read** the offer or the sample store's words.

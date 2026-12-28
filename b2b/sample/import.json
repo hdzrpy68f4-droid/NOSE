@@ -1,0 +1,36 @@
+{
+ "check": {
+  "saved": false,
+  "store": "Sample Store (made up)",
+  "received": 16,
+  "inStock": 12,
+  "readable": 11,
+  "cameIn": 1,
+  "wentOut": 3,
+  "unusedCount": 1,
+  "unused": [
+   {
+    "row": 17,
+    "product": "Sample rolling papers",
+    "reason": "batch \"PAPERS-01\" is not in your catalog"
+   }
+  ]
+ },
+ "saved": {
+  "saved": true,
+  "store": "Sample Store (made up)",
+  "received": 16,
+  "inStock": 12,
+  "readable": 11,
+  "cameIn": 1,
+  "wentOut": 3,
+  "unusedCount": 1,
+  "unused": [
+   {
+    "row": 17,
+    "product": "Sample rolling papers",
+    "reason": "batch \"PAPERS-01\" is not in your catalog"
+   }
+  ]
+ }
+}

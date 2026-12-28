@@ -1,0 +1,17 @@
+product_name,batch,lab_report_link,in_stock,quantity
+Sample Flower 1,SAMPLE-F01,,yes,24
+Sample Flower 2,SAMPLE-F02,,yes,8
+Sample Flower 3,SAMPLE-F03,,no,0
+Sample Flower 4,,https://reports.example/SAMPLE-F04.pdf,,15
+Sample Flower 5,SAMPLE-F05,,no,0
+Sample Flower 6,SAMPLE-F06,,yes,30
+Sample Flower 7,SAMPLE-F07,,yes,12
+Sample Flower 8,SAMPLE-F08,,no,0
+Sample Flower 9,SAMPLE-F09,,yes,16
+Sample Flower 10,SAMPLE-F10,,yes,5
+Sample Pre-roll 1,SAMPLE-P01,,yes,40
+Sample Pre-roll 2,SAMPLE-P02,,yes,18
+Sample Vape 1,SAMPLE-V01,,yes,6
+Sample Vape 2,SAMPLE-V02,,yes,9
+Sample Concentrate 1,SAMPLE-C01,,yes,7
+Sample rolling papers,PAPERS-01,,yes,200

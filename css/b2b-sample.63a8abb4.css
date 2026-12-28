@@ -1,0 +1,28 @@
+/* NOSE - the sample store: the strip across its pages (js/b2b-sample) and its
+ * own page, b2b/sample/ (DESIGN.md). After css/tokens and css/world: layout only.
+ * PARSER-HANDOFF s14, "The sales kit".
+ */
+.sample-strip{padding:12px 0 0;background:var(--raised);border-bottom:1px solid var(--rule);font-size:.875rem}
+.sample-strip p{margin:0;color:var(--soft)}
+.sample-strip strong{color:var(--ink);font-weight:650}
+.sample-strip p a{color:var(--ink)}
+.sample-steps{display:flex;flex-wrap:wrap;gap:0 24px}
+.sample-steps a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft);text-decoration:none;border-bottom:2px solid transparent}
+.sample-steps a:hover{color:var(--ink)}
+.sample-steps a[aria-current]{color:var(--ink);font-weight:650;border-bottom-color:var(--ink)}
+.sample-stock{border-top:1px solid var(--rule)}
+
+.sample{padding:24px 0 var(--section)}
+.sample:focus{outline:none}
+.sample-head{max-width:40em;margin-bottom:clamp(32px,5vw,48px)}
+.sample-head h1{margin-bottom:16px;font-size:clamp(2.2rem,5vw,3.5rem);line-height:1.05;letter-spacing:-.02em}
+.sample-head p,.sample-list p,.sample-true li{color:var(--soft)}
+.sample-list{margin:0;padding:0;list-style:none}
+.sample-list li{display:grid;grid-template-columns:minmax(0,33em) auto;gap:16px 48px;align-items:center;justify-content:space-between;padding:28px 0;border-top:1px solid var(--rule)}
+.sample-list h2{margin:0 0 8px;font-size:1.625rem;line-height:1.15}
+.sample-list p{margin:0}
+.sample-true{padding-top:28px;border-top:1px solid var(--rule)}
+.sample-true h2{margin-bottom:8px;font-size:1.625rem}
+.sample-true ul{max-width:44em;margin:0;padding-left:1.2em}
+.sample-true li{margin:6px 0}
+@media (max-width:720px){.sample-list li{grid-template-columns:minmax(0,1fr)}.sample-list .button{justify-self:start}}

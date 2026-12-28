@@ -278,6 +278,10 @@ gate 'b2b counter'    'b2b-counter clean'        '^b2b-counter clean$' \
 # The daily inventory page, the real function behind it, and the widget before and after.
 gate 'b2b inventory page' 'b2b-inventory-page clean' '^b2b-inventory-page clean$' \
   node test/b2b-inventory-page-test.mjs
+# The sales kit: the sample store walked through on the three real pages with no server
+# function behind them, every made-up figure marked, and the pilot offer without a price.
+gate 'b2b sample'     'b2b-sample clean'         '^b2b-sample clean$' \
+  node test/b2b-sample-test.mjs
 # The native look, the compact size and the discreet launcher: contrast, tokens, keyboard, no request before opening, a pinned release, the matrix.
 gate 'b2b widget modes' 'b2b-widget-modes clean' '^b2b-widget-modes clean$' \
   node test/b2b-widget-modes-test.mjs

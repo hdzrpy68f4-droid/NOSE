@@ -3517,3 +3517,12 @@ changed.
 - **Restock** is `gaps()`, the weekly page's rule, on the month's mix and **today's** menu; no menu of the past is kept.
 - **Few** is under one in four of the month's weekly counts even at the most it can have been: a choice, not proven, and the page says so. Judged only for products in stock today, with a panel, listed since the first week counted; needs more than 36 shoppers a week on average, else "Too few shoppers to say".
 - Gates: `b2b demand` and `b2b demand page` hold it. **Not covered**: as in the record above.
+
+### The sales kit: a pilot offer and a sample store, 2026-12-28
+
+- **The offer** (owner: 3 months at 50% off, then list price): one Letter page, `docs/sales/pilot-offer.html`, printed by `scripts/pilot-offer.js` to `docs/sales/NOSE-pilot-offer.pdf`. **The list price per location is blank**, the owner's to set; `--list-price` fills it and its half in a copy under `b2b-out/`, because this repository is public. It says there are no results from other dispensaries yet.
+- **The sample store**, `/b2b/sample/`: noindex, linked from nowhere on the site. Three steps on the three real pages, each opened at `#sample`: the daily inventory, budtender mode (`#sample-before` is the menu before the day's file) and the monthly report. No key, no function, no switch: each reads a file written by `scripts/b2b-sample-store.js`, so it works whatever `B2B_DEMAND_ENABLED` says.
+- **Made up and marked**: products are "Sample Flower 1" and so on, counts are round, and `report.json` carries `example: true`, which puts "Example figures, made up." in every section in place of "Unverified.". Terpene panels are real readings of the committed fixtures. The real `readInventory`, `planStock`, `weeksOf` and `monthOf` do the work.
+- **The story**: the day's file sells out the two most citrus jars, budtender mode shows what is left, and the report suggests restocking citrus. The mix was chosen for that; it says nothing about any market.
+- **Built on PR 46 and PR 47**, merged into this branch. They conflicted with each other in `b2b/demand/index.html`, the name of `css/b2b-demand`, this file and PARSER-HANDOFF.md; both sides were kept.
+- Gate: `b2b sample`. **Not covered**: the pages on Netlify, a real phone.
