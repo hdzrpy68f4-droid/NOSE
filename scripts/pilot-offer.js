@@ -32,7 +32,9 @@ function page(price) {
   };
   const read = f => fs.readFileSync(path.join(ROOT, 'docs/sales', f), 'utf8');
   const css = read('pilot-offer.css').replace('{{fraunces}}', () => font('fraunces')).replace('{{hanken}}', () => font('hanken-grotesk'));
-  return read('pilot-offer.html').replace('</head>', () => `<style>${css}</style>\n</head>`)
+  const linked = /<link rel="stylesheet" href="(\/css\/tokens[^"]*)">/;   // a page printed from no address can fetch nothing
+  return read('pilot-offer.html')
+    .replace(linked, (_, href) => `<style>${fs.readFileSync(path.join(ROOT, href), 'utf8')}${css}</style>`)
     .replace('{{list}}', () => list).replace('{{pilot}}', () => half);
 }
 
@@ -56,4 +58,4 @@ async function main(argv) {
 }
 
 module.exports = { page };
-if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(`pilot-offer: ${e.message}`); process.exit(1); });
+if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(`pilot-offer: ${require('../netlify/functions/lib/db.js').scrub(e)}`); process.exit(1); });
