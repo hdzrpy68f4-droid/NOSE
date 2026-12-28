@@ -13,6 +13,10 @@
 # document order (PARSER-HANDOFF s14, "The widget").
 #   js/aroma-bar   after js/match-math    normalize() and TERPENES, NoseMatch
 #   js/nose        after js/aroma-bar     FAMILIES and renderBar(), NoseBar
+#                  after js/aroma-picks   the starter picks, NosePicks
+#   js/aroma-picks after js/aroma-bar     familyShares(), NoseBar (and NoseMatch)
+#   js/b2b-counter after js/aroma-picks   the picks and their score, NosePicks
+#                  after js/b2b-rank      rank(), NoseRank
 #   js/b2b-widget  after js/aroma-bar     renderBar(), NoseBar
 #                  after js/b2b-rank      palateFrom(), rank() and the rest, NoseRank
 #                  after js/b2b-strings   every word it shows, NoseStrings
@@ -24,7 +28,7 @@
 set -euo pipefail
 
 for f in "$@"; do
-  for pair in b2b-demand:aroma-bar aroma-bar:match-math nose:aroma-bar b2b-widget:aroma-bar b2b-widget:b2b-rank b2b-widget:b2b-strings b2b-rank:match-math; do
+  for pair in b2b-demand:aroma-bar aroma-bar:match-math aroma-picks:aroma-bar nose:aroma-bar nose:aroma-picks b2b-counter:aroma-picks b2b-counter:b2b-rank b2b-widget:aroma-bar b2b-widget:b2b-rank b2b-widget:b2b-strings b2b-rank:match-math; do
     later=${pair%%:*} earlier=${pair##*:}
     n=$(grep -n -m1 "/js/${later}\\.[0-9a-f]*\\.js" "$f" | cut -d: -f1 || true)
     [ -n "$n" ] || continue

@@ -21,7 +21,7 @@
  *     a terpene panel NOSE stands by, was bought inside the store's window and
  *     was not removed; each batch counts once however often it was bought.
  *     -> { vector, basis: { used: [{ batch, days }], skipped: [{ batchId, day, reason, batch }] } }
- *   rank(feed, palate, { category, routes, guardrail })
+ *   rank(feed, palate, { category, routes, guardrail, score })
  *     -> [{ batch, score, shown, band, label, unscored }]
  *   soldOut(feed, purchases, { removed, routes, guardrail, today })
  *     -> null, or { productId, batch, palate, ranked }
@@ -208,7 +208,10 @@
      NOSE can compare, unscored, labelled 'no read' or 'refused', in the
      store's order. A palate built from nothing ranks nothing: the menu keeps
      its own order. routes must be a list; without one nothing is inside it.
-     guardrail, left out, is the store's own (feed.store). */
+     guardrail, left out, is the store's own (feed.store). score, left out, is
+     the cosine of the two profiles; budtender mode hands its own, a function
+     of a batch's terps, because aroma picks name families and not compounds
+     (js/aroma-picks, picksScore). */
   function rank(feed, palate, options) {
     const opts = options || {};
     const vector = palate && palate.vector && typeof palate.vector === 'object' ? palate.vector : {};
@@ -221,7 +224,7 @@
     batchesOf(feed).forEach((b, at) => {
       if (!b || b.in_stock !== true || b.category !== opts.category || !routes.includes(b.route) || !inhalable(b) || !inBand(b)) return;
       if (comparable(b)) {
-        const score = M.cosine(vector, M.normalize(b.terps));
+        const score = typeof opts.score === 'function' ? opts.score(b.terps) : M.cosine(vector, M.normalize(b.terps));
         const band = M.matchBand(score);
         scored.push({ batch: b, at, score, shown: M.shownScore(score), band: band[1], label: band[0], unscored: null });
       } else {
