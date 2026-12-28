@@ -21,6 +21,8 @@
 .demand-top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;margin-bottom:32px}
 .demand-top h2{margin:0;font-size:clamp(2rem,4.6vw,3.5rem);line-height:1.05;letter-spacing:-.02em}
 .demand-top p{margin:8px 0 0;font-size:.875rem;color:var(--soft)}
+.demand-views{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 32px}
+.demand-views .button[aria-pressed="false"]{color:var(--soft);border-color:var(--rule)}
 .demand-section{padding:32px 0;border-top:1px solid var(--rule)}
 .demand-section > h2{margin-bottom:8px;font-size:1.625rem;line-height:1.15}
 .demand-h3{margin:20px 0 8px;font-family:var(--body);font-weight:650;font-size:1rem}

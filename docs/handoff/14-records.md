@@ -3507,3 +3507,13 @@ changed.
 - **The write names its batches**, so one a catalog adds between the read and the write is not swept.
 - **Per store by the key**, in code: every statement carries the key's own store id. `isolation-test` and `b2b-inventory-test` run two stores with the same batches and links. The database does not enforce it (open.md, "Daily inventory").
 - **Not covered**: a real POS export, the real pooler, a real store.
+
+### Aroma demand: the monthly report, 2026-12-28
+
+- **What it is**: a second view of `/b2b/demand/`, "Monthly report": the last finished month's family mix, families to consider restocking, the products that matched the most shoppers and those that matched few. Same page, view key, endpoint (`b2b-demand-view`, new field `month`) and switch (`B2B_DEMAND_ENABLED`), so it is **off** with the rest. No migration, nothing new collected, no change to the widget.
+- **A month is whole weeks**: those whose Monday, UTC, is in it, four or five. It is ready on the first Monday of the next month. Only the last finished month is given.
+- **The rule of ten holds by the week**: the month is added up only from weeks, and product-weeks, of 10 or more. Adding first and checking after would have let three shoppers over four weeks pass as twelve, and a month less its shown weeks give a hidden one away. A product's hidden week counts as 0 to 9: its figure reads "at least" (most matched) or "at most" (few).
+- **Weekly counts, not shoppers**: the same browser in three weeks is three counts and nothing can tell. The page says so, and gives the busiest week, the only number of different shoppers that is known. The restock rule's 30 shoppers is asked of that week.
+- **Restock** is `gaps()`, the weekly page's rule, on the month's mix and **today's** menu; no menu of the past is kept.
+- **Few** is under one in four of the month's weekly counts even at the most it can have been: a choice, not proven, and the page says so. Judged only for products in stock today, with a panel, listed since the first week counted; needs more than 36 shoppers a week on average, else "Too few shoppers to say".
+- Gates: `b2b demand` and `b2b demand page` hold it. **Not covered**: as in the record above.

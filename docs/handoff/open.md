@@ -699,6 +699,7 @@ Nothing below is proven against production; each item says what would prove it.
 - **Until the migration is applied**, `delete-store` fails (it clears the new tables, and refuses whole) and `probe-db.js` reports the missing tables. Apply it soon after the merge.
 - **Migration order**: the store separation branches (PR #32 and #40) hold migrations dated 2026-12-09, before this one. Whichever is applied second: do `npx supabase db push --dry-run` first; an older-dated one may need `--include-all`.
 - **The gap rule** (5 points, 1.25 times, 30 shoppers) is a choice. Judge it once a store has real weeks.
+- **The monthly report's "few" rule** (under one in four) is a choice too. A product sold out for part of the month can be listed as few: NOSE keeps no day-by-day stock. Judge both with a store's real months.
 - **Row level security**: the two demand tables only. The older b2b tables wait for their own rollout.
 - **Compliance counsel** should read the question's wording, Florida's above all, before a store shows it.
 

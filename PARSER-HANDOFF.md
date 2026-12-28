@@ -2614,3 +2614,4 @@ test/b2b-inventory-page-test.mjs           Playwright, after the build, a gate: 
 - [Aroma demand: a store sees which families its shoppers lean toward, 2026-12-22](docs/handoff/14-records.md#aroma-demand-a-store-sees-which-families-its-shoppers-lean-toward-2026-12-22)
 - [Budtender mode, 2026-12-28](docs/handoff/14-records.md#budtender-mode-2026-12-28)
 - [The daily inventory: matches show only what is in stock, 2026-12-28](docs/handoff/14-records.md#the-daily-inventory-matches-show-only-what-is-in-stock-2026-12-28)
+- [Aroma demand: the monthly report, 2026-12-28](docs/handoff/14-records.md#aroma-demand-the-monthly-report-2026-12-28)

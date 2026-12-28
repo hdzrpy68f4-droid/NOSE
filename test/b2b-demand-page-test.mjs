@@ -45,10 +45,18 @@ const FULL = {
   weeks: [hidden(0), hidden(1), shown(2, 14, 15, 33, 29, 9, 9, 5), hidden(3), shown(4, 22, 17.4, 30.1, 30, 8.5, 9, 5), shown(5, 31, 19, 28, 31, 7, 10, 5),
           shown(6, 38, 21.5, 27, 30, 7, 9.5, 5), shown(7, 42, 24, 26, 30.5, 6, 9.5, 4)],
   products: [{ product_id: 'P1', name: 'Made-up Jar One', brand: 'Test Brand', matched: 29, close: 18, related: 11 }, { product_id: 'P2', name: 'Made-up Jar Two', brand: null, matched: 12 }],
-  menu: MENU, votes: Array.from({ length: 8 }, (_, i) => ({ week: week(i), votes: i === 7 ? 17 : null }))
+  menu: MENU,
+  month: { month: '2026-11', nextOn: '2027-01-04', weeks: [shown(1, 38), shown(2, 42), hidden(3), shown(4, 52), shown(5, 47)].map(({ mix: _, ...w }) => w), enough: true, counts: 179, busiest: 52,
+    mix: mix(24.3, 26.1, 29.8, 6.2, 9.4, 4.2),
+    top: [{ product_id: 'P1', name: 'Made-up Jar One', brand: 'Test Brand', inStock: true, matched: 121, exact: true }, { product_id: 'P5', name: 'Made-up Jar Five', brand: 'Test Brand', inStock: false, matched: 96, exact: true },
+      { product_id: 'P2', name: 'Made-up Jar Two', brand: null, inStock: true, matched: 58, exact: false }],
+    few: { judged: 4, found: 2, products: [{ product_id: 'P3', name: 'Made-up Jar Three', brand: null, atMost: 36, exact: false }, { product_id: 'P4', name: 'Made-up Jar Four', brand: 'Test Brand', atMost: 44, exact: true }] } },
+  votes: Array.from({ length: 8 }, (_, i) => ({ week: week(i), votes: i === 7 ? 17 : null }))
 };
-const EMPTY = { ...FULL, weeks: Array.from({ length: 8 }, (_, i) => hidden(i)), products: [], votes: FULL.votes.map(v => ({ ...v, votes: null })) };
-const SMALL = { ...FULL, weeks: [...EMPTY.weeks.slice(0, 7), shown(7, 12, 60, 10, 10, 10, 5, 5)], products: [] };
+const EMPTY = { ...FULL, weeks: Array.from({ length: 8 }, (_, i) => hidden(i)), products: [], votes: FULL.votes.map(v => ({ ...v, votes: null })),
+  month: { month: '2026-11', nextOn: '2027-01-04', weeks: [1, 2, 3, 4, 5].map(hidden), enough: false } };
+const SMALL = { ...FULL, weeks: [...EMPTY.weeks.slice(0, 7), shown(7, 12, 60, 10, 10, 10, 5, 5)], products: [],
+  month: { ...EMPTY.month, weeks: [{ week: week(1), enough: true, shoppers: 12 }, ...[2, 3, 4, 5].map(hidden)], enough: true, counts: 12, busiest: 12, mix: mix(60, 10, 10, 10, 5, 5), top: [], few: null } };
 const keyOf = c => `nvk_${c.repeat(64)}`;
 const REPLIES = { [keyOf('a')]: FULL, [keyOf('b')]: EMPTY, [keyOf('c')]: SMALL };
 
@@ -137,36 +145,61 @@ async function run(engine) {
     [`Bearer ${keyOf('a')}`, '/.netlify/functions/b2b-demand-view', undefined, false, '', false]);
   const t = await text(page);
   check('ranked by share, a sample size and "Unverified" in every section',
-    [(await page.locator('.demand-ranked li').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')), await page.locator('.demand-section').evaluateAll(all => all.map(s => /\d+ shoppers/.test(s.textContent) && /votes/.test(s.textContent) && /unverified/i.test(s.textContent)))],
+    [(await page.locator('#demandMix .demand-ranked li').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')), await page.locator('#demandWeekly .demand-section').evaluateAll(all => all.map(s => /\d+ shoppers/.test(s.textContent) && /votes/.test(s.textContent) && /unverified/i.test(s.textContent)))],
     [['Spice 30.5%', 'Earthy 26.0%', 'Citrus 24.0%', 'Floral 9.5%', 'Pine 6.0%', 'Herbal 4.0%'], [true, true, true, true]]);
   check('eight weeks, three of them "Not enough data yet" and with no bar', [await page.locator('.demand-weeks li').count(), await page.locator('.demand-weeks .demand-soft').count(), await page.locator('.demand-weeks .profile-bar').count()], [8, 3, 5]);
-  check('every bar says its shares aloud, families in the fixed order', await page.locator('.profile-bar').evaluateAll(all => all.length === 8 && all.every(b => {
+  check('every bar says its shares aloud, families in the fixed order', await page.locator('.profile-bar').evaluateAll(all => all.length === 11 && all.every(b => {
     const l = (b.getAttribute('aria-label') || '').toLowerCase(); const i = ['citrus', 'earthy', 'spice', 'pine', 'floral', 'herbal'].map(f => l.indexOf(f)).filter(x => x >= 0); return b.getAttribute('role') === 'img' && i.length > 2 && i.every((x, k) => !k || x > i[k - 1]); })));
-  check('the gap: citrus and pine flagged, by the rule stated under it', [/Demand is clearly above your menu for Citrus, Pine\./.test(t), await page.locator('td', { hasText: 'clearly above your menu' }).count(), /at least 5 points and 1\.25 times/.test(t)], [true, 2, true]);
+  check('the gap: citrus and pine flagged, by the rule stated under it', [/Demand is clearly above your menu for Citrus, Pine\./.test(t), await page.locator('#demandWeekly td', { hasText: 'clearly above your menu' }).count(), /at least 5 points and 1\.25 times/.test(t)], [true, 2, true]);
   check('the products, split only where both counts are given', (await page.locator('#demandProducts tbody tr').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')), ['Made-up Jar One, Test Brand 29 of 42 18 11', 'Made-up Jar Two 12 of 42 – –']);
   const words = [t];
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${engine}-desktop.png`), fullPage: true });
+  const both = async () => [await page.isVisible('#demandWeekly'), await page.isVisible('#demandMonthly'), await page.getAttribute('#demandShowWeekly', 'aria-pressed'), await page.getAttribute('#demandShowMonthly', 'aria-pressed')];
+  const atWeeks = await both(), asked = received.length;
+  await page.click('#demandShowMonthly');
+  check('the weeks first; the button shows the month in their place, and asks for nothing more', [atWeeks, await both(), received.length - asked], [[true, false, 'true', 'false'], [false, true, 'false', 'true'], 0]);
+  const m = await text(page);
+  const cells = async id => (await page.locator(`${id} tbody tr`).allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+  check('the month: its name, its weeks with their shoppers, and the thin one left out', [await page.innerText('#monthTitle'), await cells('#monthWeeks')],
+    ['November 2026', ['Nov 2, 2026 38', 'Nov 9, 2026 42', 'Nov 16, 2026 Fewer than 10, left out', 'Nov 23, 2026 52', 'Nov 30, 2026 47']]);
+  check('...a sample size and "Unverified" over every figure', await page.locator('#demandMonthly .demand-section').evaluateAll(all => all.slice(1).map(s => /179 weekly counts from 4 of 5 weeks; 52 shoppers in the busiest week\. Unverified\./.test(s.textContent))), [true, true, true, true]);
+  check('...families to restock, widest gap first, and the rule is given as untested', [/Consider restocking: Citrus, Pine\./.test(m), /it has not been tested against sales/.test(await page.innerText('#monthRestock'))], [true, true]);
+  check('...the most matched, sold out or not, and the few', [await cells('#monthTop'), await cells('#monthFew')],
+    [['Made-up Jar One, Test Brand 121 of 179 Yes', 'Made-up Jar Five, Test Brand 96 of 179 No', 'Made-up Jar Two at least 58 of 179 Yes'], ['Made-up Jar Three at most 36 of 179', 'Made-up Jar Four, Test Brand 44 of 179']]);
+  words.push(m);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${engine}-month-desktop.png`), fullPage: true });
   await page.click('#demandClose');
   check('closing the page takes the figures out of it', [await page.isVisible('#demandFigures'), /Made-up/.test(await page.textContent('main'))], [false, false]);
   await enter(page, keyOf('b'));
   await page.waitForSelector('#demandFigures:not([hidden])');
   const e = await text(page);
-  check('with no week of ten: four times "Not enough data yet", the menu\'s own bar and no other', [(e.match(/Not enough data yet/g) || []).length, await page.locator('.demand-bar').count(), /\d+ shoppers,/.test(e)], [4, 1, false]);
+  check('with no week of ten: four times "Not enough data yet", the menu\'s own bar and no other; the weeks again, not the month', [(e.match(/Not enough data yet/g) || []).length, await page.locator('.demand-bar').count(), /\d+ shoppers,/.test(e)], [4, 1, false]);
   words.push(e);
+  await page.click('#demandShowMonthly');
+  const em = await text(page);
+  check('...and the month says so four times, with no share and no bar', [(em.match(/Not enough data for this month/g) || []).length, /%/.test(em), await page.locator('#demandMonthly .demand-bar').count()], [4, false, 0]);
+  words.push(em);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${engine}-empty.png`), fullPage: true });
   await page.click('#demandClose'); await enter(page, keyOf('c'));
   await page.waitForSelector('#demandFigures:not([hidden])');
   const s = await text(page);
   check('twelve shoppers: figures, but no gap flagged however wide', [/Too few shoppers to flag a gap: that takes 30\./.test(s), await page.locator('td', { hasText: 'clearly above your menu' }).count()], [true, 0]);
   words.push(s);
+  await page.click('#demandShowMonthly');
+  const sm = await text(page);
+  check('...nor a family to restock, a top product or one that matched few', [/Too few shoppers to suggest a family: that takes 30 in one week\./.test(sm), /Consider restocking/.test(sm), /No product matched 10 shoppers in one week/.test(sm), /Too few shoppers to say which products matched few/.test(sm)], [true, false, true, true]);
+  words.push(sm);
   check('no page error, no CSP violation', [page.errors, await page.evaluate(() => window.__violations)], [[], []]);
   await page.context().close();
   const phone = await open(`${NOSE}/b2b/demand/`, { width: 390, height: 844 });
   await enter(phone, keyOf('a')); await phone.waitForSelector('#demandFigures:not([hidden])');
-  check('on a phone nothing runs off the side; text is 13px or more, controls 44px', await phone.evaluate(() => [document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#demandGap .data-table-wrap, #demandProducts .data-table-wrap')].every(n => n.scrollWidth <= n.clientWidth),
+  for (const view of ['Weekly', 'Monthly']) {
+  await phone.click(`#demandShow${view}`);
+  check(`on a phone, ${view}: nothing runs off the side; text is 13px or more, controls 44px`, await phone.evaluate(() => [document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#demandGap .data-table-wrap, #demandProducts .data-table-wrap, #demandMonthly .data-table-wrap')].every(n => n.scrollWidth <= n.clientWidth),
     [...document.querySelectorAll('main *')].filter(n => n.offsetParent && n.childNodes.length && [...n.childNodes].some(c => c.nodeType === 3 && c.data.trim()) && parseFloat(getComputedStyle(n).fontSize) < 13).length,
     [...document.querySelectorAll('main button, main input')].filter(n => n.offsetParent && n.offsetHeight < 44).length]), [true, 0, 0]);
-  if (SHOTS) await phone.screenshot({ path: path.join(SHOTS, `${engine}-phone.png`), fullPage: true });
+  if (SHOTS) await phone.screenshot({ path: path.join(SHOTS, `${engine}-phone-${view}.png`), fullPage: true });
+  }
   await phone.context().close();
 
   /* -------------------------------------------------- the widget's question */
