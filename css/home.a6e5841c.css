@@ -55,16 +55,12 @@
 .compare-controls label{display:grid;gap:6px;font-size:.9375rem;color:var(--soft)}
 .compare-controls select{width:100%;min-height:48px;padding:0 12px;background:var(--field);color:var(--ink);border:1px solid var(--rule);border-radius:var(--r)}
 .profile-label{margin:20px 0 8px;font-size:.9375rem;color:var(--soft)}
-.profile-bar{display:flex;height:30px;overflow:hidden;background:var(--field)}
-.profile-segment{display:flex;align-items:center;justify-content:center;overflow:hidden;min-width:0;transition:width .42s cubic-bezier(.2,.8,.2,1)}
-.profile-segment span{padding-inline:7px;font-size:.8125rem;font-weight:650;white-space:nowrap}
 .score-row{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;margin-top:22px;padding-top:20px;border-top:1px solid var(--rule)}
 .score{font-family:var(--display);font-weight:400;font-size:3.75rem;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .score small{font-size:.5em}
 .score-label{font-weight:650}
 .score-copy{margin:2px 0 0;color:var(--soft);font-size:.9375rem}
 .compare-note{margin:16px 0 0;font-size:.8125rem;color:var(--soft)}
-@media (prefers-reduced-motion:reduce){.profile-segment{transition:none}}
 
 /* three steps: a real sequence, so it is numbered */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);margin:44px 0 0;padding:0;list-style:none;counter-reset:step;border-top:1px solid var(--rule)}

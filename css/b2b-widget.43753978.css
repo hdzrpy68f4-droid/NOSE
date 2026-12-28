@@ -11,7 +11,7 @@
  *
  * Each card's profile is js/aroma-bar's desk, drawn on .nm-eq with the six
  * family names under it; the bar (.profile-bar, .profile-segment) is its
- * fallback, its widths and colours set by that file. Status colours mark the
+ * fallback, its heights and colours set by that file. Status colours mark the
  * match band and are never an aroma colour. PARSER-HANDOFF s14, "The widget".
  */
 :host { display: block; }
@@ -167,22 +167,12 @@
 .nm-channels li { text-align: center; font-size: .5625em; letter-spacing: 0; color: var(--nm-muted); overflow: hidden; text-overflow: clip; white-space: nowrap; }
 
 /* --- the bar, js/aroma-bar's: the desk's fallback ---------------------- */
-.profile-bar {
-  display: flex;
-  height: 22px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--nm-sunk);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .04);
-}
-.profile-segment {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  min-width: 0;
-}
-.profile-segment span { padding-inline: 5px; font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+.profile-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.profile-segment { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.profile-track { position: relative; width: 62%; max-width: 28px; height: 56px; }
+.profile-track::before { content: ""; position: absolute; inset: 0; border-radius: 3px; background: currentColor; opacity: .13; }
+.profile-level { position: absolute; inset: auto 0 0; border-radius: 3px; background: currentColor; }
+.profile-segment span { font-size: .5625em; color: var(--nm-muted); white-space: nowrap; }
 
 /* --- the basis --------------------------------------------------------- */
 .nm-basis { margin-top: 4px; font-size: .875em; }
@@ -303,7 +293,7 @@
 .nm-compact .nm-card > .nm-head, .nm-compact .nm-card > .nm-match, .nm-compact .nm-card > .nm-nopanel { grid-column: 1; }
 .nm-compact .nm-card > .nm-aside { grid-column: 2; grid-row: 1 / span 2; }
 .nm-mini .nm-eq { display: block; width: 96px; height: 28px; }
-.nm-mini .profile-bar { height: 8px; border-radius: 3px; }
+.nm-mini .profile-track { height: 28px; }
 .nm-mini .profile-segment span { display: none; }
 /* a phone narrower than 360px: the equalizer goes under the words */
 @media (max-width: 359px) {

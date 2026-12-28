@@ -2301,6 +2301,7 @@ under the cap.
 - [The test date and fresh reports, 2026-12-22](docs/handoff/13-records.md#the-test-date-and-fresh-reports-2026-12-22)
 - [A staging site, 2026-12-22](docs/handoff/13-records.md#a-staging-site-2026-12-22)
 - [Liked, beside the vote, 2026-12-23](docs/handoff/13-records.md#liked-beside-the-vote-2026-12-23)
+- [The family bar is an equalizer, 2026-12-28](docs/handoff/13-records.md#the-family-bar-is-an-equalizer-2026-12-28)
 
 ## 14. Dispensary integration
 

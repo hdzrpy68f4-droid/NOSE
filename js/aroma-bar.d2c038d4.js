@@ -1,8 +1,8 @@
 /* NOSE - the aroma bar. ONE copy, for the app and the dispensary widget.
  *
- * The six aroma families, a profile's share in each, and the segmented bar
- * that shows them: segment width is the family's share, segment colour the
- * family's, role="img" with the whole profile in its aria-label. The app
+ * The six aroma families, a profile's share in each, and the bar that shows
+ * them, an equalizer like the NOSE mark since 2026-12-28: one upright level per
+ * family, its height the family's share, its colour the family's, role="img" with the whole profile in its aria-label. The app
  * (js/nose.*.js, on / and /app) and the dispensary widget
  * (js/b2b-widget.*.js) both draw it with this file, so a jar's bar in a
  * store's widget is the bar NOSE shows for it. Never copy any of it
@@ -67,9 +67,14 @@
       return Object.fromEntries(rows.map(r=>[r.key,r.n]));
     }
 
-    /* What a desk says aloud: the words renderBar() gives its bar, below, which
-       stays as moved on 2026-10-08; b2b-widget-test holds the two equal. */
+    /* What a desk says aloud: the words renderBar() gives its bar, below;
+       b2b-widget-test holds the two equal. */
     function profileLabel(shares){ return `Aroma profile: ${FAMILY_ORDER.filter(key=>shares[key]>.001).map(key=>`${FAMILIES[key].label} ${Math.round(shares[key]*100)}%`).join(', ') || 'no values'}`; }
+
+    /* The share that fills a level: the desk's own 60% (js/nose, js/b2b-widget).
+       A profile with a larger share is drawn against that share instead, so
+       nothing is cut off and its levels keep their true proportions. */
+    const BAR_FULL=.6;
 
     function renderBar(target,values){
       const element=typeof target==='string' ? document.getElementById(target) : target;
@@ -79,15 +84,22 @@
       bar.className='profile-bar';
       bar.setAttribute('role','img');
       bar.setAttribute('aria-label',`Aroma profile: ${description || 'no values'}`);
+      const full=Math.max(BAR_FULL,...FAMILY_ORDER.map(key=>shares[key]));
       FAMILY_ORDER.forEach(key=>{
         const share=shares[key];
-        if(share<=0) return;
         const segment=document.createElement('div');
         segment.className='profile-segment';
-        segment.style.width=`${(share*100).toFixed(2)}%`;
-        segment.style.background=FAMILIES[key].color;
-        segment.title=`${FAMILIES[key].label} ${Math.round(share*100)}%`;
-        if(share>.17){ const label=document.createElement('span'); label.textContent=FAMILIES[key].label; label.style.color=key==='citrus'?'#18211B':'white'; segment.append(label); }
+        if(share>0) segment.title=`${FAMILIES[key].label} ${Math.round(share*100)}%`;
+        const track=document.createElement('div');
+        track.className='profile-track';
+        track.style.color=FAMILIES[key].color;
+        const level=document.createElement('div');
+        level.className='profile-level';
+        level.style.height=`${(share/full*100).toFixed(2)}%`;
+        track.append(level);
+        const label=document.createElement('span');
+        label.textContent=FAMILIES[key].label;
+        segment.append(track,label);
         bar.append(segment);
       });
       element.replaceChildren(bar);
