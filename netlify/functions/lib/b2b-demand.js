@@ -19,6 +19,10 @@
  *     give the eleventh away by subtraction
  *   - a product fewer than MIN_SHOPPERS matched; and its Close match and Related
  *     profile counts when either is under it, leaving their total
+ *   - in the monthly report, all of the above again: it is added up only from
+ *     weeks and product-weeks of MIN_SHOPPERS or more, so taking the weekly
+ *     figures away from it leaves nothing. What it leaves out makes a count
+ *     "at least" or "at most", never a guess
  *
  * ONE STORE AT A TIME. The store comes from the key's own row, never from the
  * request. Every statement names it, and runs inside inStore(), which sets
@@ -36,6 +40,7 @@ const WEEKS = 8;
 const TOP_PRODUCTS = 10;
 const WEEKLY_CAP = 5000;
 const TENTHS = 1000;
+const FEW_ONE_IN = 4;   // "matched few": fewer than one in four of the month's counts. Chosen 2026-12-28, not tested against sales
 
 const demandEnabled = (env = process.env) => env.B2B_DEMAND_ENABLED === '1' && flag.b2bEnabled(env);
 
@@ -70,7 +75,7 @@ const ADD_PRODUCTS_SQL = `
 const WEEKS_SQL = `
   select week::text as week, contributions, ${MIX_KEYS.map(f => `${f}::text as ${f}`).join(', ')}
     from b2b.demand_weeks
-   where store_id = $1::bigint and week >= $2::date - ${7 * WEEKS} and week < $2::date
+   where store_id = $1::bigint and week >= $2::date and week < $3::date
    order by week`;
 /* The last complete week's products still in stock, most matched first; a tie
    goes to the store's own order. A product is named by its first listed batch. */
@@ -83,6 +88,23 @@ const PRODUCTS_SQL = `
    where p.store_id = $1::bigint and p.week = $2::date - 7 and p.close + p.related >= ${MIN_SHOPPERS}
    order by p.close + p.related desc, b.list_position, p.product_id collate "C"
    limit ${TOP_PRODUCTS}`;
+const MONTH_PRODUCTS_SQL = `
+  select product_id, week::text as week, close + related as matched
+    from b2b.demand_products
+   where store_id = $1::bigint and week >= $2::date and week < $3::date and close + related >= ${MIN_SHOPPERS}`;
+/* The products in stock today, in the store's order, then those of $2 that are
+   not. Each by its first listed batch, one in stock before one that is not. */
+const LISTED_SQL = `
+  select b.product_id, bool_or(b.in_stock) as in_stock, min(b.first_listed_on)::text as first_listed_on,
+         (array_agg(b.name  order by b.in_stock desc, b.list_position, b.batch_id collate "C"))[1] as name,
+         (array_agg(b.brand order by b.in_stock desc, b.list_position, b.batch_id collate "C"))[1] as brand,
+         bool_or(b.in_stock and ${b2b.CURRENT_READ_SQL} and coalesce(r.usable, false)) as readable
+    from b2b.batches b
+    left join b2b.batch_reads r on r.store_id = b.store_id and r.batch_id = b.batch_id
+   where b.store_id = $1::bigint
+   group by b.product_id
+  having bool_or(b.in_stock) or b.product_id = any($2::text[])
+   order by bool_or(b.in_stock) desc, min(b.list_position) filter (where b.in_stock), b.product_id collate "C"`;
 const MENU_SQL = `
   select case when ${b2b.CURRENT_READ_SQL} and r.usable then r.terps end as terps
     from b2b.batches b
@@ -124,12 +146,12 @@ async function contribute(key, origin, { mix, close, related }, opts = {}) {
 
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
-/* The eight complete weeks before thisWeek, oldest first. A share is the mean
-   of the week's shares, in percent to one decimal. */
-function weeksOf(rows, thisWeek) {
+/* The complete weeks before `end`, a Monday: eight, or `count`; oldest first. A
+   share is the mean of the week's shares, in percent to one decimal. */
+function weeksOf(rows, end, count = WEEKS) {
   const byWeek = new Map(rows.map(r => [r.week, r]));
-  return Array.from({ length: WEEKS }, (_, i) => {
-    const week = addDays(thisWeek, 7 * (i - WEEKS));
+  return Array.from({ length: count }, (_, i) => {
+    const week = addDays(end, 7 * (i - count));
     const r = byWeek.get(week);
     const n = r ? Number(r.contributions) : 0;
     if (n < MIN_SHOPPERS) return { week, enough: false };
@@ -142,20 +164,72 @@ function productOf(r) {
   return { product_id: r.product_id, name: r.name, brand: r.brand ?? null, matched: close + related, ...(split ? { close, related } : {}) };
 }
 
+/* The month before the one this week began in. A week belongs to the month its
+   Monday is in, so every week of it is over. */
+function monthBefore(thisWeek) {
+  const start = back => { const d = new Date(`${thisWeek.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - back); return d.toISOString().slice(0, 10); };
+  const firstMonday = day => addDays(day, (8 - new Date(`${day}T00:00:00Z`).getUTCDay()) % 7);
+  const from = firstMonday(start(1)), end = firstMonday(start(0));
+  return { month: start(1).slice(0, 7), from, end, count: (Date.parse(end) - Date.parse(from)) / (7 * 86400000), nextOn: firstMonday(start(-1)) };
+}
+
+/* The monthly report. `counts` adds up weekly counts: a shopper who shared in
+   three weeks is three of them, and nothing here can tell. `busiest` is the
+   most shoppers in one week, so the month had at least that many. A product's
+   count adds the weeks it reached MIN_SHOPPERS; for a week it did not, the most
+   it can have been is MIN_SHOPPERS - 1, and `exact` is false. */
+function monthOf(period, weekRows, productRows, listed) {
+  const weeks = weeksOf(weekRows, period.end, period.count).map(({ mix, ...w }) => w);
+  const head = { month: period.month, nextOn: period.nextOn, weeks };
+  const used = weekRows.filter(r => weeks.some(w => w.week === r.week && w.enough));
+  if (!used.length) return { ...head, enough: false };
+  const counts = used.reduce((n, r) => n + Number(r.contributions), 0);
+  const mix = Object.fromEntries(MIX_KEYS.map(f => [f, Math.round(used.reduce((n, r) => n + Number(r[f]), 0) / counts) / 10]));
+
+  const seen = new Map();
+  for (const r of productRows) {
+    const s = seen.get(r.product_id) || { matched: 0, weeks: 0 };
+    seen.set(r.product_id, { matched: s.matched + Number(r.matched), weeks: s.weeks + 1 });
+  }
+  const all = listed.map(p => {
+    const { matched, weeks: n } = seen.get(p.product_id) || { matched: 0, weeks: 0 };
+    return { p, matched, most: matched + (used.length - n) * (MIN_SHOPPERS - 1), exact: n === used.length };
+  });
+  const named = p => ({ product_id: p.product_id, name: p.name, brand: p.brand ?? null });
+  const top = all.filter(x => x.matched).sort((a, b) => b.matched - a.matched).slice(0, TOP_PRODUCTS);   // a tie keeps the listed order
+
+  /* Few: in stock with a panel, listed since the first week counted, and under
+     one in four even at the most it can have been. null: too few shoppers for
+     any product to be told apart that way. */
+  let few = null;
+  if (used.length * (MIN_SHOPPERS - 1) * FEW_ONE_IN < counts) {
+    const judged = all.filter(({ p }) => p.in_stock && p.readable && p.first_listed_on <= used[0].week);
+    const under = judged.filter(x => x.most * FEW_ONE_IN < counts && !top.includes(x)).sort((a, b) => a.most - b.most);
+    few = { judged: judged.length, found: under.length, products: under.slice(0, TOP_PRODUCTS).map(x => ({ ...named(x.p), atMost: x.most, exact: x.exact })) };
+  }
+  return { ...head, enough: true, counts, busiest: Math.max(...used.map(r => Number(r.contributions))), mix,
+           top: top.map(x => ({ ...named(x.p), inStock: x.p.in_stock, matched: x.matched, exact: x.exact })), few };
+}
+
 async function demandFor(key, opts = {}) {
   if (b2b.keyKind(key) !== 'view') return null;
   return b2b._runEach(async c => {
     const s = (await c.query(VIEW_STORE_SQL, [b2b.keyHash(key)])).rows[0];
     if (!s) return null;
     return inStore(c, s.store_id, async () => {
-      const weeks = weeksOf((await c.query(WEEKS_SQL, [s.store_id, s.this_week])).rows, s.this_week);
+      const weeks = weeksOf((await c.query(WEEKS_SQL, [s.store_id, addDays(s.this_week, -7 * WEEKS), s.this_week])).rows, s.this_week);
       const latest = weeks[WEEKS - 1];
       const products = latest.enough ? (await c.query(PRODUCTS_SQL, [s.store_id, s.this_week])).rows.map(productOf) : [];
       const menu = (await c.query(MENU_SQL, [s.store_id])).rows;
+      const period = monthBefore(s.this_week), range = [s.store_id, period.from, period.end];
+      const monthWeeks = (await c.query(WEEKS_SQL, range)).rows;
+      const monthProducts = (await c.query(MONTH_PRODUCTS_SQL, range)).rows;
+      const listed = (await c.query(LISTED_SQL, [s.store_id, [...new Set(monthProducts.map(r => r.product_id))]])).rows;
       return {
         slug: s.slug,
         page: { store: s.display_name, minimum: MIN_SHOPPERS, nextWeekOn: addDays(s.this_week, 7), weeks, products,
-                menu: { inStock: menu.length, panels: menu.map(r => r.terps).filter(Boolean) } }
+                menu: { inStock: menu.length, panels: menu.map(r => r.terps).filter(Boolean) },
+                month: monthOf(period, monthWeeks, monthProducts, listed) }
       };
     });
   }, opts);
@@ -173,5 +247,5 @@ function votesByWeek(keys, weeks, bands) {
   });
 }
 
-module.exports = { demandEnabled, contribute, demandFor, votesByWeek, weeksOf, productOf, inStore,
-                   MIX_KEYS, MIN_SHOPPERS, WEEKS, TOP_PRODUCTS, WEEKLY_CAP, TENTHS };
+module.exports = { demandEnabled, contribute, demandFor, votesByWeek, weeksOf, monthBefore, monthOf, productOf, inStore,
+                   MIX_KEYS, MIN_SHOPPERS, WEEKS, TOP_PRODUCTS, WEEKLY_CAP, TENTHS, FEW_ONE_IN };

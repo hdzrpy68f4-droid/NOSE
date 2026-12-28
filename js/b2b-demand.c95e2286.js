@@ -6,6 +6,9 @@
  * request: never in an address, a cookie or storage. What must be held back
  * (weeks and products under 10 shoppers, the running week) never arrives.
  *
+ * Two views of one reply: week by week, and the last finished month
+ * (drawMonth). Both are filled when the page opens; the buttons show one.
+ *
  * No maths of its own beyond subtraction: the menu's mix is averageProfiles()
  * over its in-stock panels (js/match-math) as familyShares() (js/aroma-bar),
  * and every bar is js/aroma-bar's.
@@ -97,6 +100,19 @@
     return wrap;
   }
   const note = text => el('p', 'demand-note', text);
+  const named = p => (p.brand ? `${p.name}, ${p.brand}` : p.name);
+  const ranked = mix => {
+    const list = el('ol', 'demand-ranked');
+    FAMILY_ORDER.map((f, i) => ({ f, i })).sort((a, b) => (mix[b.f] - mix[a.f]) || (a.i - b.i))
+      .forEach(({ f }) => { const li = el('li'); li.append(key(f), el('b', '', pct(mix[f]))); list.append(li); });
+    return list;
+  };
+  /* Shoppers' mix beside the menu's: both bars, the table, and the rule. */
+  const compared = (mix, menu, rows, who, where) => [
+    el('h3', 'demand-h3', 'Shopper demand'), bar(mix), el('h3', 'demand-h3', 'Your menu today'), bar(menu),
+    table('Demand and menu by family', ['Family', 'Demand', 'Menu', 'Difference'],
+      rows.map(r => [key(r.family), pct(r.demand), pct(r.menu), `${signed(r.difference)} points${r.flagged ? ', clearly above your menu' : ''}`])),
+    note(`"Clearly above" means at least ${GAP_TENTHS / 10} points and ${GAP_TIMES} times your menu's share, with ${GAP_SHOPPERS} or more ${who}. NOSE chose that rule; it has not been tested against sales. What shoppers bought also depends on what you had in stock${where}.`)];
   const thin = min => el('p', 'demand-thin', `Not enough data yet. This needs at least ${min} shoppers in one full week.`);
   const votesText = (votes, week, min) => {
     if (!votes) return 'votes could not be counted';
@@ -115,12 +131,7 @@
 
     const mix = $('demandMix');
     if (!last.enough) mix.replaceChildren(thin(d.minimum));
-    else {
-      const list = el('ol', 'demand-ranked');
-      FAMILY_ORDER.map((f, i) => ({ f, i })).sort((a, b) => (last.mix[b.f] - last.mix[a.f]) || (a.i - b.i))
-        .forEach(({ f }) => { const li = el('li'); li.append(key(f), el('b', '', pct(last.mix[f]))); list.append(li); });
-      mix.replaceChildren(note(sample), bar(last.mix), list);
-    }
+    else mix.replaceChildren(note(sample), bar(last.mix), ranked(last.mix));
 
     const trend = $('demandTrend');
     if (!weeks.some(w => w.enough)) trend.replaceChildren(thin(d.minimum));
@@ -151,10 +162,7 @@
         : flagged.length ? `Demand is clearly above your menu for ${flagged.map(r => label(r.family)).join(', ')}.`
         : 'No family has demand clearly above your menu.';
       gap.replaceChildren(note(`${sample} ${readable}`), el('p', 'demand-answer', words),
-        el('h3', 'demand-h3', 'Shopper demand'), bar(last.mix), el('h3', 'demand-h3', 'Your menu today'), bar(menu.mix),
-        table('Demand and menu by family', ['Family', 'Demand', 'Menu', 'Difference'],
-          rows.map(r => [key(r.family), pct(r.demand), pct(r.menu), `${signed(r.difference)} points${r.flagged ? ', clearly above your menu' : ''}`])),
-        note(`"Clearly above" means at least ${GAP_TENTHS / 10} points and ${GAP_TIMES} times your menu's share, with ${GAP_SHOPPERS} or more shoppers. NOSE chose that rule; it has not been tested against sales. What shoppers bought also depends on what you had in stock.`));
+        ...compared(last.mix, menu.mix, rows, 'shoppers', ''));
     }
 
     const top = $('demandProducts');
@@ -162,11 +170,67 @@
     else if (!d.products.length) top.replaceChildren(note(sample), el('p', 'demand-thin', `Not enough data yet. No product in stock matched ${d.minimum} shoppers that week.`));
     else {
       top.replaceChildren(note(sample), table('Products that match the most shoppers', ['Product', 'Shoppers matched', 'Close match', 'Related profile'],
-        d.products.map(p => [p.brand ? `${p.name}, ${p.brand}` : p.name, `${p.matched} of ${last.shoppers}`,
+        d.products.map(p => [named(p), `${p.matched} of ${last.shoppers}`,
           p.close === undefined ? '–' : String(p.close), p.related === undefined ? '–' : String(p.related)])),
         note(`"Matched" counts shoppers at Close match or Related profile. The two are shown apart only when each has ${d.minimum} or more. Whether a close match smells alike is still being tested.`));
     }
   }
+
+  /* ---------------------------------------------------- the monthly report */
+
+  const monthName = m => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  function drawMonth(d) {
+    const m = d.month, menu = menuMix(d.menu.panels), used = m.weeks.filter(w => w.enough);
+    const readable = `${menu.readable} of ${d.menu.inStock} in-stock batches have a terpene panel NOSE can read.`;
+    const none = () => el('p', 'demand-thin', `Not enough data for this month. It needs at least ${d.minimum} shoppers in one of its weeks.`);
+
+    $('monthTitle').textContent = monthName(m.month);
+    $('monthWeeks').replaceChildren(
+      note(`The ${m.weeks.length} weeks that began in ${monthName(m.month)}, Monday to Sunday, UTC. The next monthly report is ready on ${day(m.nextOn)}.`),
+      table('Shoppers by week', ['Week of', 'Shoppers'], m.weeks.map(w => [day(w.week), w.enough ? String(w.shoppers) : `Fewer than ${d.minimum}, left out`])),
+      note('A shopper is one browser, counted once a week. NOSE cannot tell whether two weeks had the same shoppers, so the month adds up weekly counts: someone who shared in three weeks is counted three times.'));
+    const places = ['monthMix', 'monthRestock', 'monthTop', 'monthFew'].map($);
+    if (!m.enough) { places.forEach(p => p.replaceChildren(none())); return; }
+    const [mix, restock, top, few] = places;
+    const sample = `${m.counts} weekly counts from ${used.length} of ${m.weeks.length} weeks; ${m.busiest} shoppers in the busiest week. Unverified.`;
+
+    mix.replaceChildren(note(sample), bar(m.mix), ranked(m.mix));
+
+    if (!menu.mix) restock.replaceChildren(note(`${sample} ${readable}`), el('p', 'demand-thin', 'Not enough data yet. No in-stock batch has a panel to compare with.'));
+    else {
+      const rows = gaps(m.mix, menu.mix, m.busiest);   // the busiest week: the only number of different shoppers that is known
+      const flagged = rows.filter(r => r.flagged).sort((a, b) => b.difference - a.difference);
+      const words = m.busiest < GAP_SHOPPERS ? `Too few shoppers to suggest a family: that takes ${GAP_SHOPPERS} in one week.`
+        : flagged.length ? `Consider restocking: ${flagged.map(r => label(r.family)).join(', ')}. Shopper demand for ${flagged.length > 1 ? 'these' : 'this'} was clearly above your menu today.`
+        : 'No family to suggest: none has demand clearly above your menu today.';
+      restock.replaceChildren(note(`${sample} ${readable}`), el('p', 'demand-answer', words),
+        ...compared(m.mix, menu.mix, rows, 'shoppers in one week', ' that month, and the menu here is today\'s'));
+    }
+
+    const partly = `"At least" and "at most" are there because a week in which a product matched fewer than ${d.minimum} shoppers is not given as a number.`;
+    if (!m.top.length) top.replaceChildren(note(sample), el('p', 'demand-thin', `Not enough data yet. No product matched ${d.minimum} shoppers in one week.`));
+    else top.replaceChildren(note(sample), table('Products that matched the most shoppers', ['Product', 'Weekly counts matched', 'In stock today'],
+      m.top.map(p => [named(p), `${p.exact ? '' : 'at least '}${p.matched} of ${m.counts}`, p.inStock ? 'Yes' : 'No'])),
+      note(`"Matched" counts shoppers at Close match or Related profile. ${partly} Whether a close match smells alike is still being tested.`));
+
+    if (!m.few) few.replaceChildren(note(sample), el('p', 'demand-thin', 'Too few shoppers to say which products matched few.'));
+    else if (!m.few.judged) few.replaceChildren(note(sample), el('p', 'demand-thin', 'No product in stock today has a panel NOSE can read and was listed since the first week counted.'));
+    else {
+      const f = m.few, looked = `the ${f.judged} in-stock ${f.judged === 1 ? 'product' : 'products'} looked at`;
+      few.replaceChildren(note(sample), el('p', 'demand-answer', f.found ? `${f.found} of ${looked} matched few${f.found > f.products.length ? `; the ${f.products.length} lowest are listed` : ''}.` : `None of ${looked} matched few.`),
+        ...(f.found ? [table('Products that matched few', ['Product', 'Weekly counts matched'], f.products.map(p => [named(p), `${p.exact ? '' : 'at most '}${p.atMost} of ${m.counts}`]))] : []),
+        note(`"Few" means fewer than one in four of the month's weekly counts. NOSE chose that rule; it has not been tested against sales. Only products in stock today, with a panel NOSE can read, and listed since the first week counted are looked at. One that was out of stock for part of the month can be here for that reason alone.${f.found ? ` ${partly}` : ''}`));
+    }
+  }
+
+  /* 'Weekly' or 'Monthly' */
+  function show(view) {
+    ['Weekly', 'Monthly'].forEach(v => {
+      $(`demand${v}`).hidden = v !== view;
+      $(`demandShow${v}`).setAttribute('aria-pressed', String(v === view));
+    });
+  }
+  ['Weekly', 'Monthly'].forEach(v => $(`demandShow${v}`).addEventListener('click', () => show(v)));
 
   const SAYS = {
     401: 'That key did not open a page. Check that it is your view key, starting nvk_, and that all of it was pasted.',
@@ -183,7 +247,8 @@
       const r = await fetch('/.netlify/functions/b2b-demand-view', {
         headers: { authorization: `Bearer ${field.value.trim()}` }, cache: 'no-store', credentials: 'omit' });
       if (!r.ok) { say(SAYS[r.status] || SAYS.other); return; }
-      draw(await r.json());
+      const d = await r.json();
+      draw(d); drawMonth(d); show('Weekly');
       field.value = '';
       $('demandSignIn').hidden = true;
       $('demandFigures').hidden = false;
@@ -191,7 +256,8 @@
     } catch (e) { say(SAYS.other); } finally { button.disabled = false; }
   });
   $('demandClose').addEventListener('click', () => {
-    ['demandMix', 'demandTrend', 'demandGap', 'demandProducts', 'demandStore'].forEach(id => $(id).replaceChildren());
+    ['demandMix', 'demandTrend', 'demandGap', 'demandProducts', 'demandStore',
+     'monthTitle', 'monthWeeks', 'monthMix', 'monthRestock', 'monthTop', 'monthFew'].forEach(id => $(id).replaceChildren());
     $('demandFigures').hidden = true;
     $('demandSignIn').hidden = false;
     $('demandKey').focus();

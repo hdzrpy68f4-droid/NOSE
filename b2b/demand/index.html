@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/css/tokens.a99f0132.css">
 <link rel="stylesheet" href="/css/agegate.1249e052.css">
 <link rel="stylesheet" href="/css/world.6d65c67b.css">
-<link rel="stylesheet" href="/css/b2b-demand.71a4fa8c.css">
+<link rel="stylesheet" href="/css/b2b-demand.9591e119.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -38,15 +38,28 @@
       <button id="demandClose" class="button button-secondary" type="button">Close my page</button>
     </div>
     <p class="demand-note">Every shopper and vote count here is unverified: NOSE cannot yet tell a genuine one from one sent by someone else. A shopper is one browser, counted once a week. Votes are counted only; no share or match here is worked out from them.</p>
+    <div class="demand-views" role="group" aria-label="Which report">
+      <button id="demandShowWeekly" class="button button-secondary" type="button" aria-pressed="true" aria-controls="demandWeekly">Week by week</button>
+      <button id="demandShowMonthly" class="button button-secondary" type="button" aria-pressed="false" aria-controls="demandMonthly">Monthly report</button>
+    </div>
+    <div id="demandWeekly">
     <section class="demand-section" aria-labelledby="demandMixTitle"><h2 id="demandMixTitle">Family mix</h2><div id="demandMix"></div></section>
     <section class="demand-section" aria-labelledby="demandTrendTitle"><h2 id="demandTrendTitle">The last 8 weeks</h2><div id="demandTrend"></div></section>
     <section class="demand-section" aria-labelledby="demandGapTitle"><h2 id="demandGapTitle">Demand and your menu</h2><div id="demandGap"></div></section>
     <section class="demand-section" aria-labelledby="demandProductsTitle"><h2 id="demandProductsTitle">Products that match the most shoppers</h2><div id="demandProducts"></div></section>
+    </div>
+    <div id="demandMonthly" hidden>
+    <section class="demand-section" aria-labelledby="monthTitle"><h2 id="monthTitle"></h2><div id="monthWeeks"></div></section>
+    <section class="demand-section" aria-labelledby="monthMixTitle"><h2 id="monthMixTitle">Families your shoppers leaned toward</h2><div id="monthMix"></div></section>
+    <section class="demand-section" aria-labelledby="monthRestockTitle"><h2 id="monthRestockTitle">Families to consider restocking</h2><div id="monthRestock"></div></section>
+    <section class="demand-section" aria-labelledby="monthTopTitle"><h2 id="monthTopTitle">Products that matched the most shoppers</h2><div id="monthTop"></div></section>
+    <section class="demand-section" aria-labelledby="monthFewTitle"><h2 id="monthFewTitle">Products that matched few</h2><div id="monthFew"></div></section>
+    </div>
   </div>
 </main>
 <script src="/js/match-math.65bb9941.js" defer></script>
 <script src="/js/aroma-bar.d2c038d4.js" defer></script>
-<script src="/js/b2b-demand.1f9fc01f.js" defer></script>
+<script src="/js/b2b-demand.c95e2286.js" defer></script>
 <script src="/js/agegate.47a7d3ff.js" defer></script>
 </body>
 </html>

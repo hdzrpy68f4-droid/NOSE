@@ -233,7 +233,7 @@ async function main() {
   check('eight weeks, Mondays, seven days apart, ending before this one',
     [nine.data.weeks.length, nine.data.weeks.every(w => new Date(w.week).getUTCDay() === 1), Date.parse(nine.data.nextWeekOn) - Date.parse(nine.data.weeks[7].week)], [8, true, 14 * 86400000]);
   check('fields of the reply, and no others', [Object.keys(nine.data), Object.keys(nine.data.weeks[7])],
-    [['store', 'minimum', 'nextWeekOn', 'weeks', 'products', 'menu', 'votes'], ['week', 'enough', 'shoppers', 'mix']]);
+    [['store', 'minimum', 'nextWeekOn', 'weeks', 'products', 'menu', 'month', 'votes'], ['week', 'enough', 'shoppers', 'mix']]);
 
   const lastWeek = nine.data.weeks[7].week;
   const putVotes = (slug, n, tail = 'up') => { for (let i = 0; i < n; i++) blobs.getStore('b2b-votes').set(`votes/${slug}/Good/${tail}/${lastWeek}/${slug}-${i}`, '{}'); };
@@ -247,6 +247,63 @@ async function main() {
   check('...and a vote store that does not answer is said to be so, never none', [noVotes.status, noVotes.data.votes], [200, null]);
   blobs.failList.clear();
 
+  /* ---------------------------------------------------- the monthly report */
+
+  const mb = demand.monthBefore;
+  check('the month before: a week is in the month its Monday is in; four or five of them; ready when the last is over',
+    [mb('2026-12-28'), mb('2027-01-04'), mb('2026-06-01')],
+    [{ month: '2026-11', from: '2026-11-02', end: '2026-12-07', count: 5, nextOn: '2027-01-04' }, { month: '2026-12', from: '2026-12-07', end: '2027-01-04', count: 4, nextOn: '2027-02-01' },
+     { month: '2026-05', from: '2026-05-04', end: '2026-06-01', count: 4, nextOn: '2026-07-06' }]);
+  const mondays = Array.from({ length: 800 }, (_, i) => new Date(Date.UTC(2026, 0, 5) + i * 7 * 86400000).toISOString().slice(0, 10));
+  check('...on every Monday for fifteen years: Mondays, over by then, and each month takes up where the last ended',
+    mondays.filter((w, i) => { const p = mb(w), q = mb(mondays[i + 1] || w);
+      return new Date(p.from).getUTCDay() !== 1 || p.end > w || p.nextOn <= w || p.from.slice(0, 7) !== p.month || ![4, 5].includes(p.count) || (q.month !== p.month && (q.from !== p.end || mondays[i + 1] !== p.nextOn)); }), []);
+
+  const P5 = mb('2026-12-28'), wk = i => new Date(Date.parse(P5.from) + i * 7 * 86400000).toISOString().slice(0, 10);
+  const wrow = (i, n, o = {}) => ({ week: wk(i), contributions: n, citrus: '0', earthy: '0', spice: '0', pine: '0', floral: '0', herbal: '0', ...o });
+  const prow = (id, i, matched) => ({ product_id: id, week: wk(i), matched });
+  const item = (id, o = {}) => ({ product_id: id, name: id, brand: null, in_stock: true, readable: true, first_listed_on: '2026-01-01', ...o });
+  const fake = demand.monthOf(P5, [wrow(0, 9, { pine: '9000' }), wrow(1, 40, { citrus: '40000' }), wrow(2, 60, { citrus: '30000', earthy: '30000' })],
+    [prow('sold-out', 1, 20), prow('sold-out', 2, 30), prow('part', 2, 12), prow('mid', 1, 10), prow('mid', 2, 20)],
+    [item('mid'), item('part'), item('never'), item('unread', { readable: false }), item('new', { first_listed_on: wk(2) }), item('sold-out', { in_stock: false })]);
+  check('a week of nine is left out of everything, its count too', [fake.weeks[0], fake.weeks.map(w => w.enough), fake.counts, fake.busiest], [{ week: wk(0), enough: false }, [false, true, true, false, false], 100, 60]);
+  check('the month\'s mix weighs each shopper alike, not each week: 70 of 100 citrus', fake.mix, { citrus: 70, earthy: 30, spice: 0, pine: 0, floral: 0, herbal: 0 });
+  check('top: a sold-out product counts and says so; a held-back week makes a count "at least"', fake.top.map(p => [p.product_id, p.matched, p.exact, p.inStock]),
+    [['sold-out', 50, true, false], ['mid', 30, true, true], ['part', 12, false, true]]);
+  check('few: at the most it can have been, under one in four; never a sold-out, unread or newly listed one, nor one already in the top', fake.few,
+    { judged: 3, found: 1, products: [{ product_id: 'never', name: 'never', brand: null, atMost: 18, exact: false }] });
+  const few = n => demand.monthOf(P5, [wrow(0, n, { citrus: String(n * 1000) })], [], [item('x')]).few;
+  check('...thirty-six shoppers cannot tell nine from one in four, thirty-seven can', [few(36), few(37).found], [null, 1]);
+  check('a month with no week of ten has no figure', demand.monthOf(P5, [wrow(0, 9, { citrus: '9000' }), wrow(1, 9, { citrus: '9000' })], [prow('x', 0, 9)], [item('x')]),
+    { month: '2026-11', nextOn: '2027-01-04', weeks: [0, 1, 2, 3, 4].map(i => ({ week: wk(i), enough: false })), enough: false });
+
+  /* the same through the endpoint and the database, in both stores at once */
+  await pglite.exec(`create temp table keep_w as select * from b2b.demand_weeks; create temp table keep_p as select * from b2b.demand_products;
+    delete from b2b.demand_products; delete from b2b.demand_weeks`);
+  const now = mb((await rows(`select date_trunc('week', now() at time zone 'UTC')::date::text as d`))[0].d);
+  const put = async (id, back, n, products) => {
+    await pglite.query(`insert into b2b.demand_weeks values ($1, $2::date + $3::int, $4::int, $4::int * 1000, 0, 0, 0, 0, 0)`, [id, now.from, back * 7, n]);
+    for (const [sku, close, related] of products) await pglite.query(`insert into b2b.demand_products values ($1, $2::date + $3::int, $4, $5, $6)`, [id, now.from, back * 7, sku, close, related]);
+  };
+  await put(idA, 0, 40, [['SKU-1', 20, 5], ['SKU-2', 9, 0], ['SKU-3', 5, 5]]);
+  await put(idA, 1, 44, [['SKU-1', 20, 0], ['SKU-2', 1, 8]]);
+  await put(idA, 2, 9, [['SKU-1', 9, 0]]);
+  await put(idA, now.count, 77, [['SKU-1', 77, 0]]);    // the month after, and the one before
+  await put(idA, -1, 78, [['SKU-1', 78, 0]]);
+  await put(idB, 0, 555, [['SKU-1', 444, 0], ['SKU-B', 333, 0]]);
+  await pglite.query(`update b2b.batches set first_listed_on = '2026-01-01' where store_id = $1`, [idA]);
+  await pglite.query(`update b2b.batches set in_stock = false where store_id = $1 and product_id = 'SKU-3'`, [idA]);
+  const mr = await read(Av.view), mm = mr.data.month;
+  check('through the endpoint: A\'s month alone, neither the week before it nor the week after',
+    [mm.month, mm.nextOn, mm.weeks.length, mm.counts, mm.busiest, mm.mix.citrus], [now.month, now.nextOn, now.count, 84, 44, 100]);
+  check('...its products, named; 9 and 9 are never a number; a product with no panel is not looked at', [mm.top, mm.few],
+    [[{ product_id: 'SKU-1', name: 'alpha SKU-1', brand: null, inStock: true, matched: 45, exact: true }, { product_id: 'SKU-3', name: 'alpha SKU-3', brand: null, inStock: false, matched: 10, exact: false }],
+     { judged: 2, found: 1, products: [{ product_id: 'SKU-2', name: 'alpha SKU-2', brand: null, atMost: 18, exact: false }] }]);
+  check('...and nothing of B\'s', /bravo|SKU-B|555|444|333/.test(JSON.stringify(mm)), false);
+  check('fields of the month, and no others', [Object.keys(mm), Object.keys(mm.weeks[0])], [['month', 'nextOn', 'weeks', 'enough', 'counts', 'busiest', 'mix', 'top', 'few'], ['week', 'enough', 'shoppers']]);
+  await pglite.exec(`delete from b2b.demand_products; delete from b2b.demand_weeks; insert into b2b.demand_weeks select * from keep_w; insert into b2b.demand_products select * from keep_p;
+    update b2b.batches set in_stock = true`);
+
   /* ------------------------------------------------- store A, never store B */
 
   const bravo = Array.from({ length: 33 }, () => ({ limonene: 1 }));
@@ -256,7 +313,7 @@ async function main() {
     [readB.data.store, readB.data.weeks[7].shoppers, readB.data.weeks[7].mix.citrus, readB.data.products.map(p => p.name)],
     ['Bravo Shop', 33, 100, ['bravo SKU-1', 'bravo SKU-2', 'bravo SKU-B']]);
   const plainA = await read(Av.view);
-  check('A\'s reply holds nothing of B\'s, though they share product ids and a week', [/bravo|SKU-B|33/i.test(plainA.text), plainA.data.weeks[7].shoppers], [false, 12]);
+  check('A\'s reply holds nothing of B\'s, though they share product ids and a week', [/bravo|SKU-B|(shoppers|counts|busiest|matched)":33\b/i.test(plainA.text), plainA.data.weeks[7].shoppers], [false, 12]);
   const tricks = [{ query: `?store=rose-city&store_id=${idB}&key=${Bv.view}` }, { headers: { 'x-store-id': idB, origin: OB, cookie: `store=${idB}` } }];
   for (const t of tricks) check('...nor when the request names B every way it can', (await read(Av.view, t)).text, plainA.text);
   const refused = [];

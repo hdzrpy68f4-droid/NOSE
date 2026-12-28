@@ -2585,3 +2585,4 @@ THC is unchanged, "THC not listed" included. Reaches a store only in a release p
 - [Votes: capped days, raw and trusted counts, flagged days, a cap alert, 2026-12-14](docs/handoff/14-records.md#votes-capped-days-raw-and-trusted-counts-flagged-days-a-cap-alert-2026-12-14)
 - [Operator credentials, 2026-12-14](docs/handoff/14-records.md#operator-credentials-2026-12-14)
 - [Aroma demand: a store sees which families its shoppers lean toward, 2026-12-22](docs/handoff/14-records.md#aroma-demand-a-store-sees-which-families-its-shoppers-lean-toward-2026-12-22)
+- [Aroma demand: the monthly report, 2026-12-28](docs/handoff/14-records.md#aroma-demand-the-monthly-report-2026-12-28)
