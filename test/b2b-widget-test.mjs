@@ -1243,11 +1243,9 @@ check('one copy of the bar: only js/aroma-bar defines FAMILIES, FAMILY_ORDER, fa
   const from = lines.indexOf('    const FAMILIES = {');
   const order = lines.indexOf('    const FAMILY_ORDER = Object.keys(FAMILIES);');
   const shares = lines.findIndex(l => l.startsWith('    function familyShares(values){'));
-  const bar = lines.indexOf('    function renderBar(target,values){');
-  let end = bar; while (end >= 0 && end < lines.length && lines[end] !== '    }') end++;
-  const moved = [...lines.slice(from, order + 1), lines[shares], ...lines.slice(bar, end + 1)].join('\n');
-  check('...moved there verbatim on 2026-10-08, five inks changed to css/tokens\' on 2026-10-15: its 31 lines are, byte for byte, the ones js/nose.593b2c1b.js held but for FAMILIES\' earthy, spice, pine, floral and herbal text (SHA-256 3efc9c39..., 9b31dc3b... before)',
-    from >= 0 && crypto.createHash('sha256').update(moved).digest('hex') === '3efc9c39d77fbbe4f8b0d42074f25a25a523ca084728287883cad0b827627f05');
+  const moved = [...lines.slice(from, order + 1), lines[shares]].join('\n');
+  check('...the families and familyShares() moved there verbatim on 2026-10-08, five inks changed to css/tokens\' on 2026-10-15 (renderBar(), moved with them, is an equalizer since 2026-12-28)',
+    from >= 0 && crypto.createHash('sha256').update(moved).digest('hex') === '292e3e491627b6d4454d6883509ab0dc78b810acda945d982100a64ed3c0c5ae');
 }
 check('...js/nose reads all four from window.NoseBar, and the widget draws with NoseBar.createDesk, NoseBar.renderBar where it cannot',
   /const \{ FAMILIES, FAMILY_ORDER, familyShares, renderBar \} = window\.NoseBar;/.test(SRC.nose)

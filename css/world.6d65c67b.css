@@ -128,3 +128,15 @@ p{text-wrap:pretty}
   .footer-links a{min-height:40px;font-size:.875rem;white-space:nowrap}
   .footer-bottom{margin-top:20px;padding-top:16px}
 }
+
+/* the six-family bar (js/aroma-bar's renderBar()): an equalizer like the NOSE
+   mark, one upright level per family over its unlit track. The widget has its
+   own copy, in its shadow root. */
+.profile-bar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));max-width:420px}
+.profile-segment{display:grid;justify-items:center;gap:6px;min-width:0}
+.profile-track{position:relative;width:62%;max-width:28px;height:56px}
+.profile-track::before{content:"";position:absolute;inset:0;border-radius:3px;background:currentColor;opacity:.13}
+.profile-level{position:absolute;inset:auto 0 0;border-radius:3px;background:currentColor}
+.profile-segment span{color:var(--soft);font-size:.8125rem;line-height:1.2;white-space:nowrap}
+/* where the bar stands in for a desk, its own names replace the desk's */
+:has(> .profile-bar) + .desk-channels{display:none}

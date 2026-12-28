@@ -1223,6 +1223,13 @@ try {
       check('batches: oldest test first, a bar each, and the difference by aroma family',
         JSON.stringify(await savedNames()) === '["Batch B-1","Batch B-2"]' && (await p.locator('#savedPalateList .profile-bar:visible').count()) === 2
           && /Compared with the batch above: Citrus -50 pts, Earthy \+50 pts\./.test(await t('#savedPalateList')), await t('#savedPalateList'));
+      /* The bar is an equalizer (since 2026-12-28): B-1 is 75% citrus, 25% earthy. */
+      const levels = await p.locator('#savedPalateList .profile-bar').first().evaluate(b => [...b.children].map(s => {
+        const track = s.querySelector('.profile-track').getBoundingClientRect(), level = s.querySelector('.profile-level').getBoundingClientRect();
+        return [s.textContent, Math.round(100 * level.height / track.height), Math.abs(track.bottom - level.bottom) < 1, track.height > track.width];
+      }));
+      check('batches: the bar is six upright levels in family order, each named, its height the share, the largest full',
+        JSON.stringify(levels) === JSON.stringify([['Citrus', 100], ['Earthy', 33], ['Spice', 0], ['Pine', 0], ['Floral', 0], ['Herbal', 0]].map(x => [...x, true, true])), JSON.stringify(levels));
       check('batches: a report address that is not https is no link',
         JSON.stringify(await p.$$eval('#savedPalateList a', as => as.map(a => a.href))) === '["https://lab.example/b1.pdf"]');
       check('batches: the palate line counts both', (await t('#palateSummaryLine')) === 'Palate = average of 2 jars: Gelato (2 batches)', await t('#palateSummaryLine'));

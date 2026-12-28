@@ -6995,3 +6995,14 @@ The vote asks whether the score was right, so an up vote on a Low match says the
 - **Apart from the thumb on a saved jar**, which still stays in the browser.
 - `match-validation.js` reports it by label, with an AUC. The privacy page names it (twenty-second change).
 - Tests: `match-feedback-test`, `match-validation-test`, `input-paths-test`.
+
+### The family bar is an equalizer, 2026-12-28
+
+The owner asked for the stacked horizontal bar to look like the NOSE mark. `renderBar()` in `js/aroma-bar.*.js` now draws six upright levels, one per family in the fixed order, each as tall as its share.
+
+- **Where it shows**: each batch in Saved palate, a store's demand page (its mix, its menu and its weeks), and the fallback where a desk's canvas cannot be drawn, in the app, on the home page and in the widget.
+- **Scale**: full at a 60% share, the desk's own. A profile with a larger share is drawn against that share, so the levels keep their proportions and none is cut off.
+- **Names**: every family is named under its level. Before, a name showed only on a segment over 17%. The demand page's weekly rows still show none, as before. A family with no share shows its unlit track.
+- **Not changed**: the colours, `familyShares()`, the scores, and what the bar says aloud.
+- **CSS**: one copy in `css/world`, in place of one each in `css/app`, `css/home` and `css/b2b-demand`; the widget keeps its own in its shadow root. A store sees the new fallback only in a release published after this.
+- Tests: `input-paths-test` measures the levels; `b2b-widget-test`'s byte pin now covers `FAMILIES`, `FAMILY_ORDER` and `familyShares()`, not `renderBar()`.
