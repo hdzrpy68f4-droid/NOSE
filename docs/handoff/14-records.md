@@ -3495,3 +3495,15 @@ changed.
 - **A menu open for more than ten minutes is read again at "Next shopper"**; if that fails the old one stays, with the time it was read on screen.
 - Its words suit both variants: aroma, never flavor, no buying words. The gate checks this.
 - Pictures: `docs/design/budtender-mode/`. The gate ran in Chromium here; WebKit and Firefox run on GitHub. **Not covered**: the function on Netlify, a real store's menu, a real phone.
+
+### The daily inventory: matches show only what is in stock, 2026-12-28
+
+- **What it is** (owner, "POS inventory import, CSV first"): a store sends its register's daily export, by hand at `/b2b/inventory/` or from its server, and each batch's `in_stock` follows it. The widget already offers only `in_stock` batches, so no widget release is needed. Behind `B2B_ENABLED`, which is on: **merging makes it live**. No migration.
+- **Matched by batch, else by report link**, to batches the store's catalog already lists; never by product or strain name. No row is guessed: unknown, ambiguous or contradictory ones come back by row number with a reason.
+- **It adds no batch.** A batch needs a category and a route, which this file does not have; the catalog upload stays the way in.
+- **Stricter than the catalog**: a row refused for a typo leaves its batch OUT of stock here (a catalog leaves it as it was). The promise is "only what is in stock", and the page shows what will change first.
+- **No sales data**: a quantity is read as above zero or not, then dropped - counts from day to day would show sales. Any column outside the format refuses the file.
+- `last_listed_on` moves for batches a usable row names, so the daily file also keeps the stale-catalog alert quiet.
+- **The write names its batches**, so one a catalog adds between the read and the write is not swept.
+- **Per store by the key**, in code: every statement carries the key's own store id. `isolation-test` and `b2b-inventory-test` run two stores with the same batches and links. The database does not enforce it (open.md, "Daily inventory").
+- **Not covered**: a real POS export, the real pooler, a real store.

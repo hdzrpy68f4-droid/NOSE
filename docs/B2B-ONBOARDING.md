@@ -5,6 +5,7 @@ It does not repeat the other documents:
 
 - [`B2B-INTEGRATION.md`](B2B-INTEGRATION.md): the technical installation guide (tag, CSP, element, consent, events).
 - [`B2B-CATALOG-FORMAT.md`](B2B-CATALOG-FORMAT.md): the catalog CSV and its upload.
+- [`B2B-INVENTORY-FORMAT.md`](B2B-INVENTORY-FORMAT.md): the daily stock file from the store's register.
 - [`B2B-SUPPORT.md`](B2B-SUPPORT.md): troubleshooting, rollback, uninstall, support duties.
 - [`B2B-PILOT-PLAN.md`](B2B-PILOT-PLAN.md): the pilot's measurement plan.
 
@@ -51,9 +52,9 @@ Never ask for: shopper names, contact details, patient numbers, or an export of 
 | 6 | Compliance screenshots: `node scripts/b2b-compliance-kit.js` (see PARSER-HANDOFF §14) | NOSE, store reviews | Store's reviewer approves in writing |
 | 7 | Page changes on staging: tag, element, CSP, consent, purchases | Store | Section 4 passes |
 | 8 | Same on production, for the pilot's test group only | Store | Section 4 passes again |
-| 9 | Daily catalog upload scheduled; NOSE reads new batches after each | Both | One full day-to-day cycle observed |
+| 9 | Daily catalog upload scheduled, or a daily inventory file with a catalog upload for each new batch; NOSE reads new batches after each | Both | One full day-to-day cycle observed |
 
-**Step 5, a first catalog, is read by hand.** A scheduled run, once an hour, reads what is added after that, a few reports a run; it was seen to read an added batch on 2026-12-05. A new batch shows "No terpene panel available for this batch" until it is read. An upload is also the only thing that changes stock: if uploads stop, the widget keeps showing the last stock it was told about.
+**Step 5, a first catalog, is read by hand.** A scheduled run, once an hour, reads what is added after that, a few reports a run; it was seen to read an added batch on 2026-12-05. A new batch shows "No terpene panel available for this batch" until it is read. An upload, of the catalog or the daily inventory, is also the only thing that changes stock: if uploads stop, the widget keeps showing the last stock it was told about.
 
 ### Budtender mode: for staff at the counter
 

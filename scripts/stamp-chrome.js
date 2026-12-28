@@ -19,7 +19,7 @@
  * link to the section above it (/learn/ on a guide, /aromas/ on a family
  * page). On the app header js/nose sets it, by path, as it always has.
  *
- * b2b/demand and b2b/counter, pages for a store's own staff, carry neither.
+ * b2b/demand, b2b/counter and b2b/inventory, pages for a store's own staff, carry neither.
  * A page with a marker missing, doubled or unclosed fails. b2b/demo, the
  * dispensary demo, has its own head and none of these. The pages are written
  * in place and committed, so the repository holds what deploys; CI's
@@ -30,7 +30,7 @@ const path = require('path');
 const { trackedFiles } = require('./lib/tracked.js');
 
 const ROOT = path.resolve(__dirname, '..');
-const NO_CHROME = new Set(['b2b/demo/index.html', 'b2b/demand/index.html', 'b2b/counter/index.html']);
+const NO_CHROME = new Set(['b2b/demo/index.html', 'b2b/demand/index.html', 'b2b/counter/index.html', 'b2b/inventory/index.html']);
 const SKIP = new Set(['node_modules', '.git', 'vendor', 'test', 'docs', 'partials', 'scripts', 'netlify', 'supabase', 'b2b-out']);
 
 /* The tree's pages, as scripts/lib/tracked.js lists the tree: nothing

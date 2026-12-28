@@ -147,6 +147,9 @@ product_id,batch_id,category,route,name,brand,coa_url,in_stock,product_url,thc_p
   again; a link that gave no report is tried again later. The reports read
   this way are not added to NOSE's lab-report archive.
 
+To change stock alone, from a register's daily export, there is a shorter file:
+[`B2B-INVENTORY-FORMAT.md`](B2B-INVENTORY-FORMAT.md).
+
 ## An example
 
 ```csv

@@ -356,6 +356,27 @@ const APPLY_CATALOG_SQL = `
          (select count(*) from up where not inserted)::int as updated,
          (select count(*) from gone)::int as marked_out_of_stock`;
 
+/* The daily inventory (b2b-inventory.js), since 2026-12-28. Every batch the
+   store has listed: what a row can be matched to, and whether NOSE stands by
+   an accepted reading of its report. */
+const STOCK_SQL = `
+  select b.batch_id, b.coa_url, b.in_stock, (${CURRENT_READ_SQL} and r.usable) is true as readable
+    from b2b.batches b
+    left join b2b.batch_reads r on r.store_id = b.store_id and r.batch_id = b.batch_id
+   where b.store_id = $1::bigint
+   order by b.batch_id collate "C"`;
+
+/* ...and the write: in_stock, for the batches named and no other, so a batch
+   a catalog added a moment ago is left alone. listed: a row of the file named
+   it, so it was listed today; a batch swept out for being absent keeps its
+   day, as in APPLY_CATALOG_SQL. No row is added and no other column moves. */
+const APPLY_STOCK_SQL = `
+  update b2b.batches as b
+     set in_stock = r.in_stock,
+         last_listed_on = case when r.listed then (now() at time zone 'UTC')::date else b.last_listed_on end
+    from jsonb_to_recordset($2::jsonb) as r (batch_id text, in_stock boolean, listed boolean)
+   where b.store_id = $1::bigint and b.batch_id = r.batch_id`;
+
 const STORE_FOR_KEY_SQL = `
   select s.id::text as store_id, s.slug, k.kind
     from b2b.store_keys k join b2b.stores s on s.id = k.store_id
@@ -624,6 +645,30 @@ async function applyCatalog(storeId, batches, listed, opts = {}) {
   return { inserted: Number(r.inserted), updated: Number(r.updated), markedOutOfStock: Number(r.marked_out_of_stock) };
 }
 
+/* ----------------------------------------------------- the daily inventory */
+
+/* [{ batchId, coaUrl, inStock, readable }], every batch of the store. */
+async function stockOf(storeId, opts = {}) {
+  const id = storeIdOf(storeId);
+  if (!opts.client && !configured()) return NOT_CONFIGURED;
+  return (await run(STOCK_SQL, [id], opts)).rows.map(r => ({
+    batchId: r.batch_id, coaUrl: r.coa_url, inStock: r.in_stock === true, readable: r.readable === true
+  }));
+}
+
+/* changes: [{ batchId, inStock, listed }], what lib/b2b-inventory.js made of
+   a file. Only the store's own batches of those names are written. */
+async function applyStock(storeId, changes, opts = {}) {
+  const id = storeIdOf(storeId);
+  if (!Array.isArray(changes) || !changes.length ||
+      changes.some(c => !c || typeof c.batchId !== 'string' || typeof c.inStock !== 'boolean' || typeof c.listed !== 'boolean')) {
+    throw new TypeError('applyStock: changes must be [{ batchId, inStock, listed }]');
+  }
+  if (!opts.client && !configured()) return NOT_CONFIGURED;
+  await run(APPLY_STOCK_SQL, [id, JSON.stringify(changes.map(c => ({ batch_id: c.batchId, in_stock: c.inStock, listed: c.listed })))], opts);
+  return { applied: true };
+}
+
 /* ------------------------------------------------------------- the keys */
 
 /* The store a key names, while the key works: { storeId, slug, kind }, or
@@ -776,7 +821,7 @@ async function voteTarget(key, origin, productId, opts = {}) {
 module.exports = {
   upsertBatches, upsertRead, storeForKey,
   batchesFromCatalog, applyCatalog, storeForSecretKey, upsertUnfetched, storeBySlug, listedInWindow,
-  feedFor, menuFor, voteTarget, storesForSchedule,
+  feedFor, menuFor, voteTarget, storesForSchedule, stockOf, applyStock,
   newKey, keyHash, keyKind, coaLink, configured,
   BATCH_FIELDS, OPTIONAL_BATCH_FIELDS, READ_FIELDS, KEY_PREFIX, PERSONAL_KEYS, NOT_CONFIGURED, DEFAULT_TIMEOUT_MS,
   TEXT_LIMITS, URL_LIMIT, FEED_FIELDS, FEED_STORE_FIELDS,
@@ -786,5 +831,5 @@ module.exports = {
   _runEach: runEach, _originAllowed: originAllowed,
   UPSERT_BATCHES_SQL, UPSERT_READ_SQL, STORE_FOR_KEY_SQL,
   UPSERT_UNFETCHED_SQL, APPLY_CATALOG_SQL, SECRET_KEY_SQL, STORE_BY_SLUG_SQL, IN_WINDOW_SQL, LISTED_SQL,
-  SCHEDULE_STORES_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, MENU_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL
+  SCHEDULE_STORES_SQL, STOCK_SQL, APPLY_STOCK_SQL, CURRENT_READ_SQL, FEED_STORE_SQL, MENU_STORE_SQL, FEED_SQL, VOTE_TARGET_SQL
 };

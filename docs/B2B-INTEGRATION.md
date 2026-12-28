@@ -23,6 +23,7 @@ program is set out on its privacy page: https://nose-app.com/privacy/#dispensari
 | The feed, once per page | your store's public key; your page's origin | anything about the shopper, a purchase, a cookie, your page's address |
 | A vote, when a shopper taps | your public key, the product voted on, the score and band shown, how many batches made the palate, up or down; your page's origin | the shopper, the purchase list, the palate, a time, a cookie, your page's address |
 | Your catalog upload, from your server | the CSV below, with your secret key | anything about a shopper: a column that looks personal refuses the whole file |
+| Your daily inventory, if you send one, from your server or NOSE's page | the CSV in [`B2B-INVENTORY-FORMAT.md`](B2B-INVENTORY-FORMAT.md), with your secret key | sales, quantities kept by NOSE, anything about a shopper |
 | Only with `demand="on"`, and only after the shopper agrees to its own question: an aroma mix, at most once a week per browser | your public key, six aroma percentages, the product IDs in stock that match; your page's origin | the shopper, the purchase list, which batches or how many, a cookie, your page's address |
 
 The widget also keeps two lists in the shopper's browser, in storage on your
@@ -294,6 +295,8 @@ curl -sS -X POST https://nose-app.com/.netlify/functions/b2b-catalog \
 - The reply holds counts only: `received`, `upserted`, `markedOutOfStock`,
   and each `refused` row by number with every reason. The format document
   lists every answer (401, 413, 422, 503).
+- To change stock alone, daily, from a register's export, send the shorter file in
+  [`docs/B2B-INVENTORY-FORMAT.md`](B2B-INVENTORY-FORMAT.md).
 - Batches you stop listing are kept, marked out of stock: a shopper's past
   purchases are usually sold out, and the widget still needs their profiles.
 - NOSE then reads each listed batch's lab report once. A batch's card shows

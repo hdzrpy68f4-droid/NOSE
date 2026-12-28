@@ -6,7 +6,7 @@
  *   node test/isolation-test.js             -> "isolation clean", or FAIL lines and exit 1
  *   node test/isolation-test.js --verbose   every check by name
  *
- * The real handlers, on PGlite with every migration: b2b-catalog, b2b-feed,
+ * The real handlers, on PGlite with every migration: b2b-catalog, b2b-inventory, b2b-feed,
  * b2b-menu, b2b-vote, b2b-status, b2b-read-scheduled, scripts/b2b-store.js (delete-store,
  * rotate-keys, revoke), auth-login, auth-me, auth-logout, palate-sync and
  * account-delete. pg is stood in for (every statement runs AS nose_b2b),
@@ -137,8 +137,8 @@ async function main() {
   process.env.NOSE_B2B_DB_URL = fakeB2bUrl();
   process.env.B2B_ENABLED = '1';
 
-  const [catalog, feed, menu, vote, status, scheduled, login, me, logout, palate, accountDelete] = await loadFunctions(blobs, [
-    'netlify/functions/b2b-catalog.js', 'netlify/functions/b2b-feed.js', 'netlify/functions/b2b-menu.js', 'netlify/functions/b2b-vote.js',
+  const [catalog, inventory, feed, menu, vote, status, scheduled, login, me, logout, palate, accountDelete] = await loadFunctions(blobs, [
+    'netlify/functions/b2b-catalog.js', 'netlify/functions/b2b-inventory.js', 'netlify/functions/b2b-feed.js', 'netlify/functions/b2b-menu.js', 'netlify/functions/b2b-vote.js',
     'netlify/functions/b2b-status.js', 'netlify/functions/b2b-read-scheduled.js', 'netlify/functions/auth-login.js',
     'netlify/functions/auth-me.js', 'netlify/functions/auth-logout.js', 'netlify/functions/palate-sync.js',
     'netlify/functions/account-delete.js']);
@@ -165,6 +165,10 @@ async function main() {
   const upload = (key, csv, { query = '', headers = {} } = {}) => dispensary(catalog, `${FN}b2b-catalog${query}`, {
     method: 'POST', body: csv,
     headers: { 'content-type': 'text/csv; charset=utf-8', ...(key === null ? {} : { authorization: `Bearer ${key}` }), ...headers }
+  });
+  const sendStock = (key, ids, { headers = {} } = {}) => dispensary(inventory, `${FN}b2b-inventory`, {
+    method: 'POST', body: `product_name,batch,lab_report_link,quantity\n${ids.map(id => `x,${id},1`).join('\n')}\n`,
+    headers: { authorization: `Bearer ${key}`, ...headers }
   });
   const getFeed = (key, origin, { query = `?key=${key}`, method = 'GET' } = {}) =>
     dispensary(feed, `${FN}b2b-feed${query}`, { method, headers: origin === null ? {} : { origin } });
@@ -294,6 +298,16 @@ async function main() {
   check('...the sweep took A\'s LOT-2 and left B\'s LOT-2 and B-only LOT-B in stock', [await stock(idA), await stock(idB)],
     [{ 'LOT-1': true, 'LOT-2': false, 'LOT-A': true, 'LOT-B': true }, { 'LOT-1': true, 'LOT-2': true, 'LOT-B': true }]);
   await bUntouched('after A\'s upload');
+  /* The daily inventory, 2026-12-28: a sweep, a link of B's, then A as it was. */
+  const swept = await sendStock(A.secret, ['LOT-1,'], { headers: { 'x-store-id': idB, 'x-nose-store': SLUG_B, origin: ORIGIN_B } });
+  check('A\'s inventory sweeps A\'s stock alone, whatever its headers name', [swept.status, swept.data.store, swept.acao, await stock(idA)],
+    [200, SLUG_A, null, { 'LOT-1': true, 'LOT-2': false, 'LOT-A': false, 'LOT-B': false }]);
+  await bUntouched('after A\'s inventory');
+  const crossLink = await sendStock(A.secret, [`,${linkOf('bravo', 'LOT-1')}`]);
+  check('...a link only B\'s catalog has matches nothing', [crossLink.status, crossLink.data.unused[0].reason], [422, 'the lab report link is not in your catalog']);
+  check('...and A\'s stock put back', [(await sendStock(A.secret, ['LOT-1,', 'LOT-A,', 'LOT-B,'])).status, await stock(idA)],
+    [200, { 'LOT-1': true, 'LOT-2': false, 'LOT-A': true, 'LOT-B': true }]);
+  await bUntouched('after both');
   check('the next run reads only A\'s two new links', await runReader(), [linkOf('alpha', 'LOT-1-v2'), linkOf('alpha', 'LOT-B')]);
   check('...into A\'s rows', (await readings()).filter(r => r.slug === SLUG_A), [
     expected(SLUG_A, 'alpha', 'LOT-1', 'LOT-1-v2'), expected(SLUG_A, 'alpha', 'LOT-2'), expected(SLUG_A, 'alpha', 'LOT-A'),
@@ -437,6 +451,7 @@ async function main() {
     const f = await getFeed(publicKey, ORIGIN_A);
     const v = await sendVote(publicKey, ORIGIN_A, 'SKU-1');
     check(`${what}: refused on upload, exactly as an unknown key`, face(u), face(neverIssued));
+    check(`${what}: refused on the inventory`, (await sendStock(secret, ['LOT-1,'])).status, 401);
     check(`${what}: refused on the feed as an unknown key is, and on the vote`,
       [face(f), v.status, f.acao, v.acao, votesIn()], [face(await getFeed(b2b.newKey('public'), ORIGIN_A)), 403, null, null, before]);
     check(`${what}: refused on the menu as an unknown key is`, face(await getMenu(`?key=${publicKey}`)), face(await getMenu(`?key=${b2b.newKey('public')}`)));
