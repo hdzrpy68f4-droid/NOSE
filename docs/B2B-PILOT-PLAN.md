@@ -13,6 +13,9 @@ numbers first committed on or after the first day. This repository is public:
 write nothing here the store has not agreed to publish, and nothing about any
 shopper.
 
+At a chain, or to choose what to measure and how long to run, read
+`docs/B2B-PILOT-MEASUREMENT.md` first.
+
 The rules below are the report's rules (PARSER-HANDOFF.md §14, "Pilot plan
 and report"). When they change, this file changes in the same commit, and
 `test/b2b-pilot-test.js` checks them.

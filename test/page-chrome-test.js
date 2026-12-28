@@ -32,7 +32,7 @@ const noCurrent = h => h.replace(/ aria-current="[^"]*"/g, '');
 const P = S.readPartials();
 const pages = S.pages();
 
-check('28 pages in the tree, b2b/demo, b2b/demand, b2b/counter, /account/reset/, /account/confirmed/ and /dispensaries/ among them', [pages.length, pages.includes('account/confirmed/index.html'), pages.includes('b2b/demo/index.html'), pages.includes('b2b/demand/index.html'), pages.includes('b2b/counter/index.html'), pages.includes('account/reset/index.html'), pages.includes('dispensaries/index.html')], [28, true, true, true, true, true, true]);
+check('29 pages in the tree, b2b/demo, b2b/demand, b2b/counter, /account/reset/, /account/confirmed/, /dispensaries/ and /dispensaries/roi/ among them', [pages.length, pages.includes('account/confirmed/index.html'), pages.includes('b2b/demo/index.html'), pages.includes('b2b/demand/index.html'), pages.includes('b2b/counter/index.html'), pages.includes('account/reset/index.html'), pages.includes('dispensaries/index.html'), pages.includes('dispensaries/roi/index.html')], [29, true, true, true, true, true, true, true]);
 const marked = pages.filter(p => !S.NO_CHROME.has(p));
 const counts = p => { const h = fs.readFileSync(path.join(ROOT, p), 'utf8'); return [/<!-- nose:header (static|app) -->/g, /<!-- \/nose:header -->/g, /<!-- nose:footer -->/g, /<!-- \/nose:footer -->/g].map(re => (h.match(re) || []).length); };
 check('every page but b2b/demo, b2b/demand and b2b/counter carries each marker once', marked.filter(p => JSON.stringify(counts(p)) !== '[1,1,1,1]'), []);

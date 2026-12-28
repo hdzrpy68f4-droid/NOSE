@@ -709,6 +709,13 @@ Nothing below is proven against production; each item says what would prove it.
 - **Store separation (PR #32 and #40)**: `menuFor()` reads `store_keys`, `stores`, `batches` and `batch_reads` by the key's own store. When policies are switched on for those tables it needs the same per-transaction store setting as `feedFor()`.
 - **Florida counsel has not read its words.** They follow the Florida variant, but a shopper can see the screen.
 
+## Pilot proof kit, 2026-12-28
+
+- **No price is decided, and no pricing research is in the repository.** If it exists elsewhere, it has not been used. The calculator leaves the price empty.
+- **`/dispensaries/roi/` says "No store has finished a pilot yet" and "We have not set a list price".** Change each sentence the day it stops being true.
+- **A pilot over several store menus** needs a change to `b2b-pilot-report.js` first: it reads one slug's votes, and the plan names one store.
+- **The widget asks whether the aroma was close, not whether the shopper liked it.** A liked rate by band at a store needs a second question: new words, a new release and, in Florida, a new kit. The owner's decision.
+
 ## The staging site (2026-12-22)
 
 - **The owner's setup** in `docs/STAGING.md`: part A (the Netlify project and `STAGING_URL`), then the owner's decision on a third Supabase project for parts B and C. Until part A is done there is no staging site.

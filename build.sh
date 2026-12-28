@@ -145,6 +145,8 @@ fingerprint css app     css
 fingerprint css world   css
 fingerprint css home    css
 fingerprint css dispensaries css
+fingerprint css roi     css
+fingerprint js  roi     js
 fingerprint css aroma   css
 fingerprint css page    css
 fingerprint js  hero    js
