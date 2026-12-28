@@ -65,12 +65,15 @@
   }
   const listed = f => rankBy(f, ['citrus']).length > 0;   // any batch rank() would list, whatever the pick
 
+  /* The made-up menus, files on this site: the widget demo's, and the sample
+     store's before and after its inventory file (scripts/b2b-sample-store.js). */
+  const MADE_UP = { demo: '/b2b/demo/test-store.json', sample: '/b2b/sample/menu.json', 'sample-before': '/b2b/sample/menu-before.json' };
+  const madeUp = address => Object.hasOwn(MADE_UP, address);
   async function read(address) {
-    const demo = address === 'demo';
-    const r = await fetch(demo ? '/b2b/demo/test-store.json' : `/.netlify/functions/b2b-menu?key=${address}`, { credentials: 'omit' });
+    const r = await fetch(madeUp(address) ? MADE_UP[address] : `/.netlify/functions/b2b-menu?key=${address}`, { credentials: 'omit' });
     if (!r.ok) throw Object.assign(new Error('menu'), { status: r.status });
     const d = await r.json();
-    return { address, name: demo ? 'Made-up menu' : d.name, batches: d.batches, readAt: Date.now() };
+    return { address, name: address === 'demo' ? 'Made-up menu' : d.name, batches: d.batches, readAt: Date.now() };
   }
   let asked = 0;
   async function open(address) {
@@ -102,7 +105,7 @@
   }
   function fromAddress() {
     const address = location.hash.slice(1);
-    if (address === 'demo' || PUBLIC_KEY.test(address)) { open(address); return; }
+    if (madeUp(address) || PUBLIC_KEY.test(address)) { open(address); return; }
     asked++; menu = null; picks = []; entries = [];
     $('counterStart').disabled = false;
     say(address.startsWith('n') ? SAYS.shape : '');

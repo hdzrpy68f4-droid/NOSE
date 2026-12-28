@@ -1,0 +1,36 @@
+/* NOSE - the pilot offer on paper. scripts/pilot-offer.js puts this into the page it prints. */
+@font-face{font-family:Fraunces;src:url({{fraunces}}) format("woff2");font-weight:100 900}
+@font-face{font-family:"Hanken Grotesk";src:url({{hanken}}) format("woff2");font-weight:100 900}
+@page{size:Letter;margin:0}
+*{box-sizing:border-box}
+body{margin:0;padding:.55in .65in .45in;width:8.5in;color:#0E1410;background:#fff;font:450 10.2pt/1.42 "Hanken Grotesk",sans-serif}
+h1,h2,.brand,.price b{font-family:Fraunces,serif;font-weight:400;letter-spacing:-.015em}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:.26in}
+.brand{display:flex;align-items:center;gap:9px;font-size:17pt}
+.bars{display:flex;align-items:flex-end;gap:2px;height:20px}
+.bars i{width:4px}
+.bars i:nth-child(1){height:60%;background:#D19412}
+.bars i:nth-child(2){height:85%;background:#9C6B3F}
+.bars i:nth-child(3){height:100%;background:#C25B2E}
+.bars i:nth-child(4){height:70%;background:#3E7A54}
+.bars i:nth-child(5){height:45%;background:#8A6BBE}
+.bars i:nth-child(6){height:60%;background:#4E8D99}
+h1{margin:0 0 8px;font-size:27pt;line-height:1.06}
+.lead{max-width:6.5in;margin:0 0 .2in;font-size:11.2pt}
+h2{margin:0 0 6px;font-size:14.5pt;line-height:1.15}
+.offer{display:grid;grid-template-columns:1.25fr 1fr;gap:.4in;margin-bottom:.2in;padding:.18in .22in;border:1px solid #0E1410;border-radius:3px}
+.offer p{margin:0}
+.price div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #C9CCC6}
+.price div:last-child{border:0}
+.price b{font-size:12.5pt;white-space:nowrap}
+.blank{letter-spacing:0;color:#5B625C}
+.soft{color:#4A514B}
+ul{margin:0;padding:0;list-style:none}
+.gets li{display:grid;grid-template-columns:1.45in 1fr;gap:.2in;padding:6.5px 0;border-top:1px solid #C9CCC6}
+.gets b,.cols b{font-weight:650}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:.4in;margin:.17in 0}
+.cols li{margin:0 0 5px}
+ol{margin:0;padding-left:1.25em}
+ol li{margin:0 0 5px}
+.foot{display:flex;justify-content:space-between;align-items:end;gap:.3in;padding-top:9px;border-top:1px solid #0E1410}
+.foot p{margin:0}

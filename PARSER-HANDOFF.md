@@ -2579,6 +2579,18 @@ test/b2b-inventory-test.js                 PGlite, offline, a gate: "b2b-invento
 test/b2b-inventory-page-test.mjs           Playwright, after the build, a gate: "b2b-inventory-page clean"
 ```
 
+From "The sales kit, 2026-12-28":
+
+```
+docs/sales/pilot-offer.html, .css, NOSE-pilot-offer.pdf   the one-page pilot offer, its price blank
+scripts/pilot-offer.js               prints it; --list-price writes a priced copy to b2b-out/, never committed
+b2b/sample/index.html                /b2b/sample/: a made-up store in three steps on the three real pages, at #sample; noindex
+b2b/sample/*.json, inventory.csv     its menus, import answer and report, written by scripts/b2b-sample-store.js (--check)
+js/b2b-sample.<hash>.js, css/b2b-sample.<hash>.css   the strip across those pages saying it is made up
+js/b2b-inventory, js/b2b-counter, js/b2b-demand      each reads its sample file at #sample; otherwise as before
+test/b2b-sample-test.mjs             Playwright, after the build, a gate: "b2b-sample clean"
+```
+
 ### The records, by date
 
 - [The coverage report, 2026-10-05](docs/handoff/14-records.md#the-coverage-report-2026-10-05)
@@ -2615,3 +2627,4 @@ test/b2b-inventory-page-test.mjs           Playwright, after the build, a gate: 
 - [Budtender mode, 2026-12-28](docs/handoff/14-records.md#budtender-mode-2026-12-28)
 - [The daily inventory: matches show only what is in stock, 2026-12-28](docs/handoff/14-records.md#the-daily-inventory-matches-show-only-what-is-in-stock-2026-12-28)
 - [Aroma demand: the monthly report, 2026-12-28](docs/handoff/14-records.md#aroma-demand-the-monthly-report-2026-12-28)
+- [The sales kit: a pilot offer and a sample store, 2026-12-28](docs/handoff/14-records.md#the-sales-kit-a-pilot-offer-and-a-sample-store-2026-12-28)

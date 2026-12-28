@@ -102,5 +102,5 @@ function main() {
   console.log(`wrote ${path.relative(ROOT, OUT)}: ${ROWS.length} batches`);
 }
 
-module.exports = { build, ROWS, STORE, OUT };
+module.exports = { build, reading, ROWS, STORE, OUT };
 if (require.main === module) main();

@@ -1,0 +1,556 @@
+{
+ "example": true,
+ "store": "Sample Store (made up)",
+ "minimum": 10,
+ "nextWeekOn": "2027-01-04",
+ "weeks": [
+  {
+   "week": "2026-11-02",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  },
+  {
+   "week": "2026-11-09",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  },
+  {
+   "week": "2026-11-16",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  },
+  {
+   "week": "2026-11-23",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  },
+  {
+   "week": "2026-11-30",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  },
+  {
+   "week": "2026-12-07",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  },
+  {
+   "week": "2026-12-14",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  },
+  {
+   "week": "2026-12-21",
+   "enough": true,
+   "shoppers": 100,
+   "mix": {
+    "citrus": 40,
+    "earthy": 20,
+    "spice": 20,
+    "pine": 10,
+    "floral": 5,
+    "herbal": 5
+   }
+  }
+ ],
+ "products": [
+  {
+   "product_id": "S-F01",
+   "name": "Sample Flower 1",
+   "brand": "Sample Brand",
+   "matched": 60,
+   "close": 30,
+   "related": 30
+  },
+  {
+   "product_id": "S-V02",
+   "name": "Sample Vape 2",
+   "brand": "Sample Brand",
+   "matched": 60,
+   "close": 30,
+   "related": 30
+  },
+  {
+   "product_id": "S-F04",
+   "name": "Sample Flower 4",
+   "brand": "Sample Brand",
+   "matched": 50,
+   "close": 25,
+   "related": 25
+  },
+  {
+   "product_id": "S-F09",
+   "name": "Sample Flower 9",
+   "brand": "Sample Brand",
+   "matched": 50,
+   "close": 25,
+   "related": 25
+  },
+  {
+   "product_id": "S-C01",
+   "name": "Sample Concentrate 1",
+   "brand": "Sample Brand",
+   "matched": 50,
+   "close": 25,
+   "related": 25
+  },
+  {
+   "product_id": "S-F02",
+   "name": "Sample Flower 2",
+   "brand": "Sample Brand",
+   "matched": 40,
+   "close": 20,
+   "related": 20
+  },
+  {
+   "product_id": "S-P02",
+   "name": "Sample Pre-roll 2",
+   "brand": "Sample Brand",
+   "matched": 40,
+   "close": 20,
+   "related": 20
+  },
+  {
+   "product_id": "S-F07",
+   "name": "Sample Flower 7",
+   "brand": "Sample Brand",
+   "matched": 30,
+   "close": 15,
+   "related": 15
+  },
+  {
+   "product_id": "S-P01",
+   "name": "Sample Pre-roll 1",
+   "brand": "Sample Brand",
+   "matched": 20,
+   "close": 10,
+   "related": 10
+  },
+  {
+   "product_id": "S-V01",
+   "name": "Sample Vape 1",
+   "brand": "Sample Brand",
+   "matched": 20,
+   "close": 10,
+   "related": 10
+  }
+ ],
+ "menu": {
+  "inStock": 12,
+  "panels": [
+   {
+    "caryophyllene": 0.644,
+    "limonene": 0.485,
+    "humulene": 0.203,
+    "myrcene": 0.164,
+    "nerolidol": 0.144,
+    "linalool": 0.112,
+    "bisabolol": 0.093,
+    "fenchol": 0.066,
+    "pinene_b": 0.062,
+    "pinene_a": 0.035,
+    "camphene": 0,
+    "farnesene": 0,
+    "ocimene": 0,
+    "terpinolene": 0,
+    "terpineol": 0
+   },
+   {
+    "limonene": 0.683,
+    "caryophyllene": 0.51,
+    "farnesene": 0.49,
+    "linalool": 0.363,
+    "fenchol": 0.142,
+    "humulene": 0.134,
+    "pinene_b": 0.085,
+    "pinene_a": 0.066,
+    "myrcene": 0.055,
+    "nerolidol": 0.045,
+    "ocimene": 0.027,
+    "camphene": 0.019,
+    "terpinolene": 0.013
+   },
+   {
+    "myrcene": 0.406,
+    "caryophyllene": 0.34,
+    "limonene": 0.15,
+    "linalool": 0.119,
+    "humulene": 0.105,
+    "pinene_b": 0.0387,
+    "bisabolol": 0.0378,
+    "terpineol": 0.0255,
+    "fenchol": 0.0246,
+    "nerolidol": 0.0203,
+    "camphene": 0,
+    "farnesene": 0,
+    "ocimene": 0,
+    "pinene_a": 0,
+    "terpinolene": 0
+   },
+   {
+    "limonene": 0.718,
+    "myrcene": 0.416,
+    "caryophyllene": 0.357,
+    "pinene_b": 0.12,
+    "humulene": 0.117,
+    "fenchol": 0.0973,
+    "linalool": 0.0843,
+    "pinene_a": 0.0833,
+    "terpineol": 0.0831,
+    "ocimene": 0.0676,
+    "bisabolol": 0.0649,
+    "camphene": 0.0204,
+    "nerolidol": 0.0195,
+    "terpinolene": 0,
+    "farnesene": 0
+   },
+   {
+    "myrcene": 0.893,
+    "caryophyllene": 0.304,
+    "pinene_a": 0.253,
+    "ocimene": 0.197,
+    "linalool": 0.168,
+    "limonene": 0.0946,
+    "humulene": 0.0763,
+    "pinene_b": 0.0568,
+    "bisabolol": 0.0519,
+    "nerolidol": 0.0402
+   },
+   {
+    "pinene_a": 0.0524,
+    "camphene": 0.00978,
+    "pinene_b": 0.0496,
+    "limonene": 0.222,
+    "terpinolene": 0.0203,
+    "linalool": 0.0603,
+    "caryophyllene": 0.295,
+    "humulene": 0.0954,
+    "nerolidol": 0.0838,
+    "bisabolol": 0.0729,
+    "terpineol": 0.0429,
+    "myrcene": 0.221,
+    "fenchol": 0.0517,
+    "ocimene": 0.0401
+   },
+   {
+    "caryophyllene": 0.265,
+    "limonene": 0.161,
+    "linalool": 0.149,
+    "terpineol": 0.112,
+    "fenchol": 0.0944,
+    "humulene": 0.086,
+    "myrcene": 0.0288,
+    "farnesene": 0.0235,
+    "pinene_b": 0.023,
+    "camphene": 0,
+    "ocimene": 0,
+    "bisabolol": 0,
+    "pinene_a": 0,
+    "terpinolene": 0,
+    "nerolidol": 0
+   },
+   {
+    "myrcene": 0.252,
+    "caryophyllene": 0.075,
+    "linalool": 0.065,
+    "nerolidol": 0.053,
+    "limonene": 0.036,
+    "pinene_a": 0.03,
+    "ocimene": 0.021,
+    "bisabolol": 0,
+    "humulene": 0,
+    "pinene_b": 0,
+    "camphene": 0,
+    "farnesene": 0,
+    "fenchol": 0,
+    "terpinolene": 0,
+    "terpineol": 0
+   },
+   {
+    "caryophyllene": 2.27,
+    "limonene": 2.11,
+    "myrcene": 1.7,
+    "humulene": 0.861,
+    "pinene_a": 0.41,
+    "pinene_b": 0.314,
+    "ocimene": 0.251,
+    "linalool": 0.238,
+    "bisabolol": 0.185,
+    "terpineol": 0.148,
+    "fenchol": 0.131,
+    "camphene": 0.0386,
+    "terpinolene": 0.0261,
+    "farnesene": 0,
+    "nerolidol": 0
+   },
+   {
+    "limonene": 0.79,
+    "caryophyllene": 0.657,
+    "myrcene": 0.481,
+    "linalool": 0.317,
+    "bisabolol": 0.203,
+    "fenchol": 0.174,
+    "pinene_b": 0.16,
+    "humulene": 0.14,
+    "nerolidol": 0.11,
+    "terpineol": 0.101,
+    "pinene_a": 0.0919,
+    "farnesene": 0.0789,
+    "terpinolene": 0.0735,
+    "camphene": 0.0641,
+    "ocimene": 0.058
+   },
+   {
+    "caryophyllene": 0.864,
+    "limonene": 0.435,
+    "linalool": 0.36,
+    "humulene": 0.259,
+    "bisabolol": 0.237,
+    "fenchol": 0.164,
+    "terpineol": 0.137,
+    "pinene_b": 0.137,
+    "pinene_a": 0.111,
+    "nerolidol": 0.0749,
+    "myrcene": 0.0592,
+    "terpinolene": 0.0317,
+    "farnesene": 0.0207,
+    "camphene": 0,
+    "ocimene": 0
+   }
+  ]
+ },
+ "month": {
+  "month": "2026-11",
+  "nextOn": "2027-01-04",
+  "weeks": [
+   {
+    "week": "2026-11-02",
+    "enough": true,
+    "shoppers": 100
+   },
+   {
+    "week": "2026-11-09",
+    "enough": true,
+    "shoppers": 100
+   },
+   {
+    "week": "2026-11-16",
+    "enough": true,
+    "shoppers": 100
+   },
+   {
+    "week": "2026-11-23",
+    "enough": true,
+    "shoppers": 100
+   },
+   {
+    "week": "2026-11-30",
+    "enough": true,
+    "shoppers": 100
+   }
+  ],
+  "enough": true,
+  "counts": 500,
+  "busiest": 100,
+  "mix": {
+   "citrus": 40,
+   "earthy": 20,
+   "spice": 20,
+   "pine": 10,
+   "floral": 5,
+   "herbal": 5
+  },
+  "top": [
+   {
+    "product_id": "S-F08",
+    "name": "Sample Flower 8",
+    "brand": "Sample Brand",
+    "inStock": false,
+    "matched": 350,
+    "exact": true
+   },
+   {
+    "product_id": "S-F01",
+    "name": "Sample Flower 1",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 300,
+    "exact": true
+   },
+   {
+    "product_id": "S-V02",
+    "name": "Sample Vape 2",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 300,
+    "exact": true
+   },
+   {
+    "product_id": "S-F04",
+    "name": "Sample Flower 4",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 250,
+    "exact": true
+   },
+   {
+    "product_id": "S-F09",
+    "name": "Sample Flower 9",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 250,
+    "exact": true
+   },
+   {
+    "product_id": "S-C01",
+    "name": "Sample Concentrate 1",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 250,
+    "exact": true
+   },
+   {
+    "product_id": "S-F02",
+    "name": "Sample Flower 2",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 200,
+    "exact": true
+   },
+   {
+    "product_id": "S-P02",
+    "name": "Sample Pre-roll 2",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 200,
+    "exact": true
+   },
+   {
+    "product_id": "S-F07",
+    "name": "Sample Flower 7",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 150,
+    "exact": true
+   },
+   {
+    "product_id": "S-P01",
+    "name": "Sample Pre-roll 1",
+    "brand": "Sample Brand",
+    "inStock": true,
+    "matched": 100,
+    "exact": true
+   }
+  ],
+  "few": {
+   "judged": 11,
+   "found": 2,
+   "products": [
+    {
+     "product_id": "S-F06",
+     "name": "Sample Flower 6",
+     "brand": "Sample Brand",
+     "atMost": 45,
+     "exact": false
+    },
+    {
+     "product_id": "S-V01",
+     "name": "Sample Vape 1",
+     "brand": "Sample Brand",
+     "atMost": 100,
+     "exact": true
+    }
+   ]
+  }
+ },
+ "votes": [
+  {
+   "week": "2026-11-02",
+   "votes": 20
+  },
+  {
+   "week": "2026-11-09",
+   "votes": 20
+  },
+  {
+   "week": "2026-11-16",
+   "votes": 20
+  },
+  {
+   "week": "2026-11-23",
+   "votes": 20
+  },
+  {
+   "week": "2026-11-30",
+   "votes": 20
+  },
+  {
+   "week": "2026-12-07",
+   "votes": 20
+  },
+  {
+   "week": "2026-12-14",
+   "votes": 20
+  },
+  {
+   "week": "2026-12-21",
+   "votes": 20
+  }
+ ]
+}

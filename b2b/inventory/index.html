@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/css/agegate.1249e052.css">
 <link rel="stylesheet" href="/css/world.6d65c67b.css">
 <link rel="stylesheet" href="/css/b2b-demand.ee0e505a.css">
+<link rel="stylesheet" href="/css/b2b-sample.63a8abb4.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -28,6 +29,7 @@
     <p id="stockKeyNote" class="demand-note">It starts with nsk_. This page does not keep it.</p>
     <label for="stockFile"><span>Inventory file (CSV)</span><input id="stockFile" type="file" accept=".csv,text/csv" required aria-describedby="stockFileNote"></label>
     <p id="stockFileNote" class="demand-note">Columns: product_name, strain, batch, lab_report_link, in_stock, quantity. Leave out sales and customer columns. <a href="sample-inventory.csv" download>Download a sample CSV</a></p>
+    <p id="stockSample" hidden>Today&rsquo;s file from the sample store&rsquo;s register: 16 rows, made up. <a href="/b2b/sample/inventory.csv" download="sample-store-inventory.csv">Download it</a> to see what a store sends.</p>
     <button id="stockCheck" class="button button-primary" type="submit">Check the file</button>
   </form>
   <p id="stockMessage" class="demand-message" role="alert" hidden></p>
@@ -40,7 +42,8 @@
     <div id="stockUnused"></div>
   </section>
 </main>
-<script src="/js/b2b-inventory.99d5ed8a.js" defer></script>
+<script src="/js/b2b-sample.fb547a00.js" defer></script>
+<script src="/js/b2b-inventory.d1bd9a43.js" defer></script>
 <script src="/js/agegate.47a7d3ff.js" defer></script>
 </body>
 </html>
