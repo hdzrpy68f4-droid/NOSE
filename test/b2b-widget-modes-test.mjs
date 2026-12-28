@@ -33,7 +33,7 @@
  *   [7] the opened discreet panel's rows equal the inline widget's, and equal
  *       js/b2b-rank's; the vote ignores size and display
  *   [8] every mode x look x size x width renders, without error, without
- *       sideways scroll, every profile a canvas, compact within its budget
+ *       sideways scroll, every profile the bar, compact within its budget
  *   [9] a dark page: text passes, the equalizer is drawn, the status colours stay
  * Keep the output under 64KB: scripts/gates.sh reads it through a here-string, which stalls on Windows past a pipe's size.
  * Aroma and flavor only. Needs Playwright with Chromium and Firefox (WebKit is
@@ -351,6 +351,16 @@ function installHelpers() {
   const host = i => document.querySelectorAll('nose-matches')[i];
   const root = i => host(i).shadowRoot;
   const visible = el => el.getClientRects().length > 0;
+  /* The two styles renderBar() (js/aroma-bar) sets, and nothing like them: a track's colour,
+     one of NOSE's six, and a level's height as a percentage. */
+  const barStyle = el => {
+    const text = el.getAttribute('style');
+    if (el.className === 'profile-level') return /^height: \d{1,3}(?:\.\d{1,2})?%;$/.test(text);
+    return el.className === 'profile-track' && Object.values(window.NoseBar.FAMILIES).some(f => {
+      const rgb = [1, 3, 5].map(n => parseInt(f.color.slice(n, n + 2), 16)).join(', ');
+      return text === `color: rgb(${rgb});`;
+    });
+  };
   window.__t = {
     host, root, parse, bgOf,
     ground: i => bgOf(host(i)),
@@ -367,22 +377,16 @@ function installHelpers() {
       }
       return out;
     },
-    canvases(i) {
-      const out = { count: 0, nonblank: 0, colours: {} };
-      for (const cv of root(i).querySelectorAll('canvas.nm-eq')) {
-        if (!visible(cv)) continue;
+    /* The bars on screen: drawn holds those with six levels, at least one of them lit;
+       colours counts each lit level's painted colour. */
+    bars(i) {
+      const out = { count: 0, drawn: 0, colours: {} };
+      for (const bar of root(i).querySelectorAll('.profile-bar')) {
+        if (!visible(bar)) continue;
         out.count++;
-        const copy = document.createElement('canvas');
-        copy.width = cv.width; copy.height = cv.height;
-        const cx = copy.getContext('2d', { willReadFrequently: true });
-        cx.drawImage(cv, 0, 0);
-        const d = cx.getImageData(0, 0, cv.width, cv.height).data;
-        let drawn = 0;
-        for (let p = 0; p < d.length; p += 4) {
-          if (d[p + 3] === 255) { drawn++; const k = d[p] + ',' + d[p + 1] + ',' + d[p + 2]; out.colours[k] = (out.colours[k] || 0) + 1; }
-          else if (d[p + 3] > 0) drawn++;
-        }
-        if (drawn > 20) out.nonblank++;
+        const lit = [...bar.querySelectorAll('.profile-level')].filter(l => l.getBoundingClientRect().height > 0.5);
+        for (const l of lit) { const k = getComputedStyle(l).backgroundColor.replace(/^rgb\(|\)$|\s/g, ''); out.colours[k] = (out.colours[k] || 0) + 1; }
+        if (bar.querySelectorAll('.profile-level').length === 6 && lit.length) out.drawn++;
       }
       return out;
     },
@@ -403,7 +407,7 @@ function installHelpers() {
         return out;
       };
       return { sheets: r.adoptedStyleSheets.map(s => ({ text: [...s.cssRules].map(x => x.cssText).join('\n'), rules: flat(s.cssRules, []) })),
-               styleAttrs: r.querySelectorAll('[style]').length, styleEls: r.querySelectorAll('style').length,
+               styleAttrs: [...r.querySelectorAll('[style]')].filter(el => !barStyle(el)).length, styleEls: r.querySelectorAll('style').length,
                links: [...r.querySelectorAll('link')].map(l => l.getAttribute('href')), html: r.innerHTML };
     },
     computed(i, sel, props) {
@@ -499,7 +503,7 @@ const settle = (page, ms = 120) => page.evaluate(ms => new Promise(f => setTimeo
 const T = (page, fn, ...args) => page.evaluate(([f, a]) => window.__t[f](...a), [fn, args]);
 const drawn = page => page.waitForFunction(() => {
   const n = document.querySelectorAll('nose-matches').length;
-  for (let i = 0; i < n; i++) { const c = window.__t.canvases(i); if (c.count && c.nonblank < c.count) return false; }
+  for (let i = 0; i < n; i++) { const c = window.__t.bars(i); if (c.count && c.drawn < c.count) return false; }
   return true;
 });
 const openLauncher = (page, i) => page.locator('nose-matches').nth(i).locator('.nl-btn[aria-expanded]').click();
@@ -644,7 +648,7 @@ async function sheetsAreClean(c, g, what, markers, widgets) {
     for (const m of markers) if (s.sheets.some(x => x.text.includes(m)) || s.html.includes(m)) bad.push(`widget ${i}: carries ${m}`);
     if (s.links.some(h => h !== `${NOSE}/css/${F.css}`)) bad.push(`widget ${i}: links ${s.links}`);
   }
-  ck(g, `${what}: no style attribute or element in any widget, the per-instance sheets hold only the allowed properties with colour or px values, and no page string is in a sheet or the tree`, !bad.length, bad.join(' | '));
+  ck(g, `${what}: no style element in any widget and no style attribute but the bar's own heights and family colours, the per-instance sheets hold only the allowed properties with colour or px values, and no page string is in a sheet or the tree`, !bad.length, bad.join(' | '));
 }
 async function group2() {
   const g = 2;
@@ -750,7 +754,7 @@ async function group2() {
       for (const i of [0, 1, 2]) {
         st.colours.push(await colourState(c.page, i));
         st.bands.push(await T(c.page, 'bands', i));
-        st.families.push(familiesIn(await T(c.page, 'canvases', i)));
+        st.families.push(familiesIn(await T(c.page, 'bars', i)));
       }
       states.push(st);
       await finish(c, 2, `status colours, ${ground} ground, ${label} page`, 0);
@@ -769,7 +773,7 @@ async function group2() {
 
 /* ======================================================================= 3 */
 const INH_CSS = 'body{font-family:"Courier New",monospace;color:#223344;font-size:19px;line-height:1.77;background:#fffbe6}';
-const familiesIn = canvases => FAMILY_KEYS.filter(k => canvases.colours[FAMILY_RGB[k]]);
+const familiesIn = bars => FAMILY_KEYS.filter(k => bars.colours[FAMILY_RGB[k]]);
 async function group3() {
   const g = 3;
   {
@@ -804,10 +808,10 @@ async function group3() {
         && Math.abs(parseFloat(nose.lineHeight) - 1.4 * parseFloat(nose.fontSize)) < 0.1, JSON.stringify(nose));
     ck(g, 'look="nose": both typefaces are requested, once each, and loaded; the page\'s font size is the only thing of the page\'s that reaches it',
       askedSorted(c).filter(k => k === 'font').length === 2 && nose.fontSize === host.size, JSON.stringify([askedSorted(c), nose.fontSize, host.size]));
-    const a = await T(c.page, 'canvases', 0), b = await T(c.page, 'canvases', 1);
+    const a = await T(c.page, 'bars', 0), b = await T(c.page, 'bars', 1);
     const fa = familiesIn(a), fb = familiesIn(b);
-    ck(g, `the family colours are the same in both looks: ${fa.length} of the six lit in each, each pixel exactly css/tokens' colour, the same ${fa.join(', ')}`,
-      fa.length >= 3 && same(fa, fb) && a.nonblank === a.count && b.nonblank === b.count, JSON.stringify([fa, fb, a.count, b.count]));
+    ck(g, `the family colours are the same in both looks: ${fa.length} of the six lit in each, each level exactly css/tokens' colour, the same ${fa.join(', ')}`,
+      fa.length >= 3 && same(fa, fb) && a.drawn === a.count && b.drawn === b.count, JSON.stringify([fa, fb, a.count, b.count]));
     const bn = Object.fromEntries(await T(c.page, 'bands', 0)), bv = Object.fromEntries(await T(c.page, 'bands', 1));
     const common = Object.keys(bn).filter(k => k in bv);
     ck(g, `the band colours are the same in both looks, and the widget stylesheet's own: ${common.length} bands occur in both (${common.join(', ')})`,
@@ -976,11 +980,11 @@ async function group6() {
     const shown = await page.evaluate(() => {
       const r = window.__t.root(0), link = r.querySelector('link[rel="stylesheet"]');
       const rows = [...r.querySelectorAll('li.nm-card')].filter(li => li.getClientRects().length);
-      return { rows: rows.length, canvases: rows.filter(li => li.querySelector('canvas.nm-eq')).length, compact: r.querySelector('.nm').classList.contains('nm-compact'), native: r.querySelector('.nm').classList.contains('nm-native'),
+      return { rows: rows.length, bars: rows.filter(li => li.querySelector('.nm-mini > .profile-bar')).length, compact: r.querySelector('.nm').classList.contains('nm-compact'), native: r.querySelector('.nm').classList.contains('nm-native'),
                integrity: link && link.integrity, cross: link && link.crossOrigin };
     });
-    ck(g, 'release, native compact: three rows drawn, each a canvas.nm-eq, the compact native view, its stylesheet checked by the hash the release names',
-      shown.rows === 3 && shown.canvases === 3 && shown.compact && shown.native && shown.integrity === RELEASE.sri.css && shown.cross === 'anonymous', JSON.stringify(shown));
+    ck(g, 'release, native compact: three rows drawn, each with its bar, the compact native view, its stylesheet checked by the hash the release names',
+      shown.rows === 3 && shown.bars === 3 && shown.compact && shown.native && shown.integrity === RELEASE.sri.css && shown.cross === 'anonymous', JSON.stringify(shown));
     await finish(c, g, 'release, native compact', 0);
   }
   {
@@ -1065,16 +1069,16 @@ async function group8() {
       const profiles = [...r.querySelectorAll('.nm-bar, .nm-mini')];
       return { cards: r.querySelectorAll('li.nm-card').length, vote: !!r.querySelector('.nm-vote'), buttons: r.querySelectorAll('.nm-vote button').length,
                scroll: document.documentElement.scrollWidth, inner: window.innerWidth, profiles: profiles.length,
-               canvases: profiles.filter(p => p.querySelector('canvas.nm-eq')).length, fallbacks: r.querySelectorAll('.profile-bar').length,
+               bars: profiles.filter(p => p.querySelector(':scope > .profile-bar')).length, canvases: r.querySelectorAll('canvas').length,
                height: h.getBoundingClientRect().height, shownRows: [...r.querySelectorAll('li.nm-card')].filter(li => li.getClientRects().length).length };
     });
-    const px = await T(page, 'canvases', 0);
+    const px = await T(page, 'bars', 0);
     ck(g, `${label}: renders ${mode === 'vote' ? 'the question and its two buttons' : `${m.cards} cards`}`,
       mode === 'vote' ? m.vote && m.buttons === 2 : m.cards >= 3, JSON.stringify(m));
     ck(g, `${label}: the page does not scroll sideways (${m.scroll} <= ${m.inner})`, m.scroll <= m.inner, JSON.stringify(m));
     if (mode !== 'vote') {
-      ck(g, `${label}: every one of ${m.profiles} profiles is a canvas.nm-eq equalizer, none a fallback bar, and the ${px.count} drawn on screen are not blank`,
-        m.profiles >= 3 && m.canvases === m.profiles && !m.fallbacks && px.count >= 1 && px.nonblank === px.count, JSON.stringify([m, px.count, px.nonblank]));
+      ck(g, `${label}: every one of ${m.profiles} profiles is js/aroma-bar's bar, none a canvas, and the ${px.count} on screen are drawn`,
+        m.profiles >= 3 && m.bars === m.profiles && !m.canvases && px.count >= 1 && px.drawn === px.count, JSON.stringify([m, px.count, px.drawn]));
     }
     if (size === 'compact') {
       /* On a phone the row has no spare width for the test date (2026-12-22), so it takes a line of its own: 300 until then, 345 since. Native takes the page's font, and a wide one (Linux's, Verdana) stood at about 300 before it. */
@@ -1092,7 +1096,7 @@ async function group8() {
     }
     await finish(c, g, label, 0);
   }
-  /* the documented fallback where no canvas can be drawn: the bar, labelled, in every row */
+  /* a browser that refuses canvas: the bar needs none */
   {
     const c = await open('g8 no canvas', { widgets: [RAIL(NATIVE), RAIL({ size: 'full' })] }, { noCanvas: true });
     const { page } = c;
@@ -1101,7 +1105,7 @@ async function group8() {
       const r = window.__t.root(i);
       return { cards: r.querySelectorAll('li.nm-card:not([hidden])').length, bars: r.querySelectorAll('.profile-bar').length, labelled: [...r.querySelectorAll('.profile-bar, [role="img"]')].every(b => (b.getAttribute('aria-label') || b.closest('[role="img"]')) !== null) };
     }));
-    ck(g, 'where no canvas can be drawn: every scored row shows the documented bar instead (compact and full alike), and the page is whole',
+    ck(g, 'where no canvas can be drawn: every scored row shows its bar all the same (compact and full alike), and the page is whole',
       m.every(x => x.cards >= 3 && x.bars >= 3 && x.labelled), JSON.stringify(m));
     await finish(c, g, 'no canvas', 0);
   }
@@ -1119,9 +1123,9 @@ async function group9() {
   for (const i of [0, 1, 2]) all.push(...await T(page, 'pairs', i));
   ck(g, `native on a dark page (#eeeeee on #101010, ${ratio(rgbOf('#eeeeee'), rgbOf('#101010')).toFixed(1)}): all ${all.length} text pairs in three widgets pass AA by the test's own ratio, and no colour had to be adjusted`,
     all.length > 10 && !failingPairs(all).length && !c.warnings.length, failingPairs(all).join(' | ') + JSON.stringify(c.warnings));
-  const px = [await T(page, 'canvases', 0), await T(page, 'canvases', 1)];
-  ck(g, `native on a dark page: the equalizer is drawn - ${px[0].count} compact and ${px[1].count} full canvases on screen, none blank, family colours present`,
-    px.every(p => p.count >= 3 && p.nonblank === p.count && familiesIn(p).length >= 3), JSON.stringify(px.map(p => [p.count, p.nonblank, familiesIn(p)])));
+  const px = [await T(page, 'bars', 0), await T(page, 'bars', 1)];
+  ck(g, `native on a dark page: the equalizer is drawn - ${px[0].count} compact and ${px[1].count} full bars on screen, every one drawn, family colours present`,
+    px.every(p => p.count >= 3 && p.drawn === p.count && familiesIn(p).length >= 3), JSON.stringify(px.map(p => [p.count, p.drawn, familiesIn(p)])));
   const native = Object.fromEntries([...await T(page, 'bands', 0), ...await T(page, 'bands', 1)]), nose = Object.fromEntries(await T(page, 'bands', 3));
   const common = Object.keys(native).filter(k => k in nose);
   const distinct = new Set(Object.values(native)).size === Object.keys(native).length;

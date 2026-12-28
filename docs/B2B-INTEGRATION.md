@@ -106,7 +106,8 @@ two fonts (Fraunces and Hanken Grotesk) it fetches itself, each checked by its
 hash and sent with no cookie and no referrer, so they come under `connect-src`,
 not `font-src`; leave that path out and the widget shows Georgia and your
 visitor's system sans-serif instead. Their names are the widget's own, so your
-page's text never takes them. The profile in each card is drawn on a canvas.
+page's text never takes them. The profile in each card is drawn with plain elements, no
+canvas (releases 4 to 9 drew it on one).
 
 - **The fonts path in `connect-src` is needed only for `look="nose"`.** With
   `look="native"` the widget fetches no font, so you may leave it out.
@@ -299,8 +300,9 @@ curl -sS -X POST https://nose-app.com/.netlify/functions/b2b-catalog \
 - NOSE then reads each listed batch's lab report once. A batch's card shows
   only what its own report says, never a guess from a strain name. A card with
   a match also shows the day the report says the batch was tested, "Test date
-  unknown" when NOSE cannot read one, and "fresh" beside a recent test date.
-  An older one has its date and no label (in releases published after 2026-12-22). Age never changes a match.
+  unknown" when NOSE cannot read one, and a bold green "Fresh" beside a test
+  date fewer than 120 days ago. An older one has its date and no label (from
+  release 10). Age never changes a match.
 
 ## If nothing shows
 

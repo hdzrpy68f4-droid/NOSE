@@ -3495,3 +3495,27 @@ changed.
 - **A menu open for more than ten minutes is read again at "Next shopper"**; if that fails the old one stays, with the time it was read on screen.
 - Its words suit both variants: aroma, never flavor, no buying words. The gate checks this.
 - Pictures: `docs/design/budtender-mode/`. The gate ran in Chromium here; WebKit and Firefox run on GitHub. **Not covered**: the function on Netlify, a real store's menu, a real phone.
+
+### Release 10, prepared and not published, 2026-12-28
+
+The owner asked for the widget to show what nose-app.com shows: the Fresh tag and the new equalizer bars. The newest published release is 9, from `39db45e`.
+
+- **The bars.** `profile()` in `js/b2b-widget` draws every card with `renderBar()`, full and compact; the canvas desk is gone from the widget, with its fallback and its clean-up. `profileLabel()` in `js/aroma-bar`, which only the widget called, is gone too. The levels are 56px high on a full card and 28px on a compact row, whose names are read aloud only. They hold still, as before. In a high-contrast mode they keep their colours (`forced-color-adjust`), which plain backgrounds would not.
+- **The Fresh tag** was already in the widget (13-records, "The test date and fresh reports", 2026-12-22) and in no release. Nothing about it changed here.
+- **Scores do not move.** `js/match-math` is byte for byte release 9's (`65bb9941`). `rank()`'s new `score` option is not passed by the widget. The gates check labels, numbers and order against `js/b2b-rank`.
+- **Style attributes.** `renderBar()` sets a height and a colour through the CSSOM, which a store's `style-src` does not block. `b2b-widget-modes-test` refused every style attribute in the widget; it now lets by those two exact forms, a percentage height on a level and one of the six family colours on a track, and nothing else.
+- **What else release 10 carries**, on `main` since release 9: the test date on each card; `nose:shown`, `nose:opened` and `nose:product-click` for a store's own analytics; and `demand="on"`, which is off unless a store writes it. No store should write it before open.md, "Aroma demand", is done.
+- **Height**: a full card is 5 to 6px shorter at 390px; a compact list is the same.
+- Pictures: `docs/design/widget-release-10/`, the release built from this tree, drawn at iPhone 13 size in Chromium with the demo's made-up store. Its test dates were moved 110 days later for the pictures, so that some are recent.
+
+**To publish, at the owner's word**, in the Codespace, once this is on `main`:
+
+1. `git checkout main && git pull && npm ci`
+2. `node scripts/b2b-release.js --dry-run` - it must say release 10
+3. `node scripts/b2b-release.js`
+4. `git add docs/B2B-RELEASES.md && git commit -m "b2b: release 10" && git push`
+5. `node scripts/b2b-release-check.js --site https://nose-app.com`
+
+Publishing changes no store's page: each keeps the release its tag names until the store changes the tag. A Florida store needs a new compliance kit first. The two hashes are not written here, because a release's script names its commit: they exist once that commit is on `main`.
+
+**Not covered**: a real phone; Safari and Firefox outside CI.
