@@ -268,6 +268,10 @@ gate 'b2b widget'     'b2b-widget clean'         '^b2b-widget clean$' \
 # A store's aroma demand page, and the widget's question that feeds it.
 gate 'b2b demand page' 'b2b-demand-page clean' '^b2b-demand-page clean$' \
   node test/b2b-demand-page-test.mjs
+# Budtender mode: the questions, the picker, the ranking, and that nothing about a
+# shopper is stored or sent.
+gate 'b2b counter'    'b2b-counter clean'        '^b2b-counter clean$' \
+  node test/b2b-counter-test.mjs
 # The native look, the compact size and the discreet launcher: contrast, tokens, keyboard, no request before opening, a pinned release, the matrix.
 gate 'b2b widget modes' 'b2b-widget-modes clean' '^b2b-widget-modes clean$' \
   node test/b2b-widget-modes-test.mjs

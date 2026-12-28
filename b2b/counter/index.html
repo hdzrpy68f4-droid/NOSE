@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1410">
+<meta name="robots" content="noindex, nofollow">
+<title>Budtender mode — NOSE</title>
+<meta name="description" content="For dispensary staff: ask a shopper which aromas they like and see the closest products on your menu.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/tokens.a99f0132.css">
+<link rel="stylesheet" href="/css/agegate.1249e052.css">
+<link rel="stylesheet" href="/css/world.6d65c67b.css">
+<link rel="stylesheet" href="/css/aroma-picks.019c15fa.css">
+<link rel="stylesheet" href="/css/b2b-counter.b4d149cf.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<main id="main" class="wrap counter" tabindex="-1">
+  <section id="counterOpen" aria-labelledby="counterTitle">
+    <h1 id="counterTitle">Budtender mode</h1>
+    <p>Ask a shopper which aromas they like, and see the closest products on your menu.</p>
+    <form id="counterForm" class="counter-form">
+      <label for="counterKey"><span>Your dispensary's public key</span><input id="counterKey" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-describedby="counterKeyNote"></label>
+      <p id="counterKeyNote" class="counter-note">It starts with npk_. Once your menu is open, bookmark the page to skip this step.</p>
+      <button id="counterStart" class="button button-primary" type="submit">Open my menu</button>
+    </form>
+    <p id="counterMessage" class="counter-message" role="alert" hidden></p>
+    <p class="counter-demo"><a href="#demo">Try it with a made-up menu</a></p>
+  </section>
+
+  <section id="counterAsk" aria-labelledby="counterAskTitle" hidden>
+    <p class="counter-note" id="counterMenu"></p>
+    <h1 id="counterAskTitle" tabindex="-1">Which aromas do you like?</h1>
+    <div class="counter-choice" id="counterForms" role="group" aria-label="Product type"></div>
+    <div class="counter-choice counter-ways" role="group" aria-label="Way to answer">
+      <button type="button" id="counterByQuestion" aria-pressed="true">Three questions</button>
+      <button type="button" id="counterByPicker" aria-pressed="false">Pick aromas</button>
+    </div>
+    <div id="counterQuestions"></div>
+    <div id="counterPicker" hidden>
+      <p class="counter-note">Choose up to three.</p>
+      <div id="counterPickBar" aria-hidden="true"></div>
+      <div class="starter-keys" id="counterKeys" role="group" aria-label="Aroma families"></div>
+    </div>
+    <p class="counter-limit" id="counterLimit" role="status"></p>
+    <div class="counter-actions">
+      <button class="button button-primary" id="counterShow" type="button" disabled>Show matches</button>
+    </div>
+  </section>
+
+  <section id="counterResults" aria-labelledby="counterResultsTitle" hidden>
+    <p class="counter-note" id="counterPicked"></p>
+    <h1 id="counterResultsTitle" tabindex="-1">Closest on the menu</h1>
+    <p id="counterNone" hidden></p>
+    <ol class="counter-list" id="counterList"></ol>
+    <button class="button button-secondary" id="counterMore" type="button">Show more</button>
+    <details class="counter-out" id="counterOut" hidden><summary></summary><ul></ul></details>
+    <p class="counter-note">Scores compare aroma families on each batch's lab report. Whether a close match smells alike is still being tested.</p>
+    <div class="counter-actions">
+      <button class="button button-primary" id="counterNext" type="button">Next shopper</button>
+      <button class="button button-secondary" id="counterChange" type="button">Change answers</button>
+    </div>
+  </section>
+</main>
+<script src="/js/match-math.65bb9941.js" defer></script>
+<script src="/js/aroma-bar.d2c038d4.js" defer></script>
+<script src="/js/aroma-picks.2b807efd.js" defer></script>
+<script src="/js/b2b-rank.f8b91d18.js" defer></script>
+<script src="/js/b2b-counter.6fbf403c.js" defer></script>
+<script src="/js/agegate.47a7d3ff.js" defer></script>
+</body>
+</html>
