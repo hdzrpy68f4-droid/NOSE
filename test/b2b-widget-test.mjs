@@ -487,21 +487,18 @@ const readCards = page => page.evaluate(() => [...document.querySelector('nose-m
   return { name: t('.nm-name'), href: q('.nm-name a') ? q('.nm-name a').getAttribute('href') : null, brand: t('.nm-brand'),
            match: t('.nm-match [aria-hidden="true"]'), sr: t('.nm-match .nm-sr'), band: q('.nm-match') ? q('.nm-match').dataset.band : null,
            nopanel: t('.nm-nopanel'), tested: t('.nm-tested'), facts: [...card.querySelectorAll('.nm-facts span')].map(s => s.textContent),
-           bar: q('.nm-bar .profile-bar') ? [q('.profile-bar').getAttribute('aria-label'),
-                                [...card.querySelectorAll('.profile-level')].map(l => `${l.style.height} ${l.parentElement.style.color}`).join(', '),
-                                [...card.querySelectorAll('.profile-segment span')].map(s => s.textContent).join(' ')] : null };
+           bar: q('.nm-bar') ? [q('.nm-bar').getAttribute('aria-label'), !!q('.nm-bar canvas.nm-eq'),
+                                [...card.querySelectorAll('.nm-channels li')].map(li => li.textContent).join(' ')] : null };
 }));
-/* Each batch's bar as the card should hold it, since 2026-12-28: renderBar()'s own, made in
-   the same page from window.NoseBar - what it says aloud, its six levels' heights and
-   colours, and the six names. */
+/* Each batch's desk as the card should hold it, since 2026-11-18: the words renderBar()'s
+   own bar says aloud, made in the same page from window.NoseBar, a canvas, and the six names. */
 const drawBars = (page, list) => page.evaluate(list => list.map(terps => {
   if (!terps) return null;
   const d = document.createElement('div');
   window.NoseBar.renderBar(d, terps);
-  return [d.firstChild.getAttribute('aria-label'),
-          [...d.querySelectorAll('.profile-level')].map(l => `${l.style.height} ${l.parentElement.style.color}`).join(', '), 'Citrus Earthy Spice Pine Floral Herbal'];
+  return [d.firstChild.getAttribute('aria-label'), true, 'Citrus Earthy Spice Pine Floral Herbal'];
 }), list);
-const barsOk = page => page.evaluate(prefix => [...document.querySelector('nose-matches').shadowRoot.querySelectorAll('.nm-bar > .profile-bar')]
+const barsOk = page => page.evaluate(prefix => [...document.querySelector('nose-matches').shadowRoot.querySelectorAll('.nm-bar')]
   .map(b => b.getAttribute('role') === 'img' && b.getAttribute('aria-label').startsWith(prefix) && b.getAttribute('aria-label').length > prefix.length),
   S.SHOWN_FROM_OTHER_FILES.barPrefix);
 /* The focused element, through shadow roots, named as stops() names it - or
@@ -765,17 +762,17 @@ try {
     check('rail: no card and no line calls a report old', !/older report|\bold\b/i.test(words));
     check('rail: at most twelve cards, the palate built from this category\'s purchases only - suggestions across forms stay off',
       cards.length === 12 && want.palate.basis.used.every(u => u.batch.category === 'flower') && want.palate.basis.used.length === 3);
-    check('rail: every profile is js/aroma-bar\'s bar, as nose-app.com draws it: six levels of that batch\'s heights in the family colours, the six names, the same words aloud', same(cards.map(k => k.bar), bars),
+    check('rail: every profile is js/aroma-bar\'s desk, a canvas with the six names under it, saying aloud what renderBar() says for that batch', same(cards.map(k => k.bar), bars),
       differs(cards.map(k => k.bar), bars));
     check('rail: each profile is role="img" with the profile in its aria-label', (await barsOk(page)).every(Boolean) && (await barsOk(page)).length === 12);
     const styled = await page.evaluate(() => {
       const r = document.querySelector('nose-matches').shadowRoot;
       const link = r.querySelector('link[rel="stylesheet"]');
       return [link && link.getAttribute('href'), getComputedStyle(r.querySelector('.nm-card')).borderTopLeftRadius,
-              getComputedStyle(r.querySelector('.profile-track')).height, r.querySelector('.nm').hidden,
-              [...r.querySelectorAll('.nm-bar')].every(b => [...b.querySelectorAll('.profile-level')].some(l => l.getBoundingClientRect().height > 5))];
+              getComputedStyle(r.querySelector('.nm-eq')).height, r.querySelector('.nm').hidden,
+              r.querySelector('.nm-eq').width > 0];
     });
-    check('rail: styled by its own stylesheet, linked in its shadow root from NOSE under the store\'s style-src; each bar drawn, 56px tall',
+    check('rail: styled by its own stylesheet, linked in its shadow root from NOSE under the store\'s style-src; each desk drawn, 56px tall',
       same(styled, [`${NOSE}/css/${F.css}`, '12px', '56px', false, true]), JSON.stringify(styled));
     /* Since 2026-11-18: NOSE's two typefaces, under the widget's own names, and the two grounds. */
     const looks = await page.evaluate(async () => {
@@ -792,14 +789,14 @@ try {
     });
     check('rail: in NOSE\'s two typefaces, fetched under the widget\'s own names; cream by default, the forest field with cream text under theme="dark"',
       same(looks, [true, true, true, 'rgb(244, 241, 234)', 'rgb(14, 20, 16)', 'rgb(244, 241, 234)']), JSON.stringify(looks));
-    /* The owner's word, 2026-11-18: the cards' profiles hold still, though this page does not ask for reduced motion. */
+    /* The owner's word, 2026-11-18: the cards' desks hold still, though this page does not ask for reduced motion. */
     const still = await page.evaluate(async () => {
-      const r = document.querySelector('nose-matches').shadowRoot;
-      const at = () => [...r.querySelectorAll('.profile-level')].map(l => l.getBoundingClientRect().height).join();
+      const c = document.querySelector('nose-matches').shadowRoot.querySelector('canvas.nm-eq');
+      const at = () => c.toDataURL();
       const a = at(); await new Promise(f => setTimeout(f, 700));
-      return [window.matchMedia('(prefers-reduced-motion: reduce)').matches, !r.querySelector('canvas'), a === at()];
+      return [window.matchMedia('(prefers-reduced-motion: reduce)').matches, a.length > 100, a === at()];
     });
-    check('rail: each card\'s bar holds still, with no reduced motion asked for, and the widget draws no canvas', same(still, [false, true, true]), JSON.stringify(still));
+    check('rail: each card\'s desk is drawn and holds still, with no reduced motion asked for', same(still, [false, true, true]), JSON.stringify(still));
     check('rail: each card links to the store\'s product page, and nothing in it adds to a cart',
       cards.every(k => k.href && k.href.startsWith('https://shop.example/p/'))
         && (await page.evaluate(() => document.querySelector('nose-matches').shadowRoot.querySelectorAll('.nm-card button, form, input').length)) === 0);
@@ -1046,13 +1043,13 @@ try {
     const cards = await readCards(page);
     check('release, rail: one tag, its integrity and crossorigin, under the guide\'s CSP - the same cards as the five files give, js/b2b-rank\'s',
       same(cards.map(({ bar, ...k }) => k), want.ranked.map(e => expectCard(S.default, e))), differs(cards.map(({ bar, ...k }) => k), want.ranked.map(e => expectCard(S.default, e))));
-    check('release, rail: every profile the bar renderBar() draws - the release\'s own copy of js/aroma-bar',
+    check('release, rail: every profile the desk, saying what renderBar() says - the release\'s own copy of js/aroma-bar',
       same(cards.map(k => k.bar), await drawBars(page, want.ranked.map(e => (e.unscored ? null : e.batch.terps)))));
     const styled = await page.evaluate(() => {
       const r = document.querySelector('nose-matches').shadowRoot;
       const link = r.querySelector('link[rel="stylesheet"]');
       return [link.getAttribute('href'), link.integrity, link.crossOrigin, link.referrerPolicy,
-              getComputedStyle(r.querySelector('.nm-card')).borderTopLeftRadius, getComputedStyle(r.querySelector('.profile-track')).height];
+              getComputedStyle(r.querySelector('.nm-card')).borderTopLeftRadius, getComputedStyle(r.querySelector('.nm-eq')).height];
     });
     check('release, rail: its stylesheet is the release\'s own, checked by the sha384 the release names, with no referrer - and applied',
       same(styled, [`${NOSE}${releases.releasePath(1, releases.CSS)}`, RELEASE.sri.css, 'anonymous', 'no-referrer', '12px', '56px']), JSON.stringify(styled));
@@ -1250,9 +1247,9 @@ check('one copy of the bar: only js/aroma-bar defines FAMILIES, FAMILY_ORDER, fa
   check('...the families and familyShares() moved there verbatim on 2026-10-08, five inks changed to css/tokens\' on 2026-10-15 (renderBar(), moved with them, is an equalizer since 2026-12-28)',
     from >= 0 && crypto.createHash('sha256').update(moved).digest('hex') === '292e3e491627b6d4454d6883509ab0dc78b810acda945d982100a64ed3c0c5ae');
 }
-check('...js/nose reads all four from window.NoseBar, and the widget draws with NoseBar.renderBar alone',
+check('...js/nose reads all four from window.NoseBar, and the widget draws with NoseBar.createDesk, NoseBar.renderBar where it cannot',
   /const \{ FAMILIES, FAMILY_ORDER, familyShares, renderBar \} = window\.NoseBar;/.test(SRC.nose)
-    && /BAR\.renderBar\(box, terps\);/.test(SRC.widget) && !/createDesk|canvas/.test(SRC.widget)
+    && /const desk = BAR\.createDesk\(canvas, true\);\n {4}if \(!desk\) \{ BAR\.renderBar\(box, terps\); return box; \}/.test(SRC.widget)
     && /const BAR = window\.NoseBar/.test(SRC.widget));
 for (const p of ['app.html', 'index.html']) {
   const s = fs.readFileSync(path.join(ROOT, p), 'utf8');

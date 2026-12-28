@@ -9,9 +9,9 @@
  * field with theme="dark", for a store page that is dark itself. DESIGN.md's
  * colours.
  *
- * Each card's profile is js/aroma-bar's bar (.profile-bar): six upright
- * levels with the family names under them, their heights and colours set by
- * that file, as on nose-app.com (css/world has the site's copy). Status colours mark the
+ * Each card's profile is js/aroma-bar's desk, drawn on .nm-eq with the six
+ * family names under it; the bar (.profile-bar, .profile-segment) is its
+ * fallback, its heights and colours set by that file. Status colours mark the
  * match band and are never an aroma colour. PARSER-HANDOFF s14, "The widget".
  */
 :host { display: block; }
@@ -153,16 +153,26 @@
 }
 .nm-facts span { display: block; }
 
-/* --- the bar, js/aroma-bar's --------------------------------------------- */
-/* takes back most of the card's gap, so the figures sit under the names */
-.nm-bar { margin-bottom: -4px; }
+/* --- the desk, js/aroma-bar's, and the names under it ------------------- */
+.nm-eq { display: block; width: 100%; height: 56px; }
+.nm-channels {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  /* the 4px below takes back most of the card's gap, so the figures sit under the names */
+  margin: 4px 0 -4px;
+  padding: 4px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--nm-line);
+}
+.nm-channels li { text-align: center; font-size: .5625em; letter-spacing: 0; color: var(--nm-muted); overflow: hidden; text-overflow: clip; white-space: nowrap; }
+
+/* --- the bar, js/aroma-bar's: the desk's fallback ---------------------- */
 .profile-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .profile-segment { display: grid; justify-items: center; gap: 4px; min-width: 0; }
-/* forced-color-adjust: a high-contrast mode would paint every level out */
-.profile-track { position: relative; width: 62%; max-width: 28px; height: 56px; forced-color-adjust: none; }
+.profile-track { position: relative; width: 62%; max-width: 28px; height: 56px; }
 .profile-track::before { content: ""; position: absolute; inset: 0; border-radius: 3px; background: currentColor; opacity: .13; }
 .profile-level { position: absolute; inset: auto 0 0; border-radius: 3px; background: currentColor; }
-.profile-segment span { max-width: 100%; overflow: hidden; font-size: .5625em; color: var(--nm-muted); white-space: nowrap; }
+.profile-segment span { font-size: .5625em; color: var(--nm-muted); white-space: nowrap; }
 
 /* --- the basis --------------------------------------------------------- */
 .nm-basis { margin-top: 4px; font-size: .875em; }
@@ -230,7 +240,7 @@
 .nm-native .nm-name a:focus-visible::after { outline: 2px solid currentColor; outline-offset: 2px; }
 .nm-native .nm-title { font-family: inherit; font-size: 1.125em; font-weight: 600; letter-spacing: 0; line-height: 1.3; }
 .nm-native .nm-method, .nm-native .nm-attribution { opacity: 1; }
-.nm-native .nm-brand, .nm-native .nm-nopanel, .nm-native .nm-tested, .nm-native .nm-facts, .nm-native .profile-segment span { color: inherit; }
+.nm-native .nm-brand, .nm-native .nm-nopanel, .nm-native .nm-tested, .nm-native .nm-facts, .nm-native .nm-channels li { color: inherit; }
 .nm-native .nm-facts { font: inherit; font-size: .75em; letter-spacing: 0; }
 .nm-native .nm-card { background: var(--nm-surface); color: inherit; border: 1px solid var(--nm-line); border-radius: var(--nm-radius); padding: var(--nm-gap); }
 .nm-native .nm-card:hover { border-color: currentColor; }
@@ -278,17 +288,18 @@
 /* native + compact: a tight list keeps its own line height, so a page's roomy body line-height cannot push it past its budget */
 .nm.nm-native.nm-compact { line-height: 1.3; }
 
-/* compact rows: words on the left, a small equalizer on the right (the full card's bar, 28px high) */
+/* compact rows: words on the left, a small equalizer on the right (the full card's desk, 28px high) */
 .nm-compact .nm-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, auto); column-gap: 8px; align-items: center; }
 .nm-compact .nm-card > .nm-head, .nm-compact .nm-card > .nm-match, .nm-compact .nm-card > .nm-nopanel { grid-column: 1; }
 .nm-compact .nm-card > .nm-aside { grid-column: 2; grid-row: 1 / span 2; }
-.nm-mini { width: 96px; }
+.nm-mini .nm-eq { display: block; width: 96px; height: 28px; }
 .nm-mini .profile-track { height: 28px; }
 .nm-mini .profile-segment span { display: none; }
 /* a phone narrower than 360px: the equalizer goes under the words */
 @media (max-width: 359px) {
   .nm-compact .nm-card { display: block; }
   .nm-compact .nm-aside { margin-top: 4px; }
+  .nm-mini .nm-eq { width: 100%; }
 }
 /* compact: the THC figure sits under the equalizer, at the right of the row; CBD is for the full card */
 .nm-compact .nm-facts.nm-thc { margin: 0; padding: 0; font-size: .6875em; letter-spacing: 0; white-space: nowrap; }

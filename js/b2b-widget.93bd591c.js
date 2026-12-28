@@ -74,8 +74,8 @@
  * It holds no maths and shows no words of its own: every number comes from
  * js/b2b-rank (and through it js/match-math), shown with shownScore() and
  * labelled with matchBand()'s own names; every profile is js/aroma-bar's
- * bar (renderBar(), the six upright levels nose-app.com draws, since
- * 2026-12-28); every word on the page is js/b2b-strings' or
+ * desk (createDesk(), the matcher's equalizer, since 2026-11-18; its bar,
+ * renderBar(), where a canvas cannot be drawn); every word on the page is js/b2b-strings' or
  * the store's catalog's. A batch without a terpene panel NOSE can read is
  * never scored, guessed or looked up by name: its card says so. Cards link
  * to the store's product page; nothing here adds to a cart. One console line,
@@ -99,7 +99,7 @@
 (function () {
   'use strict';
   const BAR = window.NoseBar, RANK = window.NoseRank, STRINGS = window.NoseStrings;
-  if (!BAR || typeof BAR.renderBar !== 'function' || !RANK || typeof RANK.rank !== 'function'
+  if (!BAR || typeof BAR.renderBar !== 'function' || typeof BAR.createDesk !== 'function' || !RANK || typeof RANK.rank !== 'function'
       || !STRINGS || !STRINGS.default || !STRINGS.florida) {
     throw new Error('<nose-matches> needs js/match-math, js/aroma-bar, js/b2b-rank and js/b2b-strings loaded before it');
   }
@@ -108,7 +108,7 @@
      and the stylesheet are. Read once, while the script runs. */
   const SCRIPT = document.currentScript && document.currentScript.src;
   const ORIGIN = SCRIPT ? new URL(SCRIPT).origin : null;
-  const STYLESHEET = '/css/b2b-widget.72b4b318.css';
+  const STYLESHEET = '/css/b2b-widget.43753978.css';
   /* null on NOSE's own site; a pinned release names its stylesheet's sha384 here. */
   const STYLESHEET_INTEGRITY = null;
   /* b2b-release: shadow module */
@@ -333,13 +333,47 @@
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
   }
+  /* A batch's profile on the desk, held still so it reads at a glance: each
+     family's share, full at 60%, the six names under it. The bar where a
+     canvas cannot be drawn. */
+  const DESKS = new WeakMap();   // canvas -> its desk, let go of when the card leaves the view
   const LINKS = new WeakMap();   // a card's product link -> what nose:product-click says of it
-  /* A batch's profile as js/aroma-bar's bar, the one nose-app.com draws: six
-     upright levels, one per family. A compact row's is small, its names left
-     to its aria-label (css/b2b-widget, .nm-mini). */
-  function profile(terps, compact) {
-    const box = node('div', compact ? 'nm-mini' : 'nm-bar');
-    BAR.renderBar(box, terps);
+  const dropDesks = view => view.querySelectorAll('canvas.nm-eq').forEach(c => { const d = DESKS.get(c); if (d) d.destroy(); });
+  function profile(terps) {
+    const box = node('div', 'nm-bar');
+    const canvas = node('canvas', 'nm-eq');
+    canvas.setAttribute('aria-hidden', 'true');
+    box.append(canvas);
+    const desk = BAR.createDesk(canvas, true);
+    if (!desk) { BAR.renderBar(box, terps); return box; }
+    DESKS.set(canvas, desk);
+    const shares = BAR.familyShares(terps);
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', BAR.profileLabel(shares));
+    const names = node('ol', 'nm-channels');
+    names.setAttribute('aria-hidden', 'true');
+    for (const k of BAR.FAMILY_ORDER) names.append(node('li', null, BAR.FAMILIES[k].label));
+    box.append(names);
+    desk.set(BAR.FAMILY_ORDER.map(k => shares[k]), 0.6);
+    return box;
+  }
+
+  /* size="compact": the same equalizer as the full card's - js/aroma-bar's
+     createDesk on a canvas.nm-eq, same role and label - small, to the right of the row's
+     words, and no family names under it. renderBar()'s bar is only the desk's own fallback
+     (where a canvas cannot be drawn), exactly as in the full card. */
+  function miniProfile(terps) {
+    const box = node('div', 'nm-mini');
+    const canvas = node('canvas', 'nm-eq');
+    canvas.setAttribute('aria-hidden', 'true');
+    box.append(canvas);
+    const desk = BAR.createDesk(canvas, true);
+    if (!desk) { BAR.renderBar(box, terps); return box; }
+    DESKS.set(canvas, desk);
+    const shares = BAR.familyShares(terps);
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', BAR.profileLabel(shares));
+    desk.set(BAR.FAMILY_ORDER.map(k => shares[k]), 0.6);
     return box;
   }
 
@@ -509,7 +543,7 @@
       seen.setAttribute('aria-hidden', 'true');
       match.append(seen, node('span', 'nm-sr', fill(S.matchAria, { label: entry.label, shown: entry.shown, place })));
       li.append(match);
-      (compact ? aside : li).append(profile(b.terps, compact));
+      if (compact) aside.append(miniProfile(b.terps)); else li.append(profile(b.terps));
     }
     if (compact) {
       const showCbd = isFigure(b.cbd_percent) && (b.cbd_percent >= CBD_SHOWN_AT || (isFigure(b.thc_percent) && b.cbd_percent > b.thc_percent));
@@ -918,7 +952,7 @@
       if (this._opened) document.addEventListener('keydown', this._onKey);
       this._schedule();
     }
-    disconnectedCallback() { LIVE.delete(this); document.removeEventListener('keydown', this._onKey); }
+    disconnectedCallback() { LIVE.delete(this); dropDesks(this._view); document.removeEventListener('keydown', this._onKey); }
     attributeChangedCallback() { this._schedule(); }
 
     /* size: compact is explicit; look="native" with no size is compact too;
@@ -978,6 +1012,7 @@
     }
 
     _show(content) {
+      dropDesks(this._view);
       if (!content) { this._view.replaceChildren(); return; }
       if (!this._style) {
         /* Linked on the first thing shown, so a widget that shows nothing
@@ -1081,6 +1116,7 @@
       document.removeEventListener('keydown', this._onKey);
       this._btn.setAttribute('aria-expanded', 'false');
       this._panel.hidden = true;
+      dropDesks(this._view);
       this._view.replaceChildren();
       if (returnFocus) this._btn.focus();
     }

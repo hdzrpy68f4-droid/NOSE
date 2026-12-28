@@ -106,8 +106,7 @@ two fonts (Fraunces and Hanken Grotesk) it fetches itself, each checked by its
 hash and sent with no cookie and no referrer, so they come under `connect-src`,
 not `font-src`; leave that path out and the widget shows Georgia and your
 visitor's system sans-serif instead. Their names are the widget's own, so your
-page's text never takes them. The profile in each card is drawn with plain elements, no
-canvas (releases 4 to 9 drew it on one).
+page's text never takes them. The profile in each card is drawn on a canvas.
 
 - **The fonts path in `connect-src` is needed only for `look="nose"`.** With
   `look="native"` the widget fetches no font, so you may leave it out.

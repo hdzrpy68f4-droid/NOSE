@@ -3498,14 +3498,13 @@ changed.
 
 ### Release 10, prepared and not published, 2026-12-28
 
-The owner asked for the widget to show what nose-app.com shows: the Fresh tag and the new equalizer bars. The newest published release is 9, from `39db45e`.
+The owner asked for the widget to show the Fresh tag. The newest published release is 9, from `39db45e`. No code changed for this: release 10 is the widget as it stands on `main`.
 
-- **The bars.** `profile()` in `js/b2b-widget` draws every card with `renderBar()`, full and compact; the canvas desk is gone from the widget, with its fallback and its clean-up. `profileLabel()` in `js/aroma-bar`, which only the widget called, is gone too. The levels are 56px high on a full card and 28px on a compact row, whose names are read aloud only. They hold still, as before. In a high-contrast mode they keep their colours (`forced-color-adjust`), which plain backgrounds would not.
-- **The Fresh tag** was already in the widget (13-records, "The test date and fresh reports", 2026-12-22) and in no release. Nothing about it changed here.
-- **Scores do not move.** `js/match-math` is byte for byte release 9's (`65bb9941`). `rank()`'s new `score` option is not passed by the widget. The gates check labels, numbers and order against `js/b2b-rank`.
-- **Style attributes.** `renderBar()` sets a height and a colour through the CSSOM, which a store's `style-src` does not block. `b2b-widget-modes-test` refused every style attribute in the widget; it now lets by those two exact forms, a percentage height on a level and one of the six family colours on a track, and nothing else.
-- **What else release 10 carries**, on `main` since release 9: the test date on each card; `nose:shown`, `nose:opened` and `nose:product-click` for a store's own analytics; and `demand="on"`, which is off unless a store writes it. No store should write it before open.md, "Aroma demand", is done.
-- **Height**: a full card is 5 to 6px shorter at 390px; a compact list is the same.
+- **The Fresh tag and the test date** were already in the widget (13-records, "The test date and fresh reports", 2026-12-22) and in no release. Release 10 is the first to carry them.
+- **The cards keep the desk**, the grid of small blocks. The solid bars of nose-app.com's Saved palate (`renderBar()`) were built for the cards the same day, shown to the owner beside release 9, and turned down: "Keep the grid of small blocks". They stay the fallback where a canvas cannot be drawn.
+- **Scores do not move.** `js/match-math` is byte for byte release 9's (`65bb9941`). `rank()`'s new `score` option is not passed by the widget.
+- **What else release 10 carries**, on `main` since release 9: `nose:shown`, `nose:opened` and `nose:product-click` for a store's own analytics; and `demand="on"`, which is off unless a store writes it. No store should write it before open.md, "Aroma demand", is done.
+- **Height at 390px**: the date adds 22px to the full cards and 39px to the compact list.
 - Pictures: `docs/design/widget-release-10/`, the release built from this tree, drawn at iPhone 13 size in Chromium with the demo's made-up store. Its test dates were moved 110 days later for the pictures, so that some are recent.
 
 **To publish, at the owner's word**, in the Codespace, once this is on `main`:

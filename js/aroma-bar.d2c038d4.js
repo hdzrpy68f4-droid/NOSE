@@ -67,7 +67,11 @@
       return Object.fromEntries(rows.map(r=>[r.key,r.n]));
     }
 
-    /* The share that fills a level: the desk's own 60% (js/nose).
+    /* What a desk says aloud: the words renderBar() gives its bar, below;
+       b2b-widget-test holds the two equal. */
+    function profileLabel(shares){ return `Aroma profile: ${FAMILY_ORDER.filter(key=>shares[key]>.001).map(key=>`${FAMILIES[key].label} ${Math.round(shares[key]*100)}%`).join(', ') || 'no values'}`; }
+
+    /* The share that fills a level: the desk's own 60% (js/nose, js/b2b-widget).
        A profile with a larger share is drawn against that share instead, so
        nothing is cut off and its levels keep their true proportions. */
     const BAR_FULL=.6;
@@ -108,7 +112,7 @@
        column drifts around its level on two slow sines and travels to a new
        level on the next set(). Its fills are FAMILIES' colours. Motion stops
        for prefers-reduced-motion, and always with still set; it pauses while a desk is off screen or the
-       tab is hidden. Drawn by the app and the home page; in Node
+       tab is hidden. Drawn by the app, the home page and the widget; in Node
        it is defined, never called. DESIGN.md, "The desk". */
     const createDesk = (function () {
   var FILLS = FAMILY_ORDER.map(function (k) { return FAMILIES[k].color; });
@@ -119,7 +123,7 @@
   function tint(a, al) { return 'rgba(' + a.join(',') + ',' + al + ')'; }
 
   function create(canvas, still) {
-    var reduce = reducedMotion || !!still;   /* still: drawn at its levels, never moving */
+    var reduce = reducedMotion || !!still;   /* still: drawn at its levels, never moving (the widget's cards) */
     var ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return null;
     var W = 0, H = 0, dpr = 1, cols = [], peaks = [], cur = [0,0,0,0,0,0], tgt = cur.slice(), scale = 1;
@@ -215,7 +219,9 @@
         if (reduce) { cur = tgt.slice(); draw(0); } else run();
       },
       resize: resize,
-      /* Lets go of the page's listeners and observers (2026-11-30 audit). */
+      /* Lets go of the page: the widget re-renders its cards, and each old
+         desk held window listeners and observers on a store's page for good
+         (2026-11-30 audit). */
       destroy: function () {
         stop();
         window.removeEventListener('resize', resize);
@@ -257,5 +263,5 @@
       return { year: y, month: mo, day: d, days, fresh: days >= -1 && days < FRESH_REPORT_DAYS };
     }
 
-    return Object.freeze({ FRESH_REPORT_DAYS, reportAge, FAMILIES, FAMILY_ORDER, familyShares, tenths, renderBar, createDesk });
+    return Object.freeze({ FRESH_REPORT_DAYS, reportAge, FAMILIES, FAMILY_ORDER, familyShares, tenths, profileLabel, renderBar, createDesk });
 });
