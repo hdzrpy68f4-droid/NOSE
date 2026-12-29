@@ -73,7 +73,7 @@
  *     after a sign-in not yet confirmed, "Start again", the reset by code and
  *     new password, and exactly what each sends; and "Log out" and "Log out on
  *     every device" answered 503 partial, answered 200, and not answered
- *   - saved jars that arrive without an id (an imported file, an account copy
+ *   - saved jars that arrive without an id (an account copy
  *     with id null) or with a repeated one: each gets its own id, and Remove
  *     takes only the jar clicked (since 2026-12-21)
  *   - starter picks (since 2026-12-22): one to three families, scored on family
@@ -687,6 +687,18 @@ try {
       [await page.getAttribute('#scanTab', 'aria-selected'), await page.isVisible('#scanPanel'), await page.isVisible('#samplePanel'),
        (await page.textContent('#startScannerButton')).trim(), await page.isDisabled('#startScannerButton')]));
 
+  /* Scanning is the main way in (since 2026-12-29): its button spans the row
+     over the other three, larger, at a desktop and two phone widths. */
+  for (const width of [1280, 390, 320]) {
+    const size = page.viewportSize();
+    await page.setViewportSize({ width, height: 900 });
+    const [scan, ...rest] = await page.$$eval('[role="tab"]', ts => ts.map(x => { const r = x.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height, w: r.width, fits: x.scrollWidth <= x.clientWidth }; }));
+    check(`the scan button at ${width}px: across the top, over COA link, Manual and Samples in one row, and larger; each at least 44px tall, no label cut off`,
+      rest.length === 3 && rest.every(r => r.top >= scan.bottom && r.top === rest[0].top && r.h >= 44 && r.fits && scan.h > 1.5 * r.h && scan.w > 2.5 * r.w)
+        && scan.left === rest[0].left && Math.abs(scan.right - rest[2].right) < 1 && scan.fits, JSON.stringify([scan, ...rest]));
+    if (size) await page.setViewportSize(size);
+  }
+
   /* ---- Scan QR, by camera ------------------------------------------------ */
   queue.push(FIXTURES.plain);
   if (CAMERA) await page.click('#scanTab');    // starts the camera; the fake one shows the code
@@ -1040,13 +1052,13 @@ try {
      Reading an uploaded file was never built; the tab offered a file picker
      that read nothing, so it was taken out, and the matcher opens on Scan QR. */
   check('Upload: no Upload tab, panel or file input, and no tab between COA link and Manual',
-    ...(got => [JSON.stringify(got) === JSON.stringify([null, null, null, 'scanTab sampleTab urlTab manualTab', false]), JSON.stringify(got)])(
+    ...(got => [JSON.stringify(got) === JSON.stringify([null, null, null, 'scanTab urlTab manualTab sampleTab', false]), JSON.stringify(got)])(
       [await page.$('#uploadTab'), await page.$('#uploadPanel'), await page.$('#reportFile'),
        await page.$$eval('[role="tab"]', ts => ts.map(t => t.id).join(' ')),
        await page.evaluate(() => /isn['’]t available yet/.test(document.body.textContent))]));
 
   /* ---- a jar that is gone is never replaced by another (since 2026-11-14) --- */
-  /* Delete, Import, Remove and Load from account, each on a fresh start of
+  /* Delete, Remove and Load from account, each on a fresh start of
      the page's saved jars. After each, the summary line and the result name
      only jars the person can see, and a vote's body names only those.
      Until 2026-11-14 a jar that was gone was read as Lemon Tart Pucker
@@ -1068,6 +1080,8 @@ try {
       await route.fulfill({ status: 204, body: '' });
     });
     let account = [];
+    /* jars put in this browser in bulk: Load from account, its reply stood in for */
+    const loadJars = async profiles => { account = profiles; await p.click('#palateRestoreButton'); };
     await p.route('**/.netlify/functions/palate-sync', route =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 1, profiles: account }) }));
     await p.goto(`${BASE}/app`);
@@ -1122,31 +1136,34 @@ try {
     check('a jar that is gone: after Delete, a vote names only the jars on screen',
       !!body && JSON.stringify(body.palate) === '["lemon-tart"]' && body.candidate === 'violet-hour', JSON.stringify(body));
 
-    /* Import: asks first when jars are saved; Cancel changes nothing. */
+    /* The Import button is gone (since 2026-12-29). */
+    check('Import: no Import button or file input, and Export and Delete stay',
+      (await p.$$('#importButton, #importFile')).length === 0 && await p.isVisible('#exportButton') && await p.isVisible('#clearButton'));
+
+    /* Load from account asks first; Cancel changes nothing. */
     await saveManual('Gone jar two');
-    const file = { name: 'nose-palate.json', mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify({ version: 1, profiles: [{ id: 'saved-imported-1', name: 'Imported jar', subtitle: '2 measured compounds', terps: { linalool: 0.3, limonene: 0.1 } }] })) };
+    const replacement = [{ id: 'saved-loaded-1', name: 'Loaded jar', subtitle: '2 measured compounds', terps: { linalool: 0.3, limonene: 0.1 } }];
     asked.length = 0; answer = false;
-    await p.setInputFiles('#importFile', file);
+    await loadJars(replacement);
     await p.waitForTimeout(300);
-    check('a jar that is gone: Import asks before replacing saved jars, in the words Load from account uses',
-      asked.length === 1 && asked[0] === 'Replace the 1 jar in this browser with 1 from this file? What is here now will be lost.', JSON.stringify(asked));
-    check('a jar that is gone: Import, cancelled, changes nothing',
+    check('a jar that is gone: Load from account asks before replacing saved jars',
+      asked.length === 1 && asked[0] === 'Replace the 1 jar in this browser with 1 from your account? What is here now will be lost.', JSON.stringify(asked));
+    check('a jar that is gone: Load from account, cancelled, changes nothing',
       JSON.stringify(await savedNames()) === '["Gone jar two"]' && (await t('#palateSummaryLine')) === 'Palate = average of 1 jar: Gone jar two',
       `${JSON.stringify(await savedNames())} ${await t('#palateSummaryLine')}`);
     answer = true;
-    await p.setInputFiles('#importFile', file);
-    await p.waitForFunction(() => [...document.querySelectorAll('#savedPalateList .saved-item-name')].some(x => x.textContent === 'Imported jar'));
+    await loadJars(replacement);
+    await p.waitForFunction(() => [...document.querySelectorAll('#savedPalateList .saved-item-name')].some(x => x.textContent === 'Loaded jar'));
     summary = await t('#palateSummaryLine');
-    check('a jar that is gone: after Import, the replaced jar leaves the palate and the imported jar is the palate',
-      summary === 'Palate = average of 1 jar: Imported jar', `summary "${summary}", result "${await t('#resultNames')}"`);
+    check('a jar that is gone: after Load from account, the replaced jar leaves the palate and the loaded jar is the palate',
+      summary === 'Palate = average of 1 jar: Loaded jar', `summary "${summary}", result "${await t('#resultNames')}"`);
 
     /* Remove: the jar being compared goes. */
     await chip('palate', LEMON).click();
-    await chip('palate', 'Imported jar').click();
-    await chip('candidate', 'Imported jar').click();
-    check('a jar that is gone: before Remove, the result compares the imported jar',
-      (await t('#resultNames')) === `${LEMON} compared with Imported jar`, await t('#resultNames'));
+    await chip('palate', 'Loaded jar').click();
+    await chip('candidate', 'Loaded jar').click();
+    check('a jar that is gone: before Remove, the result compares the loaded jar',
+      (await t('#resultNames')) === `${LEMON} compared with Loaded jar`, await t('#resultNames'));
     await p.click('#savedPalateList .saved-item-remove');
     await p.waitForFunction(() => !document.querySelector('#savedPalateList .saved-item'));
     check('a jar that is gone: after Remove, the result compares the first sample jar, not the removed one',
@@ -1165,29 +1182,28 @@ try {
     const openStrains = () => p.$$eval('#savedPalateList details', ds => ds.forEach(d => { d.open = true; }));
     const removeJar = async (nth, left) => { await openStrains(); await p.locator('#savedPalateList .saved-item').nth(nth - 1).locator('.saved-item-remove').click(); await jarCount(left); };
     const clearJars = async () => { while (await p.locator('#savedPalateList .saved-item').count()) { await openStrains(); await p.locator('#savedPalateList .saved-item-remove').first().click(); } await jarCount(0); };
-    const noIds = { name: 'nose-palate.json', mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify({ version: 1, profiles: [
+    const noIds = [
         { name: 'Twin jar', subtitle: '1 measured compounds', terps: { linalool: 0.3 } },
         { name: 'Twin jar', subtitle: '1 measured compounds', terps: { myrcene: 0.3 } },
         { id: 'dup', name: 'Dup one', subtitle: '1 measured compounds', terps: { limonene: 0.3 } },
         { id: 'dup', name: 'Dup two', subtitle: '1 measured compounds', terps: { pinene_a: 0.3 } },
-        { id: 7, name: 'Number id', subtitle: '1 measured compounds', terps: { humulene: 0.3 } }] })) };
-    await p.setInputFiles('#importFile', noIds);
+        { id: 7, name: 'Number id', subtitle: '1 measured compounds', terps: { humulene: 0.3 } }];
+    await loadJars(noIds);
     await jarCount(5);
     let jars = await storedJars();
-    check('Import without ids: every saved jar has its own string id, a good id is kept, and the order is the file\'s',
+    check('Load from account without ids: every saved jar has its own string id, a good id is kept, and the order is the copy\'s',
       jars.length === 5 && jars.every(j => typeof j.id === 'string' && j.id) && new Set(jars.map(j => j.id)).size === 5
         && jars[2].id === 'dup' && jars.map(j => j.name).join() === 'Twin jar,Twin jar,Dup one,Dup two,Number id',
       JSON.stringify(jars.map(j => [j.id, j.name])));
-    check('Import without ids: a jar given an id has the shape of a jar saved here',
+    check('Load from account without ids: a jar given an id has the shape of a jar saved here',
       jars.filter(j => j.id !== 'dup').every(j => /^saved-[a-z0-9-]+-\d+(-\d+)?$/.test(j.id)), JSON.stringify(jars.map(j => j.id)));
     await removeJar(1, 4);
     jars = await storedJars();
-    check('Import without ids: Remove on one same-name jar takes only that jar',
+    check('Load from account without ids: Remove on one same-name jar takes only that jar',
       jars.length === 4 && jars[0].name === 'Twin jar' && Object.keys(jars[0].terps).join() === 'myrcene', JSON.stringify(jars));
     await removeJar(3, 3);
     jars = await storedJars();
-    check('Import with a repeated id: Remove on the second takes only the second',
+    check('Load from account with a repeated id: Remove on the second takes only the second',
       jars.map(j => j.name).join() === 'Twin jar,Dup one,Number id', JSON.stringify(jars.map(j => j.name)));
     await clearJars();
 
@@ -1212,9 +1228,9 @@ try {
       const calls = [];
       const heard = r => { if (r.method() !== 'GET') calls.push(r.url()); };
       p.on('request', heard);
-      await p.setInputFiles('#importFile', { name: 'nose-palate.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 1, profiles: [
+      await loadJars([
         { id: 'b2', name: 'Gelato', subtitle: '2 measured compounds', terps: { limonene: 0.2, myrcene: 0.6 }, batch: 'B-2', testedOn: '2026-11-20', lab: 'Lab B', source: 'javascript:alert(1)' },
-        { id: 'b1', name: 'gelato', subtitle: '2 measured compounds', terps: { limonene: 0.6, myrcene: 0.2 }, batch: 'B-1', testedOn: '2026-10-02', lab: 'Lab A', source: 'https://lab.example/b1.pdf' }] })) });
+        { id: 'b1', name: 'gelato', subtitle: '2 measured compounds', terps: { limonene: 0.6, myrcene: 0.2 }, batch: 'B-1', testedOn: '2026-10-02', lab: 'Lab A', source: 'https://lab.example/b1.pdf' }]);
       await jarCount(2);
       check('batches: two jars of one name are one heading, closed, with its count',
         (await p.locator('#savedPalateList > li').count()) === 1 && (await t('#savedPalateList summary')) === 'Gelato2 batches, 2 liked'
@@ -1264,9 +1280,9 @@ try {
        (since 2026-11-14, "The method page says what the code does"). Two
        saved jars of four compounds each, sharing none: averaged they hold
        eight, which until then read Moderate. */
-    await p.setInputFiles('#importFile', { name: 'nose-palate.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 1, profiles: [
+    await loadJars([
       { id: 'saved-sparse-1', name: 'Sparse jar one', subtitle: '4 measured compounds', terps: { limonene: 0.4, myrcene: 0.3, caryophyllene: 0.2, humulene: 0.1 } },
-      { id: 'saved-sparse-2', name: 'Sparse jar two', subtitle: '4 measured compounds', terps: { pinene_a: 0.4, linalool: 0.3, terpinolene: 0.2, ocimene: 0.1 } }] })) });
+      { id: 'saved-sparse-2', name: 'Sparse jar two', subtitle: '4 measured compounds', terps: { pinene_a: 0.4, linalool: 0.3, terpinolene: 0.2, ocimene: 0.1 } }]);
     await p.waitForFunction(() => [...document.querySelectorAll('#savedPalateList .saved-item-name')].some(x => x.textContent === 'Sparse jar two'));
     check('confidence: a palate of two jars with four compounds each, against Cold Creek Kush\'s thirteen, reads Low',
       [await t('#palateSummaryLine'), await t('#resultConfidence')].join(' | ')
@@ -1539,7 +1555,7 @@ try {
        while it was starting. */
     const settled = () => p.waitForFunction(() => !document.getElementById('stopScannerButton').disabled
       || !document.getElementById('scannerMessage').hidden, null, { timeout: 8000 }).catch(() => {});
-    const only = id => JSON.stringify(['scanTab', 'sampleTab', 'urlTab', 'manualTab'].map(x => [x, String(x === id), x === id ? 0 : -1, x === id]));
+    const only = id => JSON.stringify(['scanTab', 'urlTab', 'manualTab', 'sampleTab'].map(x => [x, String(x === id), x === id ? 0 : -1, x === id]));
     await p.click('#urlTab');
     check('tabs: the chosen tab alone is selected, focused and in the Tab order', JSON.stringify(await tabs()) === only('urlTab'), JSON.stringify(await tabs()));
     await p.keyboard.press('ArrowRight');
@@ -1548,12 +1564,12 @@ try {
     await p.keyboard.press('ArrowLeft');
     check('tabs: Left moves back', JSON.stringify(await tabs()) === only('urlTab'), JSON.stringify(await tabs()));
     await p.keyboard.press('End');
-    check('tabs: End goes to the last tab', JSON.stringify(await tabs()) === only('manualTab'), JSON.stringify(await tabs()));
+    check('tabs: End goes to the last tab', JSON.stringify(await tabs()) === only('sampleTab'), JSON.stringify(await tabs()));
     await p.keyboard.press('ArrowRight');
     check('tabs: Right from the last tab wraps to the first, Scan QR', JSON.stringify(await tabs()) === only('scanTab'), JSON.stringify(await tabs()));
     await settled();
     await p.keyboard.press('ArrowLeft');
-    check('tabs: Left from the first tab wraps to the last', JSON.stringify(await tabs()) === only('manualTab'), JSON.stringify(await tabs()));
+    check('tabs: Left from the first tab wraps to the last', JSON.stringify(await tabs()) === only('sampleTab'), JSON.stringify(await tabs()));
     await p.keyboard.press('Home');
     check('tabs: Home goes to the first tab', JSON.stringify(await tabs()) === only('scanTab'), JSON.stringify(await tabs()));
     await settled();

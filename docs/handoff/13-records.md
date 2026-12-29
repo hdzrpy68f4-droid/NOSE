@@ -7006,3 +7006,12 @@ The owner asked for the stacked horizontal bar to look like the NOSE mark. `rend
 - **Not changed**: the colours, `familyShares()`, the scores, and what the bar says aloud.
 - **CSS**: one copy in `css/world`, in place of one each in `css/app`, `css/home` and `css/b2b-demand`; the widget keeps its own in its shadow root. A store sees the new fallback only in a release published after this.
 - Tests: `input-paths-test` measures the levels; `b2b-widget-test`'s byte pin now covers `FAMILIES`, `FAMILY_ORDER` and `familyShares()`, not `renderBar()`.
+
+### A large scan button, and no Import, 2026-12-29
+
+The owner asked for scanning, the main way in, to be the larger button, over smaller ones for the COA link and typing by hand, and for the Import button to go.
+
+- **The ways in** (`app.html`, `css/app`): "Scan COA QR" spans the row, 76px tall; COA link, Manual and Samples share the row under it at 44px, at every width. Samples moved from second to last, so the arrow keys follow what is seen. Pressing the scan button still starts the camera; the panels are unchanged.
+- **Import is gone**: the button, its file input and `importSaved()`. Export stays, but the app no longer loads an exported file. Load from account is the one way to bring jars in from elsewhere, and still gives each an id (`withUniqueIds`).
+- **The privacy page** said a palate could be imported back, and that the export button moves one between devices. Both sentences were corrected.
+- Test: `input-paths-test` measures the buttons at 1280, 390 and 320px, checks that Import is gone, and puts its jars in through Load from account.
