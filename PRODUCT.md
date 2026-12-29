@@ -35,7 +35,7 @@ NOSE reads the terpene panel on a jar's certificate of analysis (COA), turns it 
 
 - **Stack (existing):** hand-written static HTML at the repo root, plain CSS and JS bundles with content-hash names (`build.sh` renames them and rewrites references), Netlify Functions on Node 24, Supabase Postgres. No framework, no bundler.
 - **Security policy:** `_headers` CSP is `'self'` only for scripts, styles, images and connections. No inline scripts, no inline styles, no third-party fonts or CDNs. Any font or library must be self-hosted and, for scripts, pinned by hash.
-- **Gates:** `bash scripts/gates.sh` (41 gates) must end `ALL GATES GREEN`; `bash build.sh` must end `OK — ready to deploy`. Copy is tested for effect words; the six family colours are tested against `css/tokens.*.css` and for 4.5:1 contrast.
+- **Gates:** `bash scripts/gates.sh` must end `ALL GATES GREEN`; `bash build.sh` must end `OK — ready to deploy`. Copy is tested for effect words; the six family colours are tested against `css/tokens.*.css` and for 4.5:1 contrast.
 - **Deploy:** a push to `main` deploys. Redesign work stays on `redesign` until a coherent set of pages is ready.
 - **Terminology:** COA / lab report, terpene panel, palate, jar, aroma family, match. The six families are citrus, earthy, spice, pine, floral, herbal. Match bands as users see them: Close match (≥ 0.90), Related profile (≥ 0.75), Partial overlap (≥ 0.55), Different profile.
 - **Surfaces:** home, `/app` matcher, aroma families (index plus six), learn (index plus six guides), methodology, about, dispensaries, B2B demo, account (sign-in, confirmed, reset), privacy, terms, 404, and the 21+ age gate.
@@ -53,7 +53,7 @@ NOSE reads the terpene panel on a jar's certificate of analysis (COA), turns it 
 
 ## Evidence on Hand
 
-- **Real:** third-party lab reports (56 parsed fixtures across many labs), a published methodology (`/methodology/`), six learn guides, a working matcher with sample profiles, a working widget demo on a made-up test store whose every terpene panel is a real report (`/b2b/demo/`), widget screenshots (`images/dispensaries/`), and six family photographs (`images/families/`).
+- **Real:** third-party lab reports (103 accepted fixtures across many labs), a published methodology (`/methodology/`), six learn guides, a working matcher with sample profiles, a working widget demo on a made-up test store whose every terpene panel is a real report (`/b2b/demo/`), widget screenshots (`images/dispensaries/`), and six family photographs (`images/families/`).
 - **Absent, and must not be invented (confirmed 2026-11-16):** user counts, ratings, testimonials, press, customer or dispensary logos, pilot results, lab partnerships or endorsements. A premium look has to come from craft, the method and the live product, not from proof that doesn't exist.
 
 ## Product Principles

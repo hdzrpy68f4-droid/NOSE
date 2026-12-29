@@ -26,4 +26,4 @@ The last command must end `ALL GATES GREEN`. There is no manual deploy: a green 
 
 ## Licence
 
-No licence has been chosen yet. The code is public so it can be read. That is not a grant to copy or reuse it, so please ask first. `package.json`'s `"ISC"` is npm's default, not a decision. `vendor/html5-qrcode.min.js` is a third-party library under Apache-2.0; its licence is beside it.
+All rights reserved: see [`LICENSE`](LICENSE). The code is public so it can be read. That is not a grant to copy or reuse it, so please ask first. `package.json`'s `"ISC"` is npm's default, not a decision. `vendor/html5-qrcode.min.js` is a third-party library under Apache-2.0; its licence is beside it.
