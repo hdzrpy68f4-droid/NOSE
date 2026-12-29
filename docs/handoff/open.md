@@ -215,8 +215,8 @@ export in the Codespace is its first real proof.
 cannot reach npm, Supabase or Netlify. Offline, `@netlify/blobs` is a stand-in
 built from its published types (v10: `set` returns `{ modified }`, and
 `onlyIfNew` answers a 412 with `modified: false` rather than throwing).
-- The terms page's "Before launch" box still lists the operating entity's legal
-name and address, a governing-law clause, an effective date, and a lawyer's
+- The terms page's "Before launch" box still lists the operating entity's
+address (its name is on the page since 2026-12-29), a governing-law clause, an effective date, and a lawyer's
 review.
 - **The stored address keeps a link's path.** Only what follows "?" (and "#")
 is dropped, so a one-off link that carries a code in its path keeps it. "The
@@ -368,12 +368,12 @@ schema comment if wanted.
 
 ## §14, dispensary integration: still open
 
-- **The pilot agreement (B2.1) waits for NOSE's registration (B1).** The
+- **The pilot agreement (B2.1) waits for the rest of the Terms page (B1).** The
   pilot is 3 months at 50% off, then the chain decides (owner, 2026-12-28,
   "The sales kit" below); this replaces the "no fee" given 2026-11-15. Chris
-  Carreon signs for NOSE. B1 (the Terms page's legal name, entity, state,
-  address, governing law) waits until the business is registered: applied
-  for, not yet confirmed (2026-12-29). The draft goes to counsel and never
+  Carreon signs for NOSE. Florida approved NOSE LLC (2026-12-29) and the
+  Terms page names it; B1 still needs an address, a governing law and an
+  effective date, the owner's to give. The draft goes to counsel and never
   into this public repository.
 
 - `scripts/download-twice.js` keeps its own looser fetch loop. Moving it onto

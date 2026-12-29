@@ -2305,6 +2305,7 @@ under the cap.
 - [Liked, beside the vote, 2026-12-23](docs/handoff/13-records.md#liked-beside-the-vote-2026-12-23)
 - [The family bar is an equalizer, 2026-12-28](docs/handoff/13-records.md#the-family-bar-is-an-equalizer-2026-12-28)
 - [A large scan button, and no Import, 2026-12-29](docs/handoff/13-records.md#a-large-scan-button-and-no-import-2026-12-29)
+- [The site names NOSE LLC, 2026-12-29](docs/handoff/13-records.md#the-site-names-nose-llc-2026-12-29)
 
 ## 14. Dispensary integration
 
