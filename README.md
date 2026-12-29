@@ -6,13 +6,14 @@ The match score is a hypothesis. It has not been validated at scale, and the thu
 
 ## Where to read next
 
-- [`CLAUDE.md`](CLAUDE.md): the commands, the deploy model, the architecture and the rules that must hold.
+- [`CLAUDE.md`](CLAUDE.md): one page. What NOSE is, the rules that must hold and how to make a change.
+- [`docs/REFERENCE.md`](docs/REFERENCE.md): the commands, the deploy model, the architecture and the environment variables.
 - [`PARSER-HANDOFF.md`](PARSER-HANDOFF.md): the project's full record. It is long; `CLAUDE.md` says which section covers what.
 - [`docs/`](docs/): the dispensary (B2B) integration, catalog format and pilot documents.
 
 ## Running the checks
 
-Node 24 and bash (on Windows, Git Bash; see the Windows section of `CLAUDE.md`).
+Node 24 and bash (on Windows, Git Bash; see the Windows section of [`docs/REFERENCE.md`](docs/REFERENCE.md)).
 
 ```bash
 npm ci
