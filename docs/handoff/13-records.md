@@ -7023,5 +7023,5 @@ Florida approved NOSE LLC (the registered agent's email, 2026-12-29). The owner 
 - **Terms**: a first section, "Who these terms are with". The "Before launch" box now asks for the address only, not the name.
 - **Privacy**: a twenty-fifth change. Nothing new is collected.
 - **About and Dispensaries**: "NOSE is run by Chris Carreon through NOSE LLC."
-- **The day is January 1, 2027**, the effective date the owner's filing notes give. The approval email names no date, so check it against the state's document. The pages say the company operates NOSE now, so they do not go live before that day.
+- **The day is January 1, 2027**, the effective date, confirmed by the owner on 2026-12-29. The owner chose to publish at once, so the privacy page says "from", not "since", and the Terms, About and Dispensaries wording runs a few days ahead of that date.
 - **Not changed**: `LICENSE` (the copyright is still Chris Carreon's), the pilot offer's sign-off, and the paid-plans line on the Terms page.
