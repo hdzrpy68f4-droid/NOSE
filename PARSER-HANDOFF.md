@@ -23,7 +23,7 @@ The job in this thread: keep extending the COA parser to more labs and layouts.
 
 | File | Why |
 |---|---|
-| `netlify/functions/lib/parse-coa.js` | the parser, ~1000 lines |
+| `netlify/functions/lib/parse-coa.js` | the parser, ~2,100 lines |
 | `netlify/functions/lib/extract-text.js` | unpdf wrapper; half the problem surface |
 | `netlify/functions/lib/extract-guard.js` | reads a PDF's text in a worker thread with a limit on time and memory (`extractCoaTextGuarded`); `lib/read-report.js` uses it by default; refuses when the worker cannot start (§13, "A limit on reading a PDF"); `extract-text.js` is unchanged, so the extractor stamp did not move |
 | `netlify/functions/lib/ops-alerts.js` | the operator's alert record (`raiseAlert`, `pendingAlerts`, `purgeAlerts`), read by the public `functions/ops-status.js` (§13) |
@@ -113,14 +113,14 @@ a comment names it; §13 and §14 each end with an index of their records by
 title and date. Split this way on 2026-11-14 (M7): the file had grown to
 nearly 9,000 lines, most of them history.
 
-Three accepted-but-wrong faults were found and fixed this session - see §11.
+Three accepted-but-wrong faults were found and fixed - see §11.
 No lint failures remain.
 
 1. **The column-major reader is dead.** `test/columnmajor-audit.js` shows it
 declines on all 106 fixtures and is never reached on 103 - it runs only when
 `rowPassLooksWrong`. Its own comment names ACS, ACT Florida and TerpLife, NOT
 Modern Canna, and all three now read `forward` and accept, so the row-wise
-reconciler superseded it. Keeping it costs nothing on the 70 passing fixtures.
+reconciler superseded it. Keeping it costs nothing on the 103 accepted fixtures.
 Do not spend time trying to make it fire.
 2. **`MCL-FLW-002` accepts** and reads `forward`. It warns: its full panel lists
 `Ocimene, Total 0.068`, which its own headline 1.769% omits, so the rows sum to
@@ -133,7 +133,7 @@ fault - the eleven summary values sum to exactly 1.769.
 each reader return a candidate and choose once at the end, instead of four stages
 mutating one shared `terps` object. The motivation was that a change to stage two
 once broke a lab at stage four invisibly. But `readBy` (§7) made that visible for
-five lines, and the 43/8/2/0 split above means restructuring the pipeline would put
+five lines, and the 67/31/2/0 split above (Method's panel reader, 3, came later) means restructuring the pipeline would put
 every lab at risk to tidy stages serving two documents and zero. Revisit only if a
 fifth reader is ever needed.
 
@@ -222,6 +222,7 @@ file) runs, first, `node-version-test` - the Node running the gates is
 `novelty-test`, `fetch-guard-test`, `coa-dates-test`, `summed-rows-test`, `shifted-rows-test`, `refusal-words-test`, `store-test`, `probe-test`, `archive-wiring-test`,
 `archive-scripts-test`, `rerun-test`, `review-queue-test`, `match-test`, `match-props-test`,
 `match-feedback-test`, `accounts-test`, `client-error-test`, `analysis-test`, `duplicates-test`, `remove-copies-test`, `remove-document-test`, `b2b-coverage-test`, `b2b-store-test`, `b2b-catalog-test`, `b2b-endpoints-test`, `isolation-test` (since 2026-12-07), `b2b-restore-test` (since 2026-12-04), `b2b-schedule-test`, `export-votes-test`, `match-validation-test` (since 2026-12-22) and `restore-drill-test` (since 2026-12-04), `catalog-alert-test` (since 2026-12-05), `b2b-rank-test`, `b2b-strings-test`, `b2b-pilot-test`, `check-trust-test` and, after the build, `dist-test` (since 2026-12-02), `page-chrome-test`, `colour-tokens-test`, `b2b-release-test`, `input-paths-test`, `b2b-widget-test`, `b2b-counter-test` (since 2026-12-28), `b2b-widget-modes-test`, `b2b-integration-test` (since 2026-12-04) and `b2b-compliance-kit-test`.
+Also `b2b-demand-test`, `b2b-demand-page-test`, `b2b-inventory-test`, `b2b-inventory-page-test`, `b2b-sample-test`, `b2b-pilot-dashboard-test`, `batch-history-test`, `credential-hygiene-test`, `extract-guard-test`, `ops-alerts-test`, `remove-by-source-test`, `report-age-test`, `sign-in-e2e-test`, `staging-harness-test`, `staging-site-test`, `supabase-check-test`, `verify-rotation-test` and `vote-receipts-test`; `scripts/gates.sh` has the order.
 It prints the line each gate produced and ends with `ALL GATES GREEN`. It passes
 a gate only on its exact expected line, so when a session legitimately changes
 a count, update the script in the same commit.
@@ -534,7 +535,7 @@ reportDate  client  parserVersion  harvestOn  reportOn  testedOn
 - **`harvestOn` and `reportOn`** are `harvestDate` and `reportDate` as ISO
   days (`YYYY-MM-DD`), or null - computed by `lib/coa-dates.js` from the two
   printed fields after they are read, so the reading is untouched: with
-  `coa-dates.js` unavailable, every other field of all 59 fixtures is
+  `coa-dates.js` unavailable, every other field of all 106 fixtures is
   identical (`test/coa-dates-test.js` proves it each run). Printed dates do
   not sort as text; ISO days do, and the archive's `harvest_on` / `report_on`
   columns read these two. Only the WHOLE value, in one of four forms a US lab
@@ -579,14 +580,14 @@ reportDate  client  parserVersion  harvestOn  reportOn  testedOn
   reading only (§14, "The day the lab finished, in a store's readings").
   The widget's cards show it since 2026-12-22, from the next release on.
 - None is in the baseline and parity compares named fields only, so none can
-  DIFFER. The mutation harness compares terpenes and total only: still 35.
+  DIFFER. The mutation harness compares terpenes and total only.
 
 **`novelty` — is this document new to the parser?** An additive `string[]`,
 `[]` when nothing is new. Stored with every archived parse, so it is
 queryable as `output->'novelty'` with no migration; `coa.js` sends it to the
 card (above) and `scripts/review-queue.js` lists it. Computed after the
 reading, from what the reading already saw, and read back by nothing in the
-parser: on all 59 fixtures every other field is identical with and without it.
+parser: on all 106 fixtures every other field is identical with and without it.
 One note per kind, in this order:
 
 ```
@@ -616,7 +617,7 @@ heading not known: "…"      a column heading not in SECTION_LABELS, not steppe
   jar the opposite. So a new fixture that brings novelty with it is baselined
   in the same commit as whatever quiets it - a `SEEN_HEADINGS` entry, a
   spelling in `ANALYTE_MAP` or `UNMODELLED`, a furniture word (below). On the
-  corpus 2 of 59 have novelty, both refusals (Harmony's `Results (%)`,
+  corpus 2 of 106 have novelty, both refusals (Harmony's `Results (%)`,
   hemp-bombs' `Hemp`), which never reach the card; the test lists them as
   information.
 - **Furniture the `unmapped` diagnostic skips** - `notAnAnalyteHere`, since
@@ -731,7 +732,8 @@ not the parser's - it warns rather than refusing.
   kept new PDFs out of `git add` went that day. `export-candidate.js --real`
   exports every real scan into `test/fixtures/candidates/` for the hand check
   (13-records, "Real reports become public fixtures").
-- **The allowlist question.** `nose.js` holds a hardcoded `LAB_ALLOWLIST`. Most
+- **The allowlist question.** The unused `LAB_ALLOWLIST` in `nose.js` is deleted
+  (13-records). Most
   COAs arrive via retailer domains (The Flowery's S3), though `MCL-FLW-005` came
   from `coa.moderncanna.com` directly. Worth deciding whether to trust parsed
   content over URL origin. **Never allowlist `amazonaws.com`** — anyone can host

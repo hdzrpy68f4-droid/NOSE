@@ -368,11 +368,13 @@ schema comment if wanted.
 
 ## §14, dispensary integration: still open
 
-- **The pilot agreement (B2.1) waits for NOSE's registration (B1).** Facts
-  given 2026-11-15: no fee for the pilot; Chris Carreon signs for NOSE. B1
-  (the Terms page's legal name, entity, state, address, governing law) waits
-  until the business is registered, expected within a month. The draft goes
-  to counsel and never into this public repository.
+- **The pilot agreement (B2.1) waits for NOSE's registration (B1).** The
+  pilot is 3 months at 50% off, then the chain decides (owner, 2026-12-28,
+  "The sales kit" below); this replaces the "no fee" given 2026-11-15. Chris
+  Carreon signs for NOSE. B1 (the Terms page's legal name, entity, state,
+  address, governing law) waits until the business is registered: applied
+  for, not yet confirmed (2026-12-29). The draft goes to counsel and never
+  into this public repository.
 
 - `scripts/download-twice.js` keeps its own looser fetch loop. Moving it onto
   `lib/fetch-report.js` would change what it reports (redirects re-checked,
@@ -383,10 +385,8 @@ schema comment if wanted.
 - A batch sold as several products is listed once (above). Prompt 2 kept the
   key (store_id, batch_id) as asked. If a pilot shows dispensaries need one
   batch under several product IDs, the key changes in a new migration -
-  cheapest while the tables hold no data, before Prompt 8 switches anything
-  on.
-- **Not pushed until the walk-through above runs**: until `db push`,
-  `probe-db.js` fails "the b2b migration is pushed".
+  cheapest while no real store's data is in the tables (B2B has been switched
+  on since 2026-10-09).
 - No command changes a store's window or guardrail after `create`, or removes
   an origin. A later prompt adds one if the pilot needs it.
 - `rotate-keys --public` breaks the store's page until the page carries the
@@ -411,10 +411,6 @@ schema comment if wanted.
 - The upload takes 4 MB, under Netlify's buffered limit; the coverage script
   reads files of up to 20 MB from disk. A catalog between the two can be
   reported on but not uploaded.
-- **The reading-source migration is not pushed until its walk-through
-  runs** (above): until then `probe-db.js` fails "the reading-source
-  migration is pushed", and the upload and the reader would fail on the
-  missing columns against production - where nothing runs before Prompt 8.
 - The secret key reaches the dispensary however the owner hands it over:
   NOSE prints it once and has no channel of its own for it.
 - `NOSE_B2B_DB_URL` and `B2B_ENABLED=1` are in Netlify's Production context
@@ -572,8 +568,8 @@ schema comment if wanted.
   are on Pro** (13-records, "Backups on the privacy page" and "Backups were
   already there"). Each project is backed up daily and a backup is kept seven
   days, so a deleted row can remain that long. What is still open: nobody has
-  restored one (`scripts/restore-drill.sh`, 2026-12-04, rehearses a logical
-  dump of the two schemas, not Supabase's backups, and has not run). A restore replaces the whole project, so a first trial
+  restored one (`scripts/restore-drill.sh`, passed 2026-12-05, rehearses a
+  logical dump of the two schemas, not Supabase's backups). A restore replaces the whole project, so a first trial
   belongs before a licensee depends on NOSE, not after.
 - **Settled 2026-10-13: the count decides** (above, "Pilot plan and
   report"), inhalable orders per assigned shopper, as the plan wrote it.
