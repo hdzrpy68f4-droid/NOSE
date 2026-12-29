@@ -372,9 +372,14 @@ schema comment if wanted.
   pilot is 3 months at 50% off, then the chain decides (owner, 2026-12-28,
   "The sales kit" below); this replaces the "no fee" given 2026-11-15. Chris
   Carreon signs for NOSE. Florida approved NOSE LLC (2026-12-29) and the
-  Terms page names it; B1 still needs an address, a governing law and an
-  effective date, the owner's to give. The draft goes to counsel and never
-  into this public repository.
+  Terms page names it; B1 still needs a governing law and an effective
+  date. No address is published for now: contact is by email (owner,
+  2026-12-29). The draft goes to counsel and never into this public
+  repository.
+- **For counsel, with the Terms review** (owner, 2026-12-29): confirm
+  Florida as the governing law before the page names one, and whether the
+  copyright in `LICENSE` should move from Chris Carreon to NOSE LLC. The
+  paid-plans wording stays as it is until that review.
 
 - `scripts/download-twice.js` keeps its own looser fetch loop. Moving it onto
   `lib/fetch-report.js` would change what it reports (redirects re-checked,
