@@ -3,7 +3,7 @@
 @font-face{font-family:"Hanken Grotesk";src:url({{hanken}}) format("woff2");font-weight:100 900}
 @page{size:Letter;margin:0}
 *{box-sizing:border-box}
-body{margin:0;padding:.45in .65in .3in;width:8.5in;color:#0E1410;background:#fff;font:450 10.2pt/1.42 "Hanken Grotesk",sans-serif}
+body{margin:0;padding:.45in .65in .25in;width:8.5in;color:#0E1410;background:#fff;font:450 10.2pt/1.42 "Hanken Grotesk",sans-serif}
 h1,h2,.brand,.price b{font-family:Fraunces,serif;font-weight:400;letter-spacing:-.015em}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:.26in}
 .brand{display:flex;align-items:center;gap:9px;font-size:17pt}
@@ -23,12 +23,14 @@ h2{margin:0 0 6px;font-size:14.5pt;line-height:1.15}
 .price div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #C9CCC6}
 .price div:last-child{border:0}
 .price b{font-size:12.5pt;white-space:nowrap}
+.price .size{display:grid;grid-template-columns:1.3fr 1fr 1fr;align-items:baseline;padding:2px 0}
+.price .size :not(:first-child){text-align:right}
 .blank{letter-spacing:0;color:#5B625C}
 .soft{color:#4A514B}
 ul{margin:0;padding:0;list-style:none}
-.gets li{display:grid;grid-template-columns:1.45in 1fr;gap:.2in;padding:6.5px 0;border-top:1px solid #C9CCC6}
+.gets li{display:grid;grid-template-columns:1.45in 1fr;gap:.2in;padding:5px 0;border-top:1px solid #C9CCC6}
 .gets b,.cols b{font-weight:650}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:.4in;margin:.17in 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:.4in;margin:.14in 0}
 .cols li{margin:0 0 5px}
 ol{margin:0;padding-left:1.25em}
 ol li{margin:0 0 5px}

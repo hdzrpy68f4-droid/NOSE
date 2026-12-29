@@ -53,6 +53,8 @@ check('the offer names no price', [/\$\s*\d/.test(words), (words.match(/\$ ?_{5,
 check('...says half off for three months, then list price', [/3 months at 50% off/i.test(words), /then list price/i.test(words)], [true, true]);
 check('...given a list price, prints it and half', [offer.page('249.99').match(/\$\d[\d,.]*/g), offer.page('1200').match(/\$\d[\d,.]*/g)], [['$249.99', '$124.99'], ['$1,200', '$600']]);
 check('...given a minimum too, prints it and half', offer.page('100', '500').match(/\$\d[\d,.]*/g), ['$500', '$250', '$100', '$50']);
+check('...given prices by size, prints each and half', offer.page('100', '500', ['11:80', '31:60']).match(/(\d+ (to \d+|or more)<|\$\d[\d,.]*)/g).slice(-9), ['1 to 10<', '$100', '$50', '11 to 30<', '$80', '$40', '31 or more<', '$60', '$30']);
+check('...and refuses sizes out of order', [['11:80', '5:60'], ['11:120'], ['x:80'], ['11']].filter(f => { try { offer.page('100', '500', f); return true; } catch { return false; } }), []);
 check('...and names no minimum unless given one', /minimum/i.test(words), false);
 check('...and refuses what is not a price', ['0', '-5', 'abc', '1e3', '12.345'].filter(p => { try { offer.page(p); return true; } catch { return false; } }), []);
 check('...has no word about effects', effectWords(words), []);

@@ -5,7 +5,10 @@
  *   node scripts/pilot-offer.js                    docs/sales/NOSE-pilot-offer.pdf, the price left blank
  *   node scripts/pilot-offer.js --list-price 100   b2b-out/NOSE-pilot-offer.pdf, with that list price per
  *                                                  location per month and half of it for the pilot;
- *                                                  --minimum 500 after it adds a chain's monthly minimum
+ *                                                  --minimum 500 after it adds a chain's monthly minimum,
+ *                                                  then --from 11:80 (as often as needed) a lower price for
+ *                                                  every location of a chain with 11 or more; that one is
+ *                                                  b2b-out/NOSE-pilot-offer-volume.pdf
  *
  * This repository is public: a copy with a price goes to b2b-out/, which git
  * ignores, and the committed one never has a price. The words are
@@ -26,14 +29,27 @@ function amounts(typed, option) {
 }
 
 /* The page's HTML: price null for the blank, or the list price as typed; the
-   chain's monthly minimum only when one is given, halved for the pilot too. */
-function page(price, minimum = null) {
-  if (price === null && minimum !== null) throw new Error('--minimum goes with --list-price');
+   chain's monthly minimum only when one is given, halved for the pilot too;
+   steps, '11:80' each, the lower prices by size, which cover every location. */
+function page(price, minimum = null, steps = []) {
+  if (price === null && (minimum !== null || steps.length)) throw new Error('--minimum and --from go with --list-price');
   const [list, half] = price === null ? [BLANK, BLANK] : amounts(price, '--list-price');
   let sentence = '';
   if (minimum !== null) {
     const [full, pilot] = amounts(minimum, '--minimum');
     sentence = ` The minimum is ${full} a month per chain, ${pilot} during the pilot.`;
+  }
+  let prices = `    <div><span>List price, per location a month</span><b>${list}</b></div>
+    <div><span>Pilot, months 1 to 3 (half)</span><b>${half}</b></div>`;
+  if (steps.length) {
+    const sizes = [[1, price], ...steps.map(s => { const [n, p] = s.split(':'); return [/^\d{1,4}$/.test(n) ? Number(n) : 0, p ?? '']; })];
+    const rows = sizes.map(([from, p], i) => {
+      const next = sizes[i + 1], money = amounts(p, '--from');
+      if (next && !(next[0] > from && Number(next[1]) < Number(p))) throw new Error('--from takes a size and a price, such as 11:80, each step larger and cheaper than the last');
+      return `    <div class="size"><span>${next ? `${from} to ${next[0] - 1}` : `${from} or more`}</span><b>${money[0]}</b><b>${money[1]}</b></div>`;
+    });
+    prices = ['    <div class="size"><span>Locations</span><span>List price</span><span>Pilot (half)</span></div>', ...rows].join('\n');
+    sentence = ` Every location pays the monthly price for your chain&rsquo;s size.${sentence}`;
   }
   const { builtFiles } = require('./lib/built.js');
   const font = stem => {
@@ -45,15 +61,15 @@ function page(price, minimum = null) {
   const linked = /<link rel="stylesheet" href="(\/css\/tokens[^"]*)">/;   // a page printed from no address can fetch nothing
   return read('pilot-offer.html')
     .replace(linked, (_, href) => `<style>${fs.readFileSync(path.join(ROOT, href), 'utf8')}${css}</style>`)
-    .replace('{{list}}', () => list).replace('{{pilot}}', () => half).replace('{{minimum}}', () => sentence);
+    .replace('{{prices}}', () => prices).replace('{{minimum}}', () => sentence);
 }
 
 async function main(argv) {
   const shape = argv.filter((_, i) => i % 2 === 0).join(' ');
-  if (argv.length % 2 || !['', '--list-price', '--list-price --minimum'].includes(shape)) throw new Error('usage: node scripts/pilot-offer.js [--list-price 100 [--minimum 500]]');
-  const [price, minimum] = [argv[1] ?? null, argv[3] ?? null];
-  const out = path.join(ROOT, price === null ? 'docs/sales' : 'b2b-out', 'NOSE-pilot-offer.pdf');
-  const html = page(price, minimum);
+  if (argv.length % 2 || !/^(--list-price( --minimum( --from)*)?)?$/.test(shape)) throw new Error('usage: node scripts/pilot-offer.js [--list-price 100 [--minimum 500 [--from 11:80 ...]]]');
+  const [price, minimum] = [argv[1] ?? null, argv[3] ?? null], steps = argv.slice(4).filter((_, i) => i % 2);
+  const out = path.join(ROOT, price === null ? 'docs/sales' : 'b2b-out', `NOSE-pilot-offer${steps.length ? '-volume' : ''}.pdf`);
+  const html = page(price, minimum, steps);
   const browser = await require('playwright').chromium.launch();
   try {
     const p = await browser.newPage();

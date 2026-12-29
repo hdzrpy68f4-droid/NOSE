@@ -371,9 +371,9 @@ schema comment if wanted.
 - **The pilot agreement (B2.1) waits for NOSE's registration (B1).** The
   pilot is 3 months at 50% off, then the chain decides (owner, 2026-12-28,
   "The sales kit" below); this replaces the "no fee" given 2026-11-15. Chris
-  Carreon signs for NOSE. B1 (the Terms page's legal name, entity, state,
-  address, governing law) waits until the business is registered: applied
-  for, not yet confirmed (2026-12-29). The draft goes to counsel and never
+  Carreon signs for NOSE LLC, which Florida approved on 2026-12-29. B1 (the
+  Terms page's legal name, entity, state, address, governing law) no longer
+  waits on registration and is still to do. The draft goes to counsel and never
   into this public repository.
 
 - `scripts/download-twice.js` keeps its own looser fetch loop. Moving it onto

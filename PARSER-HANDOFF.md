@@ -2586,7 +2586,7 @@ From "The sales kit, 2026-12-28":
 
 ```
 docs/sales/pilot-offer.html, .css, NOSE-pilot-offer.pdf   the one-page pilot offer, its price blank
-scripts/pilot-offer.js               prints it; --list-price writes a priced copy to b2b-out/, never committed
+scripts/pilot-offer.js               prints it; --list-price (then --minimum, --from for prices by size) writes a priced copy to b2b-out/, never committed
 b2b/sample/index.html                /b2b/sample/: a made-up store in three steps on the three real pages, at #sample; noindex
 b2b/sample/*.json, inventory.csv     its menus, import answer and report, written by scripts/b2b-sample-store.js (--check)
 js/b2b-sample.<hash>.js, css/b2b-sample.<hash>.css   the strip across those pages saying it is made up
