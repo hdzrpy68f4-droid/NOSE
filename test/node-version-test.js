@@ -59,7 +59,7 @@ if (wanted) {
    than the one GitHub computes. .gitattributes keeps LF on every system. */
 try {
   if (fs.readFileSync(path.join(ROOT, "build.sh")).includes(13))
-    problems.push("this checkout has CRLF line endings - see CLAUDE.md, Windows");
+    problems.push("this checkout has CRLF line endings - see docs/REFERENCE.md, Windows");
 } catch (e) { problems.push(`build.sh could not be read: ${e.message}`); }
 
 if (problems.length) {

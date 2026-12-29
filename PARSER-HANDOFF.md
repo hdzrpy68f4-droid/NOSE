@@ -821,7 +821,7 @@ Written on 2026-11-19, after the first 14 real scans needed all of it
    texts alone). Run `reparse.js --dry-run` in the Codespace before the push
    and `reparse.js --apply` after it.
 6. **The counts**: `scripts/gates.sh` (the coa gate and parity lines),
-   CLAUDE.md's two command comments, §2's block and `readBy` table, §5's
+   docs/REFERENCE.md's two command comments, §2's block and `readBy` table, §5's
    "Expect" line, §3's column-major note (`node test/columnmajor-audit.js`),
    §7's harvest-date count, and the mutation figure in §2 and twice in §9
    (run the harness again: `fixture-lint` checks the three agree, not that
