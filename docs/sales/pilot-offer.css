@@ -3,7 +3,7 @@
 @font-face{font-family:"Hanken Grotesk";src:url({{hanken}}) format("woff2");font-weight:100 900}
 @page{size:Letter;margin:0}
 *{box-sizing:border-box}
-body{margin:0;padding:.55in .65in .45in;width:8.5in;color:#0E1410;background:#fff;font:450 10.2pt/1.42 "Hanken Grotesk",sans-serif}
+body{margin:0;padding:.45in .65in .3in;width:8.5in;color:#0E1410;background:#fff;font:450 10.2pt/1.42 "Hanken Grotesk",sans-serif}
 h1,h2,.brand,.price b{font-family:Fraunces,serif;font-weight:400;letter-spacing:-.015em}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:.26in}
 .brand{display:flex;align-items:center;gap:9px;font-size:17pt}
