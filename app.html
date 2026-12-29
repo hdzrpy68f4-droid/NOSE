@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="/css/agegate.1249e052.css">
   <link rel="stylesheet" href="/css/world.6d65c67b.css">
   <link rel="stylesheet" href="/css/aroma-picks.019c15fa.css">
-  <link rel="stylesheet" href="/css/app.60fdbe2b.css">
+  <link rel="stylesheet" href="/css/app.61db5d53.css">
   <meta property="og:image" content="https://nose-app.com/images/og-card.jpg">
   <meta name="twitter:image" content="https://nose-app.com/images/og-card.jpg">
   <meta property="og:url" content="https://nose-app.com/app">
@@ -96,17 +96,16 @@
             <h2 class="u-fs-20">Add a report</h2>
             <p class="small">Choose the easiest method. Camera permission is never required.</p>
             <div class="tab-list" role="tablist" aria-label="Report input methods">
-              <button class="tab-button" role="tab" aria-selected="true" aria-controls="scanPanel" id="scanTab" data-tab="scan">Scan QR</button>
-              <button class="tab-button" role="tab" aria-selected="false" aria-controls="samplePanel" id="sampleTab" data-tab="sample">Samples</button>
+              <button class="tab-button tab-button-main" role="tab" aria-selected="true" aria-controls="scanPanel" id="scanTab" data-tab="scan">Scan COA QR</button>
               <button class="tab-button" role="tab" aria-selected="false" aria-controls="urlPanel" id="urlTab" data-tab="url">COA link</button>
               <button class="tab-button" role="tab" aria-selected="false" aria-controls="manualPanel" id="manualTab" data-tab="manual">Manual</button>
+              <button class="tab-button" role="tab" aria-selected="false" aria-controls="samplePanel" id="sampleTab" data-tab="sample">Samples</button>
             </div>
             <details class="saved-palate-block" open>
               <summary>Saved palate</summary>
               <p class="small" id="savedPalateSummary">Nothing saved yet.</p>
               <div class="button-row">
                 <button class="button button-quiet" id="exportButton" type="button">Export</button>
-                <button class="button button-quiet" id="importButton" type="button">Import</button>
                 <button class="button button-quiet" id="clearButton" type="button">Delete</button>
               </div>
               <ul class="saved-list" id="savedPalateList"></ul>
@@ -117,7 +116,6 @@
                 <button class="button button-quiet" id="palateRestoreButton" type="button">Load from account</button>
               </div>
               <p class="small" id="palateSyncMessage" role="status" aria-live="polite" hidden></p>
-              <input type="file" id="importFile" accept="application/json" hidden>
             </details>
           </aside>
 
@@ -300,7 +298,7 @@
   <script src="/js/aroma-bar.d2c038d4.js" defer></script>
   <script src="/js/aroma-picks.2b807efd.js" defer></script>
   <script src="/js/hero.b1d9b5b3.js" defer></script>
-  <script src="/js/nose.4155a1d0.js" defer></script>
+  <script src="/js/nose.1630321f.js" defer></script>
   <script src="/js/agegate.47a7d3ff.js" defer></script>
 <script src="/js/menu.6e9f8bdc.js" defer></script>
 </body>

@@ -47,9 +47,10 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .panel{padding:22px 0 0}
 .input-panel h2{margin-bottom:8px;font-size:1.75rem}
 
-/* the four ways in */
-.tab-list{display:grid;gap:8px}
-.tab-button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--rule);border-radius:var(--r);background:var(--field);color:var(--soft);font-weight:700;text-align:left;cursor:pointer}
+/* the four ways in: scanning is the main one, a large button over the other three */
+.tab-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.tab-button{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:0 8px;border:1px solid var(--rule);border-radius:var(--r);background:var(--field);color:var(--soft);font-size:.8125rem;font-weight:700;text-align:center;cursor:pointer}
+.tab-button-main{grid-column:1/-1;min-height:76px;border-color:var(--ink);color:var(--ink);font-size:1.25rem}
 .tab-button[aria-selected="true"]{border-color:var(--ink);background:var(--ink);color:var(--field)}
 
 /* a panel's message line */
@@ -175,7 +176,7 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .match-feedback-ack{margin:14px 0 0;font-size:.875rem;font-weight:600}
 
 /* ---- the saved jars; on phones the block collapses rather than
-   disappearing, so export, import, delete and the account copy stay in reach ---- */
+   disappearing, so export, delete and the account copy stay in reach ---- */
 .saved-list{display:grid;gap:6px;margin:12px 0 18px;padding:0;list-style:none}
 .saved-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:8px 10px;border:1px solid var(--rule);border-radius:var(--r);background:var(--raised)}
 .saved-item-meta,.saved-item-bar,.saved-thumbs{grid-column:1/-1;margin:0}
@@ -212,8 +213,6 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 @media (max-width:900px){
   .app-grid{grid-template-columns:minmax(0,1fr);gap:32px}
   .app-grid > *,.app-grid .card,.app-grid .panel{min-width:0}   /* the sample row scrolls inside its column, not the page */
-  .tab-list{grid-template-columns:repeat(4,1fr)}
-  .tab-button{justify-content:center;font-size:.8125rem;text-align:center}
 }
 /* phones: compact, scanner first, easier one-handed */
 @media (max-width:720px){
@@ -225,9 +224,7 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
   aside.panel{padding:14px 0 0}
   aside.panel > h2{margin-bottom:5px;font-size:1.125rem !important}
   aside.panel > .small{display:none}
-  .tab-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding:1px 1px 2px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
-  .tab-list::-webkit-scrollbar{display:none}
-  .tab-button{flex:0 0 auto;width:auto;min-height:40px;padding:0 12px;scroll-snap-align:start;white-space:nowrap}
+  .tab-list{margin-top:8px}
   .input-panel{padding:16px 0 0}
   .input-panel h2{margin-bottom:5px;font-size:1.5625rem;line-height:1.05}
   .input-panel > .small{margin-bottom:10px;font-size:.875rem;line-height:1.5}

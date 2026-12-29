@@ -177,7 +177,7 @@
        another jar: until 2026-11-14 it was read as the first sample
        (PARSER-HANDOFF s13, "A jar that is gone"). */
     function profileById(id){ return [...PROFILES,...state.saved,...state.compared].find(profile=>profile.id===id); }
-    /* After Delete, Import, Remove and Load from account: the palate is every
+    /* After Delete, Remove and Load from account: the palate is every
        jar still saved, a compared jar that is gone gives way to the default
        sample, and the chips and the result are drawn again. */
     function dropMissingJars(){
@@ -1342,7 +1342,7 @@
 
       const dated=testDate(jar);
       const facts=[!grouped&&printed(jar.batch)?label:'',dated?`${dated.label} ${dayText(dated.age)}`:'',printed(jar.lab),FORM_WORDS[jar.form]?jar.form:''].filter(Boolean);
-      const link=typeof jar.source==='string'?checkCoaUrl(jar.source):{ok:false};   // an imported file can hold anything
+      const link=typeof jar.source==='string'?checkCoaUrl(jar.source):{ok:false};   // a stored jar can hold anything
       if(facts.length||link.ok){
         const meta=savedNode('p','saved-item-meta',facts.join(' \u00b7 '));
         if(link.ok){
@@ -1471,8 +1471,8 @@
         .catch(()=>palateMessage('Network problem. Try again.'));
     }
 
-    /* Jars that arrive without a usable id (a hand-made file, or an account copy
-       that stored null) get `saved-<slug>-<ts>` plus a counter, so every id in
+    /* Jars that arrive without a usable id (an account copy that
+       stored null) get `saved-<slug>-<ts>` plus a counter, so every id in
        the list is unique. The first jar with a good string id keeps it; a repeat
        or a non-string id counts as missing. Same prefix as a jar saved here, which
        reportableId() relies on. */
@@ -1490,7 +1490,6 @@
     }
 
     function exportSaved(){ const blob=new Blob([JSON.stringify({version:1,profiles:state.saved},null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='nose-palate.json'; a.click(); URL.revokeObjectURL(url); }
-    function importSaved(file){ const reader=new FileReader(); reader.onload=()=>{ try { const data=JSON.parse(String(reader.result)); const profiles=Array.isArray(data)?data:data.profiles; if(!Array.isArray(profiles)) throw new Error('Invalid format'); const incoming=withUniqueIds(profiles); if(state.saved.length&&!confirm('Replace the '+state.saved.length+' jar'+(state.saved.length===1?'':'s')+' in this browser with '+incoming.length+' from this file? What is here now will be lost.')) return; state.saved=incoming; const persisted=persistSaved(); updateSavedSummary(); dropMissingJars(); palateMessage(`Imported ${state.saved.length} profiles${persisted?' into this browser':' for this session'}.`); } catch { alert('That file is not a valid NOSE palate export.'); } }; reader.readAsText(file); }
 
     /* The same check is reused by the QR scanner. */
     function checkCoaUrl(value){
@@ -1597,8 +1596,6 @@
       on('coaUrl','focus',()=>revealPanel('url','instant'));
       on('resultAddButton','click',addComparedJar);
       on('exportButton','click',exportSaved);
-      on('importButton','click',()=>{ const f=$id('importFile'); if(f) f.click(); });
-      on('importFile','change',event=>{ const file=event.target.files[0]; event.target.value=''; if(file) importSaved(file); });
       on('clearButton','click',()=>{ if(confirm('Delete all locally saved NOSE profiles?')){ state.saved=[]; setStarter([],state.starter.skipped); persistSaved(); try { localStorage.removeItem(VOTED_KEY); } catch {} updateSavedSummary(); dropMissingJars(); } });
       on('palateBackupButton','click',backupPalate);
       on('palateRestoreButton','click',restorePalate);
