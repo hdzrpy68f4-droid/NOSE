@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NOSE redesign drafts</title>
+<meta name="claude:search" content="Three design drafts of a new look for NOSE, an aroma-matching site. Switch between Two jars, Shelf tags and What's in it, and view each at full width or phone width. A mock-up viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:#d8d8de;color:#17171c;font:600 15px/1.3 system-ui,sans-serif}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;background:#fff;border-bottom:1px solid #b9b9c2}
+button{min-height:44px;padding:0 14px;border:1px solid transparent;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
+button:hover{border-color:#17171c}button[aria-pressed=true]{background:#17171c;color:#fff}
+button:focus-visible{outline:3px solid #17171c;outline-offset:2px}
+#size{margin-left:auto;border-color:#8c8c96}
+iframe{flex:1;width:100%;min-height:0;margin-inline:auto;border:0;background:#fff}
+.phone iframe{width:375px}
+@media(max-width:700px){#size{display:none}button{padding:0 10px}}
+</style>
+</head>
+<body>
+<div class="bar" role="group" aria-label="Drafts">
+<button type="button" data-v="v1">1. Two jars</button><button type="button" data-v="v2">2. Shelf tags</button><button type="button" data-v="v3">3. What's in it</button>
+<button type="button" id="size" aria-pressed="false">Phone width</button>
+</div>
+<iframe id="view" title="The draft" src="v1/index.html"></iframe>
+<script>
+{
+  const view = document.getElementById('view'), tabs = [...document.querySelectorAll('[data-v]')], size = document.getElementById('size');
+  let now = 'v1';
+  const show = v => { if (v !== now) view.src = v + '/index.html'; now = v; tabs.forEach(t => t.setAttribute('aria-pressed', t.dataset.v === v)); };
+  const read = () => { const h = location.hash.slice(1); show(['v1', 'v2', 'v3'].includes(h) ? h : 'v1'); };
+  tabs.forEach(t => t.addEventListener('click', () => { location.hash = t.dataset.v; show(t.dataset.v); }));
+  size.addEventListener('click', () => size.setAttribute('aria-pressed', document.body.classList.toggle('phone')));
+  addEventListener('hashchange', read);
+  read();
+}
+</script>
+</body>
+</html>

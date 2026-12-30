@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NOSE draft 2, Shelf tags</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the shelf</a>
+<header>
+  <a class="brand" href="#main" aria-label="NOSE, top of page">NOSE</a>
+  <nav aria-label="Main"><a href="#how">How it works</a><a href="#families">Aromas</a><a href="https://nose-app.com/account/">Account</a></nav>
+</header>
+<main id="main">
+  <section class="top" aria-labelledby="title">
+    <h1 id="title">Tell us what you liked. We'll sort the shelf by smell.</h1>
+    <div class="act">
+      <button class="go" type="button" data-scan="scanNote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 12h10"/></svg>Scan a jar's QR code</button>
+      <p class="note" id="scanNote" role="status" hidden></p>
+    </div>
+  </section>
+  <section aria-labelledby="likedTitle">
+    <h2 id="likedTitle">You liked</h2>
+    <ul class="liked" id="liked"></ul>
+  </section>
+  <section aria-labelledby="shelfTitle">
+    <h2 id="shelfTitle">Closest first</h2>
+    <p class="sub" id="said" role="status"></p>
+    <div class="wide"><ol class="shelf" id="shelf"></ol></div>
+    <p class="sub">The match is a hypothesis from the lab reports. We haven't tested it at scale yet.</p>
+  </section>
+</main>
+<section class="how" id="how" aria-labelledby="howTitle">
+  <h2 id="howTitle">How the shelf gets sorted</h2>
+  <ol>
+    <li><strong>Read the report.</strong> NOSE takes the terpene panel from the lab report for that exact batch. It ignores the strain name.</li>
+    <li><strong>Find the mix.</strong> The panel becomes shares of six aroma families. Strength is shown on the tag but doesn't change the match.</li>
+    <li><strong>Compare.</strong> The jars you liked are averaged into one palate, and every other jar is scored against it.</li>
+  </ol>
+  <p>No terpene panel, no score. NOSE compares aroma, not your high.</p>
+</section>
+<section class="fams" id="families" aria-labelledby="famTitle">
+  <h2 id="famTitle">The six aromas</h2>
+  <ul id="famList"></ul>
+</section>
+<footer>
+  <p>For adults 21 and over. Design draft: every tag here is a real lab report.</p>
+  <p><a href="https://nose-app.com/privacy/">Privacy</a> <a href="https://nose-app.com/terms/">Terms</a> <a href="https://nose-app.com/dispensaries/">For dispensaries</a></p>
+</footer>
+<script src="../shared/match-math.js"></script>
+<script src="../shared/jars.js"></script>
+<script src="../shared/draft.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+/* Real lab reports, read by NOSE's parser from test/fixtures. Not made up; do not edit by hand. */
+window.JARS = [
+ {
+  "id": "cold-creek",
+  "name": "Cold Creek Kush",
+  "lab": "Kaycha Labs",
+  "tested": "2026-06-24",
+  "reported": null,
+  "total": 2.25,
+  "report": "Kush_Creek",
+  "terps": {
+   "limonene": 0.718,
+   "myrcene": 0.416,
+   "caryophyllene": 0.357,
+   "pinene_b": 0.12,
+   "humulene": 0.117,
+   "fenchol": 0.0973,
+   "linalool": 0.0843,
+   "pinene_a": 0.0833,
+   "terpineol": 0.0831,
+   "ocimene": 0.0676,
+   "bisabolol": 0.0649,
+   "camphene": 0.0204,
+   "nerolidol": 0.0195
+  }
+ },
+ {
+  "id": "lemon-tart",
+  "name": "Lemon Tart Pucker",
+  "lab": "Kaycha Labs",
+  "tested": "2026-06-30",
+  "reported": null,
+  "total": 1.3,
+  "report": "external-download",
+  "terps": {
+   "myrcene": 0.59,
+   "caryophyllene": 0.299,
+   "limonene": 0.153,
+   "humulene": 0.0954,
+   "bisabolol": 0.0869,
+   "linalool": 0.0484,
+   "pinene_b": 0.0232
+  }
+ },
+ {
+  "id": "e85",
+  "name": "E85",
+  "lab": "Modern Canna",
+  "tested": "2026-11-05",
+  "reported": null,
+  "total": 2.39,
+  "report": "MCL-FLW-006",
+  "terps": {
+   "pinene_a": 0.0919,
+   "camphene": 0.0162,
+   "pinene_b": 0.0858,
+   "limonene": 0.503,
+   "terpinolene": 0.00971,
+   "linalool": 0.265,
+   "caryophyllene": 0.708,
+   "humulene": 0.177,
+   "nerolidol": 0.102,
+   "bisabolol": 0.0917,
+   "terpineol": 0.0775,
+   "myrcene": 0.0467,
+   "fenchol": 0.0864,
+   "ocimene": 0.0472
+  }
+ },
+ {
+  "id": "z-pie",
+  "name": "Z Pie #9",
+  "lab": "Modern Canna",
+  "tested": "2026-07-23",
+  "reported": null,
+  "total": 2.15,
+  "report": "MCL-FLW-005",
+  "terps": {
+   "limonene": 0.527,
+   "linalool": 0.465,
+   "caryophyllene": 0.396,
+   "humulene": 0.121,
+   "bisabolol": 0.101,
+   "fenchol": 0.0973,
+   "nerolidol": 0.0917,
+   "terpineol": 0.0805
+  }
+ },
+ {
+  "id": "pina-loca",
+  "name": "Piña Loca #7",
+  "lab": "Kaycha Labs",
+  "tested": "2026-11-02",
+  "reported": null,
+  "total": 2.53,
+  "report": "KAY-FLW-008",
+  "terps": {
+   "myrcene": 0.813,
+   "pinene_a": 0.534,
+   "caryophyllene": 0.339,
+   "limonene": 0.239,
+   "pinene_b": 0.23,
+   "humulene": 0.119,
+   "bisabolol": 0.0602,
+   "fenchol": 0.0335,
+   "terpineol": 0.0312,
+   "linalool": 0.0221,
+   "camphene": 0.0188,
+   "nerolidol": 0.0172,
+   "terpinolene": 0.0101
+  }
+ },
+ {
+  "id": "nirvana",
+  "name": "Nirvana #6",
+  "lab": "Modern Canna",
+  "tested": "2026-11-05",
+  "reported": null,
+  "total": 2.91,
+  "report": "MCL-FLW-007",
+  "terps": {
+   "pinene_a": 0.248,
+   "camphene": 0.00812,
+   "pinene_b": 0.0964,
+   "limonene": 0.286,
+   "terpinolene": 0.00915,
+   "linalool": 0.142,
+   "caryophyllene": 0.381,
+   "humulene": 0.112,
+   "nerolidol": 0.0805,
+   "bisabolol": 0.0723,
+   "terpineol": 0.0559,
+   "myrcene": 1.24,
+   "fenchol": 0.0499
+  }
+ },
+ {
+  "id": "purple-brulee",
+  "name": "Purple Brulee",
+  "lab": "ACT Laboratories",
+  "tested": "2025-07-29",
+  "reported": null,
+  "total": 1.8556,
+  "report": "KF2025-046-PB-AU-COA",
+  "terps": {
+   "limonene": 0.5561,
+   "linalool": 0.2981,
+   "farnesene": 0.2284,
+   "caryophyllene": 0.1862,
+   "myrcene": 0.1126,
+   "pinene_b": 0.0907,
+   "humulene": 0.0765,
+   "terpineol": 0.0719,
+   "fenchol": 0.0681,
+   "nerolidol": 0.0752,
+   "pinene_a": 0.0497,
+   "camphene": 0.0148,
+   "bisabolol": 0.0118
+  }
+ },
+ {
+  "id": "toad-venom",
+  "name": "Toad Venom",
+  "lab": "Kaycha Labs",
+  "tested": "2026-11-08",
+  "reported": null,
+  "total": 3.41,
+  "report": "KAY-FLW-009",
+  "terps": {
+   "caryophyllene": 1.14,
+   "limonene": 0.496,
+   "humulene": 0.403,
+   "linalool": 0.36,
+   "myrcene": 0.288,
+   "bisabolol": 0.207,
+   "pinene_b": 0.0986,
+   "fenchol": 0.0715,
+   "terpineol": 0.0659,
+   "nerolidol": 0.0573,
+   "pinene_a": 0.0538,
+   "camphene": 0.019,
+   "terpinolene": 0.0123,
+   "ocimene": 0.00999
+  }
+ }
+];
