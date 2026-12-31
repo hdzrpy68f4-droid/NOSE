@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="NOSE">
-  <rect width="32" height="32" rx="7" fill="#0F150F"/>
+  <rect width="32" height="32" rx="7" fill="#050708"/>
   <g>
-    <rect x="2.3"  y="17" width="3.4" height="9"  rx="1.5" fill="#D19412"/>
-    <rect x="7.1"  y="10" width="3.4" height="16" rx="1.5" fill="#9C6B3F"/>
-    <rect x="11.9" y="19" width="3.4" height="7"  rx="1.5" fill="#C25B2E"/>
-    <rect x="16.7" y="6"  width="3.4" height="20" rx="1.5" fill="#3E7A54"/>
-    <rect x="21.5" y="13" width="3.4" height="13" rx="1.5" fill="#8A6BBE"/>
-    <rect x="26.3" y="11" width="3.4" height="15" rx="1.5" fill="#4E8D99"/>
+    <rect x="2.3"  y="17" width="3.4" height="9"  rx="1.5" fill="#FFD34E"/>
+    <rect x="7.1"  y="10" width="3.4" height="16" rx="1.5" fill="#FF9B35"/>
+    <rect x="11.9" y="19" width="3.4" height="7"  rx="1.5" fill="#FF5C49"/>
+    <rect x="16.7" y="6"  width="3.4" height="20" rx="1.5" fill="#9B62FF"/>
+    <rect x="21.5" y="13" width="3.4" height="13" rx="1.5" fill="#00C9E8"/>
+    <rect x="26.3" y="11" width="3.4" height="15" rx="1.5" fill="#00D69A"/>
   </g>
 </svg>

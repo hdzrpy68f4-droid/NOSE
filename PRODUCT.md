@@ -53,7 +53,7 @@ NOSE reads the terpene panel on a jar's certificate of analysis (COA), turns it 
 
 ## Evidence on Hand
 
-- **Real:** third-party lab reports (103 accepted fixtures across many labs), a published methodology (`/methodology/`), six learn guides, a working matcher with sample profiles, a working widget demo on a made-up test store whose every terpene panel is a real report (`/b2b/demo/`), widget screenshots (`images/dispensaries/`), and six family photographs (`images/families/`).
+- **Real:** third-party lab reports (103 accepted fixtures across many labs), a published methodology (`/methodology/`), six learn guides, a working matcher with sample profiles, a working widget demo on a made-up test store whose every terpene panel is a real report (`/b2b/demo/`), widget screenshots (`images/dispensaries/`), six family photographs (`images/families/`), and one photograph of a flower for illustration (`images/nug`, Pexels).
 - **Absent, and must not be invented (confirmed 2026-11-16):** user counts, ratings, testimonials, press, customer or dispensary logos, pilot results, lab partnerships or endorsements. A premium look has to come from craft, the method and the live product, not from proof that doesn't exist.
 
 ## Product Principles

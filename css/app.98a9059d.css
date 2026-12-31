@@ -10,7 +10,7 @@
 /* the matcher keeps css/shell's 1160px measure: the camera preview is sized by
    it, and the QR reader stopped reading the test code when the preview grew
    (test/input-paths-test.mjs, 2026-11-16) */
-:root{--max:1160px}
+:root{--max:1160px;--gutter:40px}
 
 h1,h2,h3{letter-spacing:-.035em}
 label{display:block;font-weight:700;font-size:.8125rem}
@@ -141,7 +141,7 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .badge{display:inline-flex;align-items:center;justify-content:center;min-height:0;padding:6px 10px;border:1px solid var(--rule);border-radius:var(--r);font-size:.9375rem;line-height:1.25;text-align:center}
 .profile-label{margin:16px 0 7px;color:var(--soft);font-size:.9375rem}
 .score-row{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:16px;margin-top:20px;padding-top:20px;border-top:1px solid var(--rule)}
-.score{font-family:var(--display);font-size:3.125rem;font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1}
+.score{font-family:var(--display);font-size:3.5rem;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1}
 .score small{font-size:1.375rem}
 .score-label{margin-bottom:3px;font-weight:800}
 .score-copy{margin:0;color:var(--soft);font-size:.875rem;line-height:1.5}

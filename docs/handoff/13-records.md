@@ -7025,3 +7025,19 @@ Florida approved NOSE LLC (the registered agent's email, 2026-12-29). The owner 
 - **About and Dispensaries**: "NOSE is run by Chris Carreon through NOSE LLC."
 - **The day is January 1, 2027**, the effective date, confirmed by the owner on 2026-12-29. The owner chose to publish at once, so the privacy page says "from", not "since", and the Terms, About and Dispensaries wording runs a few days ahead of that date.
 - **Not changed**: `LICENSE` (the copyright is still Chris Carreon's), the pilot offer's sign-off, and the paid-plans line on the Terms page.
+
+### The near-black look, 2026-12-30
+
+The owner asked for the site to look like a premium technology company's, from a written brief and a picture. `DESIGN.md` is rewritten for it.
+
+- **Every page** takes it from `css/world`: a near-black palette, one typeface (Geist, self-hosted), round buttons, a blurred header. The footer gained Support, a link to the contact address already on the site.
+- **The home page** is rebuilt: the desk beside the headline, a loudness card, Cold Creek Kush beside a photograph of a flower, a COA card, the comparison, a picker, the three steps beside a phone, the families, what NOSE won't say, and the close. Its words are the site's own (the owner, 2026-12-30: the picture is for styling only): what a new section says is taken from `/app`, the About page or the intensity guide, and the comparison still opens on 74.
+- **The desk has a second look.** `createDesk()` and `renderBar()` take an argument for the site's lit colours and spectrum order. The widget passes none, so a store's cards are as they were; `FAMILIES` and `FAMILY_ORDER` are untouched.
+- **The opening screen's desk leans over a matte mirror** (the owner's second picture, the same day): `tilt`, `mirror`, `floor` and `bleed` in `createDesk()`, passed by the home page's desk alone. Only heights lean, so a column stays over its label. The mirror is a small canvas scaled up, not `ctx.filter`, which older Safari lacks. On every lit desk one sweep of colour now runs through the six families.
+- **What a frame costs.** Segments are painted once for a size and copied, the glow is drawn at a quarter of the size and scaled up once, and a frame in which no segment changed draws nothing. The logo in the home page's drawn phone keeps still: moving, it made WebKit redraw the tilted phone on every frame, off screen too.
+- **The flower beside Cold Creek Kush** (the owner's third picture) is a stock photograph, not that jar: Pexels 6547532 by Terrance Barksdale, who asks to be credited, so the caption does, and says it is an illustration. The licence allows commercial use and editing. The words beside it are unchanged, with none about effects.
+- **The picker** saves `/app`'s own starter picks (`nose-starter-v1`), and only on "See my match".
+- **What the brief's picture showed and NOSE does not have**, so the page does not claim it: a decibel scale, "2.25x louder than average" (it is 2.25% total terpenes), a COA Reset feature (the card opens `/app`), Hybrid and Premium Strain labels, and words about effects.
+- **Tests**: `home-page-test.mjs` is a new gate, in all three engines (not WebKit on Windows); it reads the canvas and fails if a channel is lit in another family's colour than the one named under it. `colour-tokens-test` holds the six lights equal in `css/tokens`, `js/aroma-bar` and `favicon.svg`. `input-paths-test` expects the site's order.
+- **Not changed**: any score, the parser, the functions, the widget, `images/og-card.jpg` (link previews still show the older look) and `apple-touch-icon.png`.
+- **The white line above the footer is gone.** `main` takes the focus when a page opens, and the focus ring was drawn round all of it. Controls keep theirs.

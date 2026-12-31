@@ -1244,8 +1244,8 @@ try {
         const track = s.querySelector('.profile-track').getBoundingClientRect(), level = s.querySelector('.profile-level').getBoundingClientRect();
         return [s.textContent, Math.round(100 * level.height / track.height), Math.abs(track.bottom - level.bottom) < 1, track.height > track.width];
       }));
-      check('batches: the bar is six upright levels in family order, each named, its height the share, the largest full',
-        JSON.stringify(levels) === JSON.stringify([['Citrus', 100], ['Earthy', 33], ['Spice', 0], ['Pine', 0], ['Floral', 0], ['Herbal', 0]].map(x => [...x, true, true])), JSON.stringify(levels));
+      check('batches: the bar is six upright levels in the order the site draws them, each named, its height the share, the largest full',
+        JSON.stringify(levels) === JSON.stringify([['Citrus', 100], ['Earthy', 33], ['Spice', 0], ['Floral', 0], ['Herbal', 0], ['Pine', 0]].map(x => [...x, true, true])), JSON.stringify(levels));
       check('batches: a report address that is not https is no link',
         JSON.stringify(await p.$$eval('#savedPalateList a', as => as.map(a => a.href))) === '["https://lab.example/b1.pdf"]');
       check('batches: the palate line counts both', (await t('#palateSummaryLine')) === 'Palate = average of 2 jars: Gelato (2 batches)', await t('#palateSummaryLine'));
@@ -1451,11 +1451,11 @@ try {
       await open();
       check('starter picks: a first visit shows the picker with six families in order, none picked, and the sample result as before',
         await q.isVisible('#starterPicker') && !(await q.isVisible('#starterLine')) && await q.isDisabled('#starterUseButton')
-          && (await q.$$eval('#starterKeys .note-btn', bs => bs.map(b => b.dataset.family).join(' '))) === 'citrus earthy spice pine floral herbal'
+          && (await q.$$eval('#starterKeys .note-btn', bs => bs.map(b => b.dataset.family).join(' '))) === 'citrus earthy spice floral herbal pine'
           && (await pressed()) === '' && (await result()) === asBefore, await result());
       for (const n of ['Herbal', 'Pine', 'Citrus', 'Floral']) await key(n).click();
       check('starter picks: a fourth family is refused, and the status line says so',
-        (await pressed()) === 'citrus pine herbal' && (await tt('#starterLimit')) === 'Up to three. Press one you picked to remove it.', await pressed() + ' / ' + await tt('#starterLimit'));
+        (await pressed()) === 'citrus herbal pine' && (await tt('#starterLimit')) === 'Up to three. Press one you picked to remove it.', await pressed() + ' / ' + await tt('#starterLimit'));
       await key('Citrus').click();
       await q.click('#starterUseButton');
       const seeded = await result();
@@ -1486,7 +1486,7 @@ try {
         (await tt('#manualMessage')) === 'Compared jar is the new jar, compared with your picks below.'
           && (await tt('#resultNames')) === 'Your picks (Pine + Herbal) compared with Compared jar' && !(await q.isVisible('#matchFeedback')), await tt('#resultNames'));
       await q.click('#starterChangeButton');
-      check('starter picks: Change picks opens the picker with the picks pressed', (await pressed()) === 'pine herbal' && (await tt('#starterSkipButton')) === 'Cancel', await pressed());
+      check('starter picks: Change picks opens the picker with the picks pressed', (await pressed()) === 'herbal pine' && (await tt('#starterSkipButton')) === 'Cancel', await pressed());
       await key('Herbal').click(); await q.click('#starterUseButton');
       check('starter picks: new picks keep the jar the shopper brought', (await tt('#resultNames')) === 'Your picks (Pine) compared with Compared jar', await tt('#resultNames'));
       await q.waitForTimeout(300);
