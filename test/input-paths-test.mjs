@@ -1623,19 +1623,24 @@ try {
          square whose fitted picture covers it (iOS draws
          a live camera fitted whole inside a square as wide as the video),
          and "Start camera" reads the code - the scanner sizing its decode
-         canvas from that square, so the frame it reads is squashed to it. */
+         canvas from that square, so the frame it reads is squashed to it.
+         The video has that size from the moment it is added (since
+         2026-12-31): the owner's iPhone drew the picture at the size it began
+         with, and it began as large as the box. No browser here does that,
+         so the check is the size itself, then and when it plays. */
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
       /* The code is read in about 0.2 s and the scanner then takes the video
-         away, so the sizes are written down in the page when the video
-         starts playing - the moment the scanner measures it. */
+         away, so the sizes are written down in the page: when the video is
+         added, and when it starts playing - the moment the scanner measures it. */
       await phone.addInitScript(() => {
         try { localStorage.setItem('nose-age-ok', '1'); } catch (e) {}
+        window.__geo = [];
         new MutationObserver(() => {
           const v = document.querySelector('#qrReader video');
           if (!v || v.dataset.geoWatch) return;
           v.dataset.geoWatch = '1';
-          v.addEventListener('playing', () => { const r = document.getElementById('qrReader');
-            window.__geo = [r.clientWidth, r.clientHeight, v.clientWidth, v.clientHeight]; });
+          const note = () => { const r = document.getElementById('qrReader'); window.__geo.push([r.clientWidth, r.clientHeight, v.clientWidth, v.clientHeight]); };
+          note(); v.addEventListener('playing', note);
         }).observe(document, { childList: true, subtree: true });
       });
       const q = await phone.newPage();
@@ -1646,10 +1651,17 @@ try {
       const pressed = Date.now();
       await q.click('#startScannerButton');
       for (let k = 0; k < 100 && readAt === null; k++) await q.waitForTimeout(100);
-      const geo = await q.evaluate(() => window.__geo || null);
-      check('phone, 390 wide: the box is square, the video a larger square (the 640x480 picture fitted in it covers the box), and "Start camera" reads the code',
-        !!geo && geo[0] === geo[1] && geo[2] === geo[3] && geo[2] > geo[0] && readAt !== null,
+      const geo = await q.evaluate(() => window.__geo);
+      const covers = (g, long) => g[0] === g[1] && g[2] === g[3] && g[2] >= g[0] * long;
+      check('phone, 390 wide: the box is square, the video a square whose fitted 640x480 picture covers it, the same when added and when it plays, and "Start camera" reads the code',
+        geo.length === 2 && covers(geo[0], 4 / 3) && String(geo[0]) === String(geo[1]) && readAt !== null,
         `box and video ${JSON.stringify(geo)}, read ${readAt === null ? 'never' : `${readAt - pressed} ms after the press`}`);
+      /* a camera that gives a longer picture than the 4:3 asked for: the page is told so, as the stand-in camera is 4:3 */
+      await phone.addInitScript(() => { for (const [k, v] of [['videoWidth', 1280], ['videoHeight', 720]]) Object.defineProperty(HTMLVideoElement.prototype, k, { get: () => v }); });
+      await q.goto(`${BASE}/app`);
+      await q.click('#startScannerButton');
+      const long = await q.waitForFunction(() => window.__geo.length > 1 && window.__geo, null, { timeout: 8000 }).then(h => h.jsonValue(), () => []);
+      check('...and for a 16:9 picture a square large enough for that, by the time it plays', long.length > 1 && covers(long[1], 16 / 9), JSON.stringify(long));
       await phone.close();
     }
 

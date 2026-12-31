@@ -115,6 +115,18 @@ main:focus-visible{outline:none}
 .desk-channels{display:grid;grid-template-columns:repeat(6,1fr);margin:8px 0 0;padding:6px 0 0;list-style:none;border-top:1px solid var(--rule)}
 .desk-channels li{text-align:center;font-size:.8125rem;color:var(--soft)}
 @media (max-width:560px){.result-eq{height:104px}.desk-channels li{font-size:.75rem}}
+/* the matcher's desks lean over a matte mirror, as the home page's first one
+   does (the owner, 2026-12-31). The canvas hangs out 20px at both sides and
+   16px above, the glow's room, and what stands under it comes up over the
+   mirror. The heights give ten segments to a full column, 6 points of share
+   each, and keep the score on an iPhone's screen after "See my match"
+   (home-page-test.mjs). */
+.desk-lean .result-eq{width:calc(100% + 40px);height:196px;margin:-16px -20px 0}
+.desk-lean + *{position:relative}
+.desk-lean + .desk-channels{margin-top:-26px;padding:0;border:0}   /* where the mirror has faded enough to read them on */
+.desk-lean + .profile-label{margin-top:-26px}
+.desk-lean + .starter-keys{margin-top:-12px}
+@media (max-width:560px){.desk-lean .result-eq{height:168px}.desk-lean + .desk-channels{margin-top:-21px}}
 
 /* ---- footer (partials/footer.html) ---- */
 .footer{border-top:1px solid var(--rule);color:var(--soft)}

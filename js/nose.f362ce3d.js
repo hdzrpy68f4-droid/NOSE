@@ -311,7 +311,7 @@
       if(!window.NoseDesk) return renderBar(id,values,true);
       if(!desks[id]){
         const canvas=document.createElement('canvas'); canvas.className='result-eq'; canvas.setAttribute('aria-hidden','true');
-        element.replaceChildren(canvas); desks[id]=window.NoseDesk.create(canvas);
+        element.replaceChildren(canvas); desks[id]=window.NoseDesk.create(canvas,element.classList.contains('desk-lean')?'matcher':'flat');
         if(!desks[id]){ delete desks[id]; return renderBar(id,values,true); }
       }
       const shares=familyShares(values);
@@ -1132,14 +1132,12 @@
     }
 
     const PHONE=matchMedia('(max-width:720px)');
-    /* iOS Safari draws a live camera fitted whole (contain) inside a square
-       as wide as the video, whatever object-fit, height or a transform say:
-       the owner's iPhone drew a 480x640 picture 265x354 in a 354px-wide video
-       every time - in a 4:3, a portrait and a square box, scaled or not
-       (measured with a temporary readout, 2026-11-17). So on a phone the
-       video is made a square wide enough that the picture fitted in it
-       covers the box, centred; the box clips the rest. Every browser is
-       asked for contain (css/world), so all draw the same.
+    /* On a phone css/app makes the video a square 4/3 the box's, so that a 4:3
+       picture fitted whole in it - as iOS Safari draws a live camera, whatever
+       object-fit says - covers the box, from the moment the video is added.
+       Only a longer picture needs a larger square, and only then is the video
+       resized, here: the owner's iPhone, whose camera gives the 4:3 asked for,
+       drew the picture at the size the video began with (2026-12-31).
        The scanner sizes the canvas it decodes from the video's size when the
        video starts playing; loadedmetadata comes before that, so the square
        is set first and the whole frame is read (squashed to the square, which
@@ -1149,15 +1147,11 @@
       const reader=$id('qrReader'), video=reader&&reader.querySelector('video');
       if(!video) return;
       if(!video.dataset.fill){ video.dataset.fill='1'; video.addEventListener('loadedmetadata',fillPreview); video.addEventListener('resize',fillPreview); }
-      const bw=reader.clientWidth, bh=reader.clientHeight, vw=video.videoWidth, vh=video.videoHeight;
-      const props=['width','height','left','top','right','bottom','max-width','transform'];
-      if(!PHONE.matches||!bw||!bh||!vw||!vh){ props.forEach(x=>video.style.removeProperty(x)); return; }
-      const long=Math.max(vw,vh);
-      const side=Math.ceil(Math.max(bw*long/vw,bh*long/vh));   // the square whose fitted picture covers the box
-      const set=(k,v)=>video.style.setProperty(k,v,'important');
-      set('width',`${side}px`); set('height',`${side}px`); set('max-width','none');
-      set('left',`${Math.round((bw-side)/2)}px`); set('top',`${Math.round((bh-side)/2)}px`);
-      set('right','auto'); set('bottom','auto'); video.style.removeProperty('transform');
+      const box=reader.clientWidth, vw=video.videoWidth, vh=video.videoHeight, long=vw&&vh?Math.max(vw/vh,vh/vw):0;
+      const put=(k,v)=>v?video.style.setProperty(k,v,'important'):video.style.removeProperty(k);
+      const side=PHONE.matches&&long>1.34?Math.ceil(box*long):0;   // the square whose fitted picture covers the box
+      put('width',side&&`${side}px`); put('height',side&&`${side}px`);
+      put('left',side&&`${Math.round((box-side)/2)}px`); put('top',side&&`${Math.round((box-side)/2)}px`);
     }
     window.addEventListener('resize',()=>fillPreview());
 

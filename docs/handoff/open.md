@@ -200,8 +200,12 @@ promise that NOSE keeps nothing.
 - **Rotating the phone after the camera starts leaves the scanner reading
   part of the frame** (13-records, "The camera works on the owner's iPhone",
   2026-11-17): the library measures the video once, when it starts playing;
-  `fillPreview` resizes it on a window resize, after that. Pressing "Restart
-  camera" measures again. Not seen; follows from the library's code.
+  the box, and the video with it, changes size when the phone turns. Pressing
+  "Restart camera" measures again. Not seen; follows from the library's code.
+- **The camera's new starting size has not been seen on the owner's iPhone**
+  (13-records, "The matcher's desks lean, and the camera's size from the
+  start", 2026-12-31). No browser in the gates draws a camera as that phone
+  did. If bands still show, drawing the preview on a canvas is what is left.
 - **How `novelty` was verified, 2026-09-23.** No npm here: the gates ran on
 pdfjs-dist 5.7.284 standing in for unpdf (56/3, 56/0, clean, 4.124/0.944 on the
 untouched branch first), PGlite's API over a throwaway Postgres 16 cluster, and
