@@ -65,6 +65,8 @@
  *     other new field; the words fixed after the vote, cleared by a new
  *     result. Since 2026-10-14 (PARSER-HANDOFF s13, "Smell words on a vote");
  *     INPUT_PATHS_SHOTS also saves the block, picked and voted
+ *   - the camera's box on a phone, read from a picture of the screen: full to
+ *     its edges, whatever the browser does with the video (since 2027-01-01)
  *   - no Upload tab, panel or file input (taken out 2026-11-17: reading a
  *     file was never built), and the matcher opens on Scan QR with the
  *     camera off and its button saying "Start camera"
@@ -1619,30 +1621,8 @@ try {
       await p.click('#urlTab');
       await p.waitForTimeout(300);
 
-      /* On a phone (since 2026-11-17): the box is square, the video a larger
-         square whose fitted picture covers it (iOS draws
-         a live camera fitted whole inside a square as wide as the video),
-         and "Start camera" reads the code - the scanner sizing its decode
-         canvas from that square, so the frame it reads is squashed to it.
-         The video has that size from the moment it is added (since
-         2026-12-31): the owner's iPhone drew the picture at the size it began
-         with, and it began as large as the box. No browser here does that,
-         so the check is the size itself, then and when it plays. */
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
-      /* The code is read in about 0.2 s and the scanner then takes the video
-         away, so the sizes are written down in the page: when the video is
-         added, and when it starts playing - the moment the scanner measures it. */
-      await phone.addInitScript(() => {
-        try { localStorage.setItem('nose-age-ok', '1'); } catch (e) {}
-        window.__geo = [];
-        new MutationObserver(() => {
-          const v = document.querySelector('#qrReader video');
-          if (!v || v.dataset.geoWatch) return;
-          v.dataset.geoWatch = '1';
-          const note = () => { const r = document.getElementById('qrReader'); window.__geo.push([r.clientWidth, r.clientHeight, v.clientWidth, v.clientHeight]); };
-          note(); v.addEventListener('playing', note);
-        }).observe(document, { childList: true, subtree: true });
-      });
+      await phone.addInitScript(() => { try { localStorage.setItem('nose-age-ok', '1'); } catch (e) {} });
       const q = await phone.newPage();
       q.on('pageerror', e => pageErrors.push(e.message));
       let readAt = null;
@@ -1651,17 +1631,72 @@ try {
       const pressed = Date.now();
       await q.click('#startScannerButton');
       for (let k = 0; k < 100 && readAt === null; k++) await q.waitForTimeout(100);
-      const geo = await q.evaluate(() => window.__geo);
-      const covers = (g, long) => g[0] === g[1] && g[2] === g[3] && g[2] >= g[0] * long;
-      check('phone, 390 wide: the box is square, the video a square whose fitted 640x480 picture covers it, the same when added and when it plays, and "Start camera" reads the code',
-        geo.length === 2 && covers(geo[0], 4 / 3) && String(geo[0]) === String(geo[1]) && readAt !== null,
-        `box and video ${JSON.stringify(geo)}, read ${readAt === null ? 'never' : `${readAt - pressed} ms after the press`}`);
-      /* a camera that gives a longer picture than the 4:3 asked for: the page is told so, as the stand-in camera is 4:3 */
-      await phone.addInitScript(() => { for (const [k, v] of [['videoWidth', 1280], ['videoHeight', 720]]) Object.defineProperty(HTMLVideoElement.prototype, k, { get: () => v }); });
-      await q.goto(`${BASE}/app`);
-      await q.click('#startScannerButton');
-      const long = await q.waitForFunction(() => window.__geo.length > 1 && window.__geo, null, { timeout: 8000 }).then(h => h.jsonValue(), () => []);
-      check('...and for a 16:9 picture a square large enough for that, by the time it plays', long.length > 1 && covers(long[1], 16 / 9), JSON.stringify(long));
+      const left = await q.evaluate(() => document.getElementById('qrReader').childNodes.length);
+      check('phone, 390 wide: "Start camera" reads the code, and the box is empty again after', readAt !== null && left === 0,
+        `read ${readAt === null ? 'never' : `${readAt - pressed} ms after the press`}, ${left} left in the box`);
+      await phone.close();
+    }
+
+    /* On a phone the camera's box is square and the picture fills it. iOS
+       Safari fits a live camera into a size of its own, whatever the page says,
+       which no browser here does: sizes that filled the box here left bands on
+       the owner's iPhone. So the page draws the picture itself (since
+       2027-01-01), and this reads the screen with the video made invisible. A
+       stand-in camera, tall as an iPhone's and then wide, shows sixteen greys
+       in the middle square of its frame and pink outside it; the box must show
+       the sixteen in their places, to its very edges. Not in WebKit: on Windows
+       Playwright's has no camera of any kind. */
+    if (ENGINE !== 'webkit') {
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      await phone.addInitScript(() => {
+        try { localStorage.setItem('nose-age-ok', '1'); } catch (e) {}
+        const size = /frame=(\d+)x(\d+)/.exec(location.search);
+        if (!size) return;
+        const c = document.createElement('canvas'), g = c.getContext('2d'), w = c.width = +size[1], h = c.height = +size[2], s = Math.min(w, h) / 4;
+        const draw = () => {
+          g.fillStyle = '#f0f'; g.fillRect(0, 0, w, h);
+          for (let i = 0; i < 16; i++) { const v = 15 + 15 * (i * 7 % 16); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(w / 2 + (i % 4 - 2) * s, h / 2 + ((i >> 2) - 2) * s, s, s); }
+        };
+        setInterval(draw, 50);
+        navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'stand-in', label: 'Back Camera' }];
+        navigator.mediaDevices.getUserMedia = async () => {
+          draw();
+          const stream = c.captureStream(30);
+          stream.getVideoTracks()[0].applyConstraints = async () => {};   // the 4:3 the scanner asks for: an iPhone answers with a tall 3:4 frame
+          return stream;
+        };
+        new MutationObserver(() => { const v = document.querySelector('#qrReader video'); if (v) v.style.opacity = 0; }).observe(document, { childList: true, subtree: true });
+      });
+      const q = await phone.newPage(), blank = await phone.newPage();
+      q.on('pageerror', e => pageErrors.push(e.message));
+      for (const frame of ['480x640', '1280x720']) {
+        await q.goto(`${BASE}/app?frame=${frame}`);
+        await q.click('#startScannerButton');
+        await q.waitForFunction(() => !document.getElementById('stopScannerButton').disabled, null, { timeout: 8000 }).catch(() => {});
+        await q.waitForSelector('.scanner-view', { state: 'attached', timeout: 5000 }).catch(() => {});   // the first frame, late on a slow machine
+        await q.evaluate(() => document.getElementById('qrReader').scrollIntoView({ block: 'center' }));   // clear of the header
+        await q.waitForTimeout(300);
+        const shot = (await q.locator('#qrReader').screenshot()).toString('base64');
+        /* read just inside the box's sides and on both sides of every line of the grid */
+        const wrong = await blank.evaluate(async src => {
+          const i = new Image(); i.src = src; await i.decode();
+          const c = document.createElement('canvas'), g = c.getContext('2d'), W = c.width = i.width, H = c.height = i.height, out = [];
+          g.drawImage(i, 0, 0);
+          const places = [.01, .125, .23, .27, .375, .48, .52, .625, .73, .77, .875, .99];
+          for (const v of places) for (const u of places) {
+            if ((u < .1 || u > .9) && (v < .1 || v > .9)) continue;   // the box's round corners
+            const x = Math.floor(u * W), y = Math.floor(v * H), want = 15 + 15 * ((Math.floor(v * 4) * 4 + Math.floor(u * 4)) * 7 % 16);
+            const [r, gr] = g.getImageData(x, y, 1, 1).data;
+            if (Math.abs(r - want) > 6 || Math.abs(gr - want) > 6) out.push(`${x},${y}: ${r} not ${want}`);
+          }
+          if (Math.abs(W - H) > 1) out.push(`the box is ${W} x ${H}`);
+          return out;
+        }, `data:image/png;base64,${shot}`);
+        check(`phone, a ${frame} camera: its middle square fills the camera's box to the edges, even with the video itself unseen`, !wrong.length, `${wrong.length} of 140 places wrong: ${wrong.slice(0, 3).join('; ')}`);
+      }
+      await q.click('#stopScannerButton').catch(() => {});
+      await q.waitForTimeout(300);
+      check('...and after "Stop camera" the box is empty, so it says where the preview goes', await q.evaluate(() => document.getElementById('qrReader').childNodes.length === 0));
       await phone.close();
     }
 

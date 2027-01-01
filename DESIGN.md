@@ -62,7 +62,8 @@ Cards 28px, controls 12px, buttons and picks fully round. Depth comes from light
 - **Family cards.** The photograph, darkened, with a short line of the family's light.
 - **The family bar, budtender mode, starter picks, the vote and messages** work as before, in the new palette. The vote keeps its 👍 and 👎.
 - **Buttons.** Primary: ink fill. Secondary: a faint border that turns ink. 48px, round, named for what happens, in sentence case.
-- **Header.** The six-bar mark, moving like a level meter, over a blurred field. **Focus**: a 3px ink outline, offset 3px.
+- **The sharing card.** `images/og-card-2.jpg`, 1200 x 630, what the home page, `/app`, Learn, About, Methodology and Dispensaries show when shared: the mark, a headline, one line, and the opening desk showing Cold Creek Kush. The six aroma pages show their own photograph. A new card needs a new file name.
+- **Header.** The six-bar mark, moving like a level meter, over a blurred field. `favicon.svg` and `apple-touch-icon.png` draw the same six bars. **Focus**: a 3px ink outline, offset 3px.
 
 ## Motion
 

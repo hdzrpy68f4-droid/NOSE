@@ -81,23 +81,18 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .scanner-reader:empty::before{content:"Camera preview appears here";color:var(--soft);font-size:.875rem}
 .scanner-reader video{width:100% !important;height:auto !important;object-fit:cover}
 .scanner-reader img{max-width:100%}
-/* the matcher's camera preview fills its box on a phone (2026-11-17). iOS
-   Safari draws a live camera fitted whole inside a square as wide as the
-   video, whatever object-fit, height or a transform say. So the box is
-   square, and the video a square 4/3 its size, centred: the 4:3 picture
-   fitted in it covers the box, which clips the rest, and every browser is
-   asked for contain, to draw it the same way.
-   The video has that size here, from the moment it is added. Until 2026-12-31
-   it began as large as the box, and js/nose enlarged it once the picture's
-   size was known; the owner's iPhone then drew the picture 291x388 in the
-   388px box, as fitted into the size it began with: bands at both sides.
-   The scanner decodes a copy of each frame sized from the video's size on
-   the page, measured when the video starts playing - so the larger square
-   also gives it a sharper copy (13-records, "The camera works on the
-   owner's iPhone"). 720px is js/nose's PHONE: change the two together. */
+/* On a phone the camera's box is a square, and js/nose fills it: it draws the
+   middle of each frame on .scanner-view, over the video, as iOS Safari paints
+   a live camera at a size of its own (fillPreview says more). The video under
+   it is a square 4/3 the box's: the scanner decodes a copy of each frame sized
+   from the video's size on the page, so a larger one gives it a sharper copy
+   (13-records, "The camera works on the owner's iPhone"). 720px is js/nose's
+   PHONE: change the two together. */
+.scanner-view{display:none}
 @media (max-width:720px){
   [data-page="app"] .scanner-reader{position:relative;display:block;min-height:0;aspect-ratio:1 / 1;max-height:none}
   [data-page="app"] .scanner-reader video{position:absolute;left:calc(-50% / 3 - 1px);top:calc(-50% / 3 - 1px);width:calc(400% / 3 + 2px) !important;height:calc(400% / 3 + 2px) !important;max-width:none;object-fit:contain}
+  .scanner-view{display:block;position:absolute;inset:0;width:100%;height:100%}
 }
 .camera-picker{margin-top:12px}
 .camera-picker label{display:block;margin-bottom:6px;font-size:.8125rem;font-weight:700}

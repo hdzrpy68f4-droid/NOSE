@@ -65,7 +65,6 @@ for fam in citrus earthy spice pine floral herbal; do
 done
 
 section "Optional assets (build.sh warns only)"
-soft images/og-card.jpg   "link previews render bare"
 soft apple-touch-icon.png "no iOS home-screen icon"
 
 section "Serverless functions"

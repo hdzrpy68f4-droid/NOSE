@@ -1132,28 +1132,29 @@
     }
 
     const PHONE=matchMedia('(max-width:720px)');
-    /* On a phone css/app makes the video a square 4/3 the box's, so that a 4:3
-       picture fitted whole in it - as iOS Safari draws a live camera, whatever
-       object-fit says - covers the box, from the moment the video is added.
-       Only a longer picture needs a larger square, and only then is the video
-       resized, here: the owner's iPhone, whose camera gives the 4:3 asked for,
-       drew the picture at the size the video began with (2026-12-31).
-       The scanner sizes the canvas it decodes from the video's size when the
-       video starts playing; loadedmetadata comes before that, so the square
-       is set first and the whole frame is read (squashed to the square, which
-       read as fast as unsquashed at 390 and 1280 wide in Chromium). Resizing
-       the video after it plays would leave the scanner reading part of it. */
+    /* On a phone the camera's box shows the middle square of each frame, drawn
+       here on a canvas over the video. iOS Safari fits a live camera into a
+       size of its own, whatever size or object-fit the page gives the video;
+       sizes that had filled the box on the owner's iPhone in November 2026
+       left bands at both sides of it in December. A canvas is painted as the
+       page says. The video plays on underneath, in sight as far as iOS knows
+       (hidden, it lost its frames: 2026-11-17), as the scanner reads the
+       camera from it. */
     function fillPreview(){
-      const reader=$id('qrReader'), video=reader&&reader.querySelector('video');
-      if(!video) return;
-      if(!video.dataset.fill){ video.dataset.fill='1'; video.addEventListener('loadedmetadata',fillPreview); video.addEventListener('resize',fillPreview); }
-      const box=reader.clientWidth, vw=video.videoWidth, vh=video.videoHeight, long=vw&&vh?Math.max(vw/vh,vh/vw):0;
-      const put=(k,v)=>v?video.style.setProperty(k,v,'important'):video.style.removeProperty(k);
-      const side=PHONE.matches&&long>1.34?Math.ceil(box*long):0;   // the square whose fitted picture covers the box
-      put('width',side&&`${side}px`); put('height',side&&`${side}px`);
-      put('left',side&&`${Math.round((box-side)/2)}px`); put('top',side&&`${Math.round((box-side)/2)}px`);
+      const video=document.querySelector('#qrReader video'), view=document.createElement('canvas'), ctx=view.getContext('2d');
+      if(!video||!ctx) return;
+      view.className='scanner-view';
+      (function draw(){
+        if(!video.isConnected) return view.remove();   // the scanner takes its video away when it stops
+        const w=video.videoWidth, h=video.videoHeight, side=Math.min(w,h);
+        if(PHONE.matches&&side){
+          if(view.width!==side||view.height!==side) view.width=view.height=side;
+          ctx.drawImage(video,(w-side)/2,(h-side)/2,side,side,0,0,side,side);
+          if(!view.isConnected) video.after(view);
+        }
+        requestAnimationFrame(draw);
+      })();
     }
-    window.addEventListener('resize',()=>fillPreview());
 
     async function startQrScanner(cameraId=''){
       if(!scannerAvailable()) return false;
