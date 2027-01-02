@@ -213,6 +213,7 @@
   .r-jars-head{display:none}
   .r-jar{grid-template-columns:1fr;gap:14px}
   .r-jar-label{display:block;margin-bottom:8px;color:var(--soft);font-size:.8125rem}
+  .r-jar-desk .desk-key::after{top:-14px}   /* in line with it */
   .r-table{font-size:.875rem}
   .r-table th,.r-table td{padding-right:12px}
 }

@@ -7098,3 +7098,17 @@ The owner: "What if when you tap on the equalizer it pauses at the levels that m
 - **Measured.** The weakest figure is 12.4:1 over the glow, the weakest sign 16.8:1.
 - **Tests.** `home-page-test` taps at a phone's width and presses the space bar at a computer's, and compares every pixel with the same page with motion reduced. A desk held a tenth short of its levels fails it, and so do one still held after it was scrolled away and one held without its neighbour.
 - **Not changed**: any score or figure, the parser, the functions, the widget.
+
+### The equalizers play, then stop, 2027-01-02
+
+The owner: "Make another animation option. It moves when you first see it or scroll to it then it stops at the appropriate levels. Maybe a tap for the percentages". Then, with both on a page to try: "I want the new one but also include where you can tap and see the percentages". It takes the place of the tap to hold above, which was on staging and never live.
+
+- **A desk plays when it is scrolled to.** It is unlit until half of it is on the screen. Its columns then rise, swing and calm down, and stop at their true levels: what the desk is with motion reduced, pixel for pixel. The last change comes within three seconds. It plays again each time it has been off the screen. A new jar only moves the columns to its own levels.
+- **A tap, a click or the space bar puts each family's figure over its columns**, on every desk of the section or figure, and the next hides them. Every desk that shows a jar has it, with motion reduced too. The opening desk and the guide's say what the page prints under them: 0.72% of the jar's weight, not 32% of its aroma, as two kinds of percent on one desk would read as a mistake. The phone on the home page and the picks on `/app` have none: one is a picture, and the picks have keys of their own.
+- **"Show %" in the corner says so**, and makes way for the figures, as Pine's stands there. On `/app` it is in line with the jar's name, where a full Pine column can't reach it, and a long name ends short of it.
+- **When it waits.** Behind the age question, and on a phone's first screen, which shows only the top of the opening desk; a tap there lights it at once. A laptop's screen at four times the size is too low for half a desk, and would have left it unlit: half the screen is enough there.
+- **It is painted anew when the page comes back to the screen**, with the sheets its segments are copied from. Nothing else redraws a desk that has stopped, and a page is not told when the browser drops a canvas's picture (WebKit bug 195325, comment 14). It has not been seen to happen here: a precaution for a page left in the background on an iPhone.
+- **How.** `js/hero`'s `create()` now makes the movement, and lays one `<button class="desk-key">` over the whole desk (`css/world`). Its third argument says how a figure reads. `js/aroma-bar`, which the widget runs too, is as it was, and the widget's desk still drifts around its levels.
+- **Measured.** "Show %" is 8.9:1 on a background of its own, and the weakest figure 10.9:1 over the glow.
+- **Tests.** `home-page-test` watches the columns rise, fall and stop, and compares every pixel with the same page with motion reduced. Fourteen faults put in on purpose each fail it, among them the opening desk saying 72%, a desk that never stops, one that stops a tenth short, one that plays behind the age question, and one left unlit on a low screen.
+- **Not changed**: any score or printed figure, the parser, the functions, the widget.

@@ -15,8 +15,8 @@
  *     NoseDesk.create), and the home page's picker (NoseDesk.ribbon).
  *   - a reading page's worked examples: a canvas.result-eq with data-shares,
  *     six whole percents in family order, full at 60% as the matcher's are.
- * The printed figures beside a desk are exact; the motion is a meter's shimmer
- * around them, and a tap stops it there.
+ * The printed figures beside a desk are exact, and so are its columns once it
+ * has come to rest.
  */
 (function () {
   var BAR = window.NoseBar;
@@ -41,50 +41,71 @@
     matcher: { cell: [8, 10], row: [3, 3], gap: [3, 4], halo: [18, 20], floor: .25, head: 16 }   /* every other desk */
   };
 
-  /* A desk drifts for show. Tapped, it settles at its true levels and stays
-     there, to be read or compared, and so do the other desks of its section or
-     figure. They move on at the next tap, or once that section has left the
-     screen. The key lies over the whole desk (css/world, .desk-hold) and, unless
-     the page prints them under the desk, shows each family's figure over its
-     columns. A picture of a desk (aria-hidden) has no key, nor has one that
-     never moves. */
-  function held(key) { return !!key && key.getAttribute('aria-pressed') === 'true'; }
-  function hold(place, on) { [].forEach.call(place.querySelectorAll('.desk-hold'), function (key) { key.setAttribute('aria-pressed', String(on)); }); }
-  var away = 'IntersectionObserver' in window && new IntersectionObserver(function (seen) { seen.forEach(function (e) { if (!e.isIntersecting) hold(e.target, false); }); });
+  /* A desk plays when it comes on the screen: its columns rise and swing, calm
+     down, and stop at their true levels, to be read and compared. It plays again
+     when it is scrolled back to; a new jar only moves the columns to its own
+     levels. The key over a desk (css/world, .desk-key) shows each family's figure
+     over its columns, on every desk of its section or figure at once, and then
+     they come straight to rest. word() says how a figure reads: a share of the
+     jar's aroma in whole percent, unless the page prints another under the desk. A
+     picture of a desk (aria-hidden) has no key. With motion reduced a desk never
+     plays. */
+  var PLAY = 3, SWING = .6, DARK = [0,0,0,0,0,0];   /* seconds, the last half second too little to see; how far a column swings at first, of its level */
+  function swing(i, t) { return .6 * Math.sin(t * (4.5 + i * 7 % 5 * .6) + i * 2.4) + .4 * Math.sin(t * (8 + i * 3 % 7 * .7) + i * 4.7); }
+  function pressed(key) { return !!key && key.getAttribute('aria-pressed') === 'true'; }
+  function percent(share) { return Math.round(share * 100) + '%'; }
 
-  function create(canvas, name, printed) {
-    var own, key = null, seats = [], shares = [], goal = [0,0,0,0,0,0], at = goal, calm = 0, last = 0, told = false;
+  function create(canvas, name, word) {
+    var own, key = null, seats = [], given = DARK, goal = DARK, at = DARK, played = 0, last = 0, rest = false;
+    var seed = Math.random() * 60, watched = 'IntersectionObserver' in window, here = !watched;
     var desk = BAR.createDesk(canvas, false, function (canvas, ctx) {
       own = lit(LOOKS[name])(canvas, ctx);
       return {
-        size: function (w, h, dpr) { told = false; return seats = own.size(w, h, dpr); },
-        draw: function (levels) {
-          var now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now;
-          calm = Math.max(0, Math.min(1, calm + (held(key) ? dt : -dt) / .3));
-          at = at.map(function (v, g) { var far = goal[g] - v; return Math.abs(far) < .002 ? goal[g] : v + far * Math.min(1, dt * 7); });
-          own.draw(levels.map(function (v, i) { var level = at[seats[i]]; return calm === 1 ? level : v + (level - v) * calm; }));
-          if (key) tell(calm === 1 && at.join() === goal.join());
+        size: function (w, h, dpr) { rest = false; return seats = own.size(w, h, dpr); },
+        draw: function () {
+          var now = performance.now() / 1000, dt = Math.min(.1, now - last), left; last = now;
+          if (rest) return;
+          if (still) { at = goal; played = PLAY; }
+          else if ((here || pressed(key)) && !document.getElementById('nose-ag')) {   /* not behind the age question */
+            played = Math.min(PLAY, played + dt * (pressed(key) ? 10 : 1));
+            at = goal.every(function (v, g) { return Math.abs(v - at[g]) < .01; }) ? goal : at.map(function (v, g) { return v + (goal[g] - v) * Math.min(1, dt * 7); });
+          }
+          left = 1 - played / PLAY; left = SWING * left * left * (3 - 2 * left);
+          own.draw(seats.map(function (g, i) { return Math.min(1, at[g] * (1 + left * swing(i, now + seed))); }));
+          rest = at === goal && played === PLAY;
+          if (key) tell();
         }
       };
     });
     if (!desk) return null;
-    function tell(on) {
-      if (on === told) return;
-      told = on; key.classList.toggle('is-held', on);
-      if (on) [].forEach.call(key.children, function (b, f) {
+    /* A page is not told when the browser drops its canvases' pictures, as an
+       iPhone may in the background: a moment after it is back on the screen, a
+       desk is painted anew. */
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { own.forget(); desk.resize(); }, 300); });
+    if (watched && !still) new IntersectionObserver(function (seen) {
+      var e = seen[seen.length - 1];
+      if (!e.isIntersecting) { here = rest = false; played = 0; at = DARK; }
+      else if (2 * e.intersectionRect.height >= Math.min(e.boundingClientRect.height, innerHeight)) here = true;   /* half the desk, or half a screen lower than that */
+    }, { threshold: [0, .1, .2, .3, .4, .5, .6] }).observe(canvas);
+    function tell() {
+      key.classList.toggle('is-still', rest);
+      if (rest) [].forEach.call(key.children, function (b, f) {
         var g = ORDER.indexOf(SPECTRUM[f]);
-        b.textContent = Math.round(shares[g] * 100) + '%'; b.style.marginBottom = own.top(f, goal[g]) + 'px';
+        b.textContent = (word || percent)(given[g]); b.style.marginBottom = own.top(f, goal[g]) + 'px';
       });
     }
     var place = canvas.closest('section,figure'), set = desk.set;
-    if (!still && place && !canvas.parentNode.closest('[aria-hidden="true"]')) {
+    if (place && !canvas.parentNode.closest('[aria-hidden="true"]')) {
       key = document.createElement('button');
-      key.type = 'button'; key.className = 'desk-hold'; key.setAttribute('aria-label', 'Pause the bars'); key.setAttribute('aria-pressed', 'false');
-      if (!printed) SPECTRUM.forEach(function () { key.append(document.createElement('b')); });
-      key.addEventListener('click', function () { hold(place, !held(key)); });
-      canvas.after(key); if (away) away.observe(place);
+      key.type = 'button'; key.className = 'desk-key'; key.setAttribute('aria-label', 'Show %'); key.setAttribute('aria-pressed', 'false');
+      SPECTRUM.forEach(function () { key.append(document.createElement('b')); });
+      key.addEventListener('click', function () {
+        var on = String(!pressed(key));
+        [].forEach.call(place.querySelectorAll('.desk-key'), function (k) { k.setAttribute('aria-pressed', on); });
+      });
+      canvas.after(key);
     }
-    desk.set = function (levels, full) { shares = levels; goal = levels.map(function (v) { return Math.min(1, v / full); }); set(levels, full); };
+    desk.set = function (levels, full) { rest = false; given = levels; goal = levels.map(function (v) { return Math.min(1, v / full); }); set(levels, full); };
     return desk;
   }
 
@@ -214,7 +235,7 @@
         ctx.restore();
       }
 
-      return { size: size, draw: draw, top: top };
+      return { size: size, draw: draw, top: top, forget: function () { fits = ''; } };
     };
   }
 
@@ -284,7 +305,8 @@
       return { id: p.id, name: p.name, sub: p.subtitle, fam: fam, total: total, terps: p.terps };
     });
     jars.sort(function (a, b) { return (b.id === FIRST) - (a.id === FIRST); });
-    var desk = create(canvas, 'opening', true);
+    function weight(v) { return v ? v.toFixed(2) + '%' : '0%'; }
+    var desk = create(canvas, 'opening', weight);
     if (!desk) return;
     var at = 0, vals = document.querySelectorAll('.ch-val');   /* in SPECTRUM order, as the page lists them */
 
@@ -309,7 +331,7 @@
       byId('jarName').textContent = j.name;
       byId('jarSub').textContent = j.sub;
       ['vol', 'loudVol'].forEach(function (id) { byId(id).textContent = j.total.toFixed(2); });
-      SPECTRUM.forEach(function (k, n) { var v = j.fam[ORDER.indexOf(k)]; if (vals[n]) vals[n].textContent = v ? v.toFixed(2) + '%' : '0%'; });
+      SPECTRUM.forEach(function (k, n) { if (vals[n]) vals[n].textContent = weight(j.fam[ORDER.indexOf(k)]); });
       cells.forEach(function (c, n) {
         var mid = (n + .5) / 10, on = mid < j.total;
         c.className = on ? 'on bg-' + SPECTRUM[ends.findIndex(function (e) { return mid < e; })] : '';
@@ -341,7 +363,7 @@
      DOMContentLoaded, so the home page waits for that. */
   function examples() {
     [].forEach.call(document.querySelectorAll('canvas.result-eq[data-shares]'), function (c) {
-      var desk = create(c, 'matcher', true);
+      var desk = create(c, 'matcher');
       if (desk) desk.set(c.getAttribute('data-shares').split(',').map(function (v) { return v / 100; }), 0.6);
     });
   }

@@ -141,6 +141,8 @@ select{height:46px}   /* iOS Safari puts a smaller min-height of its own on a pi
 .badge{display:inline-flex;align-items:center;justify-content:center;min-height:0;padding:6px 10px;border:1px solid var(--rule);border-radius:var(--r);font-size:.9375rem;line-height:1.25;text-align:center}
 .profile-label{margin:6px 0 7px;color:var(--soft);font-size:.9375rem}
 :is(.profile-label,.coa-label) + .desk-lean{margin-top:17px}   /* room under the label for a full column's figure */
+:is(.profile-label,.coa-label) + .desk-lean .desk-key::after{top:-25px}   /* in line with the label: a full Pine column would reach it lower down */
+:is(.profile-label,.coa-label):has(+ .desk-lean){padding-right:80px}   /* a long jar name ends short of it */
 .score-row{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:16px;margin-top:20px;padding-top:20px;border-top:1px solid var(--rule)}
 .score{font-family:var(--display);font-size:3.5rem;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1}
 .score small{font-size:1.375rem}

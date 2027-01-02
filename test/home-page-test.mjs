@@ -24,8 +24,11 @@
  *   - the reflection starts at the columns' feet, with pictures drawn as an
  *     iPhone draws them
  *   - every picker, here and on /app, has a height of its own
- *   - a tap on a desk holds it, and the ones beside it, at the true levels: as
- *     drawn with motion reduced, with each family's figure over its columns
+ *   - a desk plays when it is scrolled to, stops at its true levels - as drawn
+ *     with motion reduced - and plays again when it is scrolled back to. It waits
+ *     behind the age question, and lights up on a screen too low for half of it
+ *   - a tap on a desk puts each family's figure over its columns, and over those of
+ *     the desks beside it: a share, or what the page prints under them
  *   - no error, no sideways scroll at 320, 390, 768 and 1280, and with motion
  *     reduced a still desk
  */
@@ -179,6 +182,7 @@ try {
   await p.selectOption('#heroCandidate', 'pepper-grove'); want = score(lemon, pepper);
   check(`...and follow a new jar: ${want.join(' ')}, with the tick`, JSON.stringify(await shown()) === JSON.stringify([want, want]) && await p.isVisible('.score-label .match-tick'), JSON.stringify(await shown()));
 
+  check('the picture of a phone has no key on its desk', (await p.$$('#phoneBar canvas')).length === 1 && !(await p.$$('#phoneBar .desk-key')).length);
   const key = n => p.locator('#homeKeys .note-btn', { hasText: n });
   for (const n of ['Citrus', 'Spice', 'Pine', 'Floral']) await key(n).click();
   check('picks: a fourth is refused in words, and nothing is stored yet',
@@ -203,7 +207,11 @@ try {
     /* a full column stands 16px under the top of its desk, which a held one's figure fills */
     const room = await p.$$eval('#fullResult .profile-label', l => l.map(n => n.nextElementSibling.getBoundingClientRect().top - n.getBoundingClientRect().bottom));
     check('...and each label leaves a full column\'s figure its room', room.length === 2 && Math.min(...room) >= 0, room.join(' '));
+    /* a full column ends 14px or more under the top of its desk */
+    const signs = await p.$$eval('#fullResult .desk-key', l => l.map(k => { const s = getComputedStyle(k, '::after'); return [parseFloat(s.top) + parseFloat(s.height), parseFloat(getComputedStyle(k.closest('.desk-lean').previousElementSibling).paddingRight) - parseFloat(s.width)]; }));
+    check('...and "Show %" stands beside it, clear of a long name and of a full column', signs.length === 2 && signs.every(([foot, gap]) => foot <= 14 && gap >= 8), JSON.stringify(signs));
   }
+  check('the picks have no key over them, as their own are under them', (await p.$$('#starterBar canvas')).length === 1 && !(await p.$$('#starterBar .desk-key')).length);
   await p.context().close();
 
   for (const width of [320, 390, 768, 1280]) {
@@ -234,6 +242,11 @@ try {
     check(`no gap between the columns and their reflection at ${width}, as an iPhone draws it`, feet.length > 5 && Math.min(...feet) >= 120, feet.join(' '));
     await q.context().close();
   }
+  /* the figures to be read over the columns of each desk in a place */
+  const told = (page, place) => page.$$eval(`${place} .desk-key`, l => l.map(k => [...k.children].map(b => getComputedStyle(b).opacity === '1' ? b.textContent : '').join(' ').trim()));
+  /* waits until a place's desks are at rest, with the figures shown or hidden as
+     asked. Counted in frames, a desk takes longer on a slow machine */
+  const settled = async (page, place) => { await page.waitForTimeout(400); return page.waitForFunction(p => [...document.querySelectorAll(`${p} .desk-key`)].every(k => k.classList.contains('is-still') && [...k.children].every(b => getComputedStyle(b).opacity === (k.getAttribute('aria-pressed') === 'true' ? '1' : '0'))), place, { timeout: 15000 }).then(() => true, () => false); };
   /* a guide's examples: on a desk much under 168px high, 30% and 40% light the same rows */
   const guide = await open(390); await guide.goto(`${base}/learn/intensity-versus-character/`, { waitUntil: 'load' });
   for (const width of [390, 1280]) {
@@ -245,43 +258,88 @@ try {
     });
     check(`the guide's examples at ${width}: over their labels, and 40% a row or more above 30%`, over < 2 && top[0] - top[1] > 8, `${over} ${top.join(' ')}`);
   }
+  await guide.click('.r-jar .desk-key'); await settled(guide, '.r-jars');
+  const printed = await guide.$$eval('.r-jar .desk-channels', l => l.map(ol => [...ol.children].map(li => li.lastChild.textContent).join(' ')));
+  check('...and a tap on one puts the printed figures over all three', printed.length === 3 && JSON.stringify(await told(guide, '.r-jars')) === JSON.stringify(printed), JSON.stringify([await told(guide, '.r-jars'), printed]));
   await guide.context().close();
-  /* a tap holds a desk at its true levels, which are what it draws with motion
-     reduced: every pixel of it, as no frame is the same while it moves. One
-     page drives a phone's width by tapping and one a computer's with the keyboard. */
+  /* A desk plays when it is scrolled to, and stops at its true levels, which are
+     what it draws with motion reduced: every pixel of it. One page drives a phone's
+     width by clicking and one a computer's with the keyboard, side by side. */
   const pixels = (page, desk) => page.$eval(desk, c => String(c.getContext('2d').getImageData(0, 0, c.width, c.height).data));
-  for (const width of [390, 1280]) {
-    const q = await open(width, 'no-preference'), calm = await open(width, 'reduce');
-    const pair = ['#heroPalateBar', '#heroCandidateBar'], keys = () => q.$$eval('.compare-panel .desk-hold', l => l.map(k => k.getAttribute('aria-pressed')).join(' '));
-    const same = async desks => { const out = []; for (const d of desks) out.push(await pixels(q, d) === await pixels(calm, d)); return out.every(Boolean); };
-    const press = async key => { if (width === 390) await q.click(key); else { await q.focus(key); await q.keyboard.press('Space'); } await q.waitForTimeout(700); };
-    const into = sel => Promise.all([q, calm].map(page => page.$eval(sel, n => n.scrollIntoView({ block: 'center', behavior: 'instant' }))));
-    check(`no desk has a key with motion reduced, at ${width}`, !(await calm.$$('.desk-hold')).length);
-    await into('.eq-box'); await press('.eq-box .desk-hold');
-    check(`a tap holds the opening desk at its true levels at ${width}`, await same(['#hero-eq']));
-    await into('.compare-panel'); await q.waitForTimeout(300);
-    check('...and it moves again once it has been scrolled away', (await q.getAttribute('.eq-box .desk-hold', 'aria-pressed')) === 'false' && (await keys()) === 'false false', await keys());
-    await press('#heroCandidateBar .desk-hold');
-    check(`one tap holds both desks of the comparison at ${width}`, (await keys()) === 'true true' && await same(pair.map(d => `${d} canvas`)), await keys());
-    for (const page of [q, calm]) await page.selectOption('#heroCandidate', 'forest-window'); await q.waitForTimeout(1500);
-    const told = await q.$$eval(pair.map(d => `${d} .desk-hold`).join(), l => l.map(k => [...k.children].map(b => getComputedStyle(b).opacity === '1' ? b.textContent : '').join(' ')));
-    const shares = ['lemon-tart', 'forest-window'].map(id => { const s = BAR.familyShares(jars.find(j => j.id === id).terps); return BAR.SPECTRUM.map(k => `${Math.round(s[k] * 100)}%`).join(' '); });
-    check('...and a new jar is held at its own, each family\'s share over its columns', await same(pair.map(d => `${d} canvas`)) && JSON.stringify(told) === JSON.stringify(shares), JSON.stringify([told, shares]));
+  const into = (pages, sel) => Promise.all(pages.map(page => page.$eval(sel, n => n.scrollIntoView({ block: 'center', behavior: 'instant' }))));
+  /* what a desk does from now until it is at rest, and nothing has changed for a
+     second: how often a family's columns fell once they had begun to rise, as they
+     would not if nothing swung, how high the highest ends, and when the last change
+     was (ms) */
+  const play = (page, desk) => page.$eval(desk, c => new Promise(done => {
+    const x = c.getContext('2d'), box = c.getBoundingClientRect(), k = c.width / box.width, wide = c.parentNode.clientWidth, start = performance.now();
+    const heights = () => Array.from({ length: 6 }, (_, f) => { const d = x.getImageData(Math.round(((box.width - wide) / 2 + (f + .5) * wide / 6) * k), 0, 1, c.height).data; let y = 0; while (y < c.height && d[4 * y + 3] < 250) y++; return c.height - y; });
+    let was = heights(), rose = false, fell = 0, last = start;
+    (function look() {
+      const now = heights(), t = performance.now(), tall = Math.max(...now);
+      if (String(now) !== String(was)) { last = t; if (rose) fell += now.filter((v, f) => v < was[f]).length; rose = rose || now.some((v, f) => v > was[f]); was = now; }
+      if (tall && t - last > 1000 && c.nextElementSibling.classList.contains('is-still') || t - start > 15000) done({ fell, tall, took: Math.round(last - start) }); else setTimeout(look, 40);
+    })();
+  }));
+  const played = p => p.fell > 3 && p.took < 9000;
+  const keep = () => { const make = document.createElement.bind(document); window.canvases = []; document.createElement = (...a) => { const e = make(...a); if (a[0] === 'canvas') window.canvases.push(e); return e; }; };
+  await Promise.all([390, 1280].map(async width => {
+    const q = await open(width, 'no-preference', keep), calm = await open(width, 'reduce'), both = [q, calm], pair = ['#heroPalateBar canvas', '#heroCandidateBar canvas'];
+    const same = async (...desks) => { for (const d of desks) if (await pixels(q, d) !== await pixels(calm, d)) return false; return true; };
+    const press = async (page, key, place) => { if (width === 390) await page.click(key); else { await page.focus(key); await page.keyboard.press('Space'); } await settled(page, place); };
+    await into(both, '.footer'); await q.waitForTimeout(300); await into(both, '.eq-box');
+    let show = await play(q, '#hero-eq');
+    check(`the opening desk plays when it is scrolled to, and stops at its true levels, at ${width}`, played(show) && await same('#hero-eq'), JSON.stringify(show));
+    const under = () => q.$$eval('.ch-val', l => l.map(n => n.textContent).join(' ')), over = [];
+    await press(q, '.eq-box .desk-key', '.eq-box'); over.push((await told(q, '.eq-box'))[0], await under());
+    for (const page of both) await page.click('#jarNext'); await settled(q, '.eq-box'); over.push((await told(q, '.eq-box'))[0], await under());
+    check(`a tap on it at ${width} puts the printed figures over its columns, and then the next jar's`, over[0] && over[0] === over[1] && over[2] === over[3] && over[0] !== over[2] && await same('#hero-eq'), over.join(' | '));
+    await press(q, '.eq-box .desk-key', '.eq-box');
+    await into(both, '.compare-panel'); show = await play(q, pair[1]);
+    check(`the comparison plays and stops too at ${width}, with no figures yet`, played(show) && await same(...pair) && (await told(q, '.compare-panel')).every(t => !t), JSON.stringify(show));
+    for (const page of both) { await press(page, '#heroCandidateBar .desk-key', '.compare-panel'); await page.selectOption('#heroCandidate', 'forest-window'); }
+    await settled(q, '.compare-panel');
+    const figures = [await told(q, '.compare-panel'), await told(calm, '.compare-panel')], shares = ['lemon-tart', 'forest-window'].map(id => { const s = BAR.familyShares(jars.find(j => j.id === id).terps); return BAR.SPECTRUM.map(k => `${Math.round(s[k] * 100)}%`).join(' '); });
+    check(`one tap at ${width} puts each family's share over both its desks, a new jar's too, and with motion reduced`, figures.every(f => JSON.stringify(f) === JSON.stringify(shares)) && await same(...pair), JSON.stringify([figures, shares]));
     /* a figure stands just over its columns, and clear of the picker above */
-    const stray = await q.$$eval('.compare-panel .desk-hold', l => l.flatMap(key => {
+    const stray = await q.$$eval('.compare-panel .desk-key', l => l.flatMap(key => {
       const c = key.previousElementSibling, box = c.getBoundingClientRect(), k = c.width / box.width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, picker = key.closest('.compare-jar').querySelector('select').getBoundingClientRect().bottom;
       return [...key.children].map(b => { const r = b.getBoundingClientRect(), x = Math.round((r.left + r.width / 2 - box.left) * k); let y = 0; while (y < c.height && d[4 * (y * c.width + x) + 3] < 250) y++; const gap = box.top + y / k - r.bottom; return y < c.height && (gap < 1 || gap > 12) || r.top < picker ? `${b.textContent} ${gap.toFixed(1)}` : ''; }).filter(Boolean);
     }));
-    check('...which stands just over them', !stray.length, stray.join(', '));
-    await press('#heroPalateBar .desk-hold'); const a = await pixels(q, '#heroPalateBar canvas'); await q.waitForTimeout(600);
-    check('another tap lets both move', (await keys()) === 'false false' && a !== await pixels(q, '#heroPalateBar canvas'), await keys());
+    check(`...which stands just over them at ${width}`, !stray.length, stray.join(', '));
+    await press(q, '#heroPalateBar .desk-key', '.compare-panel');
+    check(`another tap at ${width} hides them, and the columns stay`, (await told(q, '.compare-panel')).every(t => !t) && await same(...pair));
+    /* a page is not told when the browser drops its canvases' pictures, as an iPhone
+       may in the background: all are wiped here, those off the page too */
+    const wiped = await q.evaluate(() => {
+      const left = window.canvases.filter(c => { const x = c.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.restore(); return x.getImageData(0, 0, c.width, c.height).data.some(Boolean); });
+      document.dispatchEvent(new Event('visibilitychange')); return [window.canvases.length, left.length];
+    });
+    let back = false; for (let i = 0; i < 10 && !back; i++) { await q.waitForTimeout(500); back = await same(...pair); }
+    check(`their pictures lost in the background, the desks are painted anew at ${width}`, wiped[0] > 5 && !wiped[1] && back, `${wiped} ${back}`);
+    await into(both, '.eq-box'); show = await play(q, '#hero-eq');
+    check(`the opening desk plays again when it is scrolled back to at ${width}`, played(show) && await same('#hero-eq'), JSON.stringify(show));
     await q.context().close(); await calm.context().close();
+  }));
+  /* A first visit: the desk waits for the age question, and on a phone, whose first
+     screen shows only its top, to be scrolled to or tapped. A laptop's screen at
+     four times the size is too low for half of it. */
+  {
+    const q = await open(390, 'no-preference', () => localStorage.removeItem('nose-age-ok')), lit = () => q.$eval('#hero-eq', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] >= 250) n++; return n; });
+    await q.waitForTimeout(1200); const asked = (await q.$$('#nose-ag')).length, dark = [await lit()];
+    await q.click('.ag-yes'); const show = await play(q, '#hero-eq');
+    check('behind the age question the opening desk waits, and plays once it is answered', asked === 1 && dark[0] === 0 && played(show), `${asked} ${dark} ${JSON.stringify(show)}`);
+    await q.setViewportSize({ width: 390, height: 664 }); await q.reload({ waitUntil: 'load' }); await q.click('.ag-yes'); await q.waitForTimeout(1200); dark.push(await lit());
+    await q.dispatchEvent('.eq-box .desk-key', 'click'); await settled(q, '.eq-box');
+    check('a phone\'s first screen shows only the top of it: it waits there, and a tap lights it', dark[1] === 0 && await lit() > 0 && /\d%/.test(await told(q, '.eq-box')), `${dark} ${await lit()}`);
+    await q.dispatchEvent('.eq-box .desk-key', 'click'); await q.setViewportSize({ width: 341, height: 162 }); await into([q], '.footer'); await q.waitForTimeout(300); await into([q], '.eq-box');
+    const low = await play(q, '#hero-eq'); check('a screen too low for half of it lights it too', played(low), JSON.stringify(low));
+    await q.context().close();
   }
-  for (const [motion, still] of [['reduce', true], ['no-preference', false]]) {
-    const q = await open(1280, motion);
-    const shot = () => q.$eval('#hero-eq', c => c.toDataURL());
-    await q.waitForTimeout(400); const a = await shot(); await q.waitForTimeout(700); const b = await shot();
-    check(still ? 'with motion reduced the desk is still' : 'otherwise it moves', (a === b) === still);
+  {
+    const q = await open(1280), shot = () => pixels(q, '#hero-eq');
+    await q.waitForTimeout(400); const a = await shot(); await q.waitForTimeout(700);
+    check('with motion reduced the desk is still', a === await shot());
     await q.context().close();
   }
   check('no script or policy error on any page', !errors.length, errors.join('\n        '));
