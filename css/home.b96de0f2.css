@@ -101,7 +101,7 @@ h2{margin-bottom:0;font-size:clamp(2.125rem,4.7vw,3.75rem);line-height:1.04;lett
 .compare-grid h2{max-width:none;font-size:clamp(2.375rem,4.7vw,4rem);letter-spacing:-.055em;line-height:1}
 .compare-grid h2 span{display:block}
 .compare-panel{padding:clamp(20px,2.6vw,36px)}
-.compare-jar label{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px;font-size:.9375rem;color:var(--soft)}
+.compare-jar label{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px;font-size:.9375rem;color:var(--soft)}
 /* height: iOS Safari puts a smaller min-height of its own on a picker, in place of the page's */
 .compare-jar select{min-width:0;height:44px;padding:0 12px;border:1px solid var(--soft);border-radius:var(--r);background:var(--field);color:var(--ink);font-weight:500}
 .score-row{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;margin-top:26px;padding-top:26px;border-top:1px solid var(--rule)}

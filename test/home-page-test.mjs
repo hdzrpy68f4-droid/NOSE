@@ -24,6 +24,8 @@
  *   - the reflection starts at the columns' feet, with pictures drawn as an
  *     iPhone draws them
  *   - every picker, here and on /app, has a height of its own
+ *   - a tap on a desk holds it, and the ones beside it, at the true levels: as
+ *     drawn with motion reduced, with each family's figure over its columns
  *   - no error, no sideways scroll at 320, 390, 768 and 1280, and with motion
  *     reduced a still desk
  */
@@ -198,6 +200,9 @@ try {
     check(`the matcher at ${width}: the columns stand over their keys, and on the result over their labels`, at.every(v => v < 2), at.join(' '));
     const score = await p.$eval('#resultScore', n => { const r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
     check(`...and the score is on the screen after "See my match", ${height}px of it`, score[0] > 0 && score[1] <= height, score.join(' '));
+    /* a full column stands 16px under the top of its desk, which a held one's figure fills */
+    const room = await p.$$eval('#fullResult .profile-label', l => l.map(n => n.nextElementSibling.getBoundingClientRect().top - n.getBoundingClientRect().bottom));
+    check('...and each label leaves a full column\'s figure its room', room.length === 2 && Math.min(...room) >= 0, room.join(' '));
   }
   await p.context().close();
 
@@ -241,6 +246,37 @@ try {
     check(`the guide's examples at ${width}: over their labels, and 40% a row or more above 30%`, over < 2 && top[0] - top[1] > 8, `${over} ${top.join(' ')}`);
   }
   await guide.context().close();
+  /* a tap holds a desk at its true levels, which are what it draws with motion
+     reduced: every pixel of it, as no frame is the same while it moves. One
+     page drives a phone's width by tapping and one a computer's with the keyboard. */
+  const pixels = (page, desk) => page.$eval(desk, c => String(c.getContext('2d').getImageData(0, 0, c.width, c.height).data));
+  for (const width of [390, 1280]) {
+    const q = await open(width, 'no-preference'), calm = await open(width, 'reduce');
+    const pair = ['#heroPalateBar', '#heroCandidateBar'], keys = () => q.$$eval('.compare-panel .desk-hold', l => l.map(k => k.getAttribute('aria-pressed')).join(' '));
+    const same = async desks => { const out = []; for (const d of desks) out.push(await pixels(q, d) === await pixels(calm, d)); return out.every(Boolean); };
+    const press = async key => { if (width === 390) await q.click(key); else { await q.focus(key); await q.keyboard.press('Space'); } await q.waitForTimeout(700); };
+    const into = sel => Promise.all([q, calm].map(page => page.$eval(sel, n => n.scrollIntoView({ block: 'center', behavior: 'instant' }))));
+    check(`no desk has a key with motion reduced, at ${width}`, !(await calm.$$('.desk-hold')).length);
+    await into('.eq-box'); await press('.eq-box .desk-hold');
+    check(`a tap holds the opening desk at its true levels at ${width}`, await same(['#hero-eq']));
+    await into('.compare-panel'); await q.waitForTimeout(300);
+    check('...and it moves again once it has been scrolled away', (await q.getAttribute('.eq-box .desk-hold', 'aria-pressed')) === 'false' && (await keys()) === 'false false', await keys());
+    await press('#heroCandidateBar .desk-hold');
+    check(`one tap holds both desks of the comparison at ${width}`, (await keys()) === 'true true' && await same(pair.map(d => `${d} canvas`)), await keys());
+    for (const page of [q, calm]) await page.selectOption('#heroCandidate', 'forest-window'); await q.waitForTimeout(1500);
+    const told = await q.$$eval(pair.map(d => `${d} .desk-hold`).join(), l => l.map(k => [...k.children].map(b => getComputedStyle(b).opacity === '1' ? b.textContent : '').join(' ')));
+    const shares = ['lemon-tart', 'forest-window'].map(id => { const s = BAR.familyShares(jars.find(j => j.id === id).terps); return BAR.SPECTRUM.map(k => `${Math.round(s[k] * 100)}%`).join(' '); });
+    check('...and a new jar is held at its own, each family\'s share over its columns', await same(pair.map(d => `${d} canvas`)) && JSON.stringify(told) === JSON.stringify(shares), JSON.stringify([told, shares]));
+    /* a figure stands just over its columns, and clear of the picker above */
+    const stray = await q.$$eval('.compare-panel .desk-hold', l => l.flatMap(key => {
+      const c = key.previousElementSibling, box = c.getBoundingClientRect(), k = c.width / box.width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, picker = key.closest('.compare-jar').querySelector('select').getBoundingClientRect().bottom;
+      return [...key.children].map(b => { const r = b.getBoundingClientRect(), x = Math.round((r.left + r.width / 2 - box.left) * k); let y = 0; while (y < c.height && d[4 * (y * c.width + x) + 3] < 250) y++; const gap = box.top + y / k - r.bottom; return y < c.height && (gap < 1 || gap > 12) || r.top < picker ? `${b.textContent} ${gap.toFixed(1)}` : ''; }).filter(Boolean);
+    }));
+    check('...which stands just over them', !stray.length, stray.join(', '));
+    await press('#heroPalateBar .desk-hold'); const a = await pixels(q, '#heroPalateBar canvas'); await q.waitForTimeout(600);
+    check('another tap lets both move', (await keys()) === 'false false' && a !== await pixels(q, '#heroPalateBar canvas'), await keys());
+    await q.context().close(); await calm.context().close();
+  }
   for (const [motion, still] of [['reduce', true], ['no-preference', false]]) {
     const q = await open(1280, motion);
     const shot = () => q.$eval('#hero-eq', c => c.toDataURL());

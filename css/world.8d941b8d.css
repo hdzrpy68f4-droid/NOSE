@@ -127,6 +127,15 @@ main:focus-visible{outline:none}
 .desk-lean + .profile-label{margin-top:-26px}
 .desk-lean + .starter-keys{margin-top:-12px}
 @media (max-width:560px){.desk-lean .result-eq{height:168px}.desk-lean + .desk-channels{margin-top:-21px}}
+/* the key over a whole desk: a tap holds it at its true levels, with their
+   figures, and the next lets it move (js/hero) */
+.desk-lean{position:relative}
+.desk-hold{position:absolute;inset:0;display:grid;grid-template-columns:repeat(6,1fr);align-items:end;width:100%;height:100%;padding:0;border:0;border-radius:var(--r);background:none;color:var(--ink);font:inherit;font-size:.8125rem;line-height:1;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.desk-hold b{font-weight:500;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .2s ease}
+.desk-hold.is-held b{opacity:1}
+.desk-hold::after{content:"";position:absolute;top:4px;right:0;width:10px;height:12px;background:var(--soft);clip-path:polygon(0 0,36% 0,36% 100%,0 100%,0 0,64% 0,100% 0,100% 100%,64% 100%,64% 0)}   /* a pause sign */
+.desk-hold[aria-pressed="true"]::after{background:var(--ink);clip-path:polygon(0 0,100% 50%,0 100%)}   /* and a play sign */
+@media (hover:hover){.desk-hold:hover::after{background:var(--ink)}}
 
 /* ---- footer (partials/footer.html) ---- */
 .footer{border-top:1px solid var(--rule);color:var(--soft)}

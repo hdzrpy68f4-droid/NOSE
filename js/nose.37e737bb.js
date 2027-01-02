@@ -310,13 +310,12 @@
       const element=document.getElementById(id); if(!element) return;
       if(!window.NoseDesk) return renderBar(id,values,true);
       if(!desks[id]){
-        const canvas=document.createElement('canvas'); canvas.className='result-eq'; canvas.setAttribute('aria-hidden','true');
+        const canvas=document.createElement('canvas'); canvas.className='result-eq'; canvas.setAttribute('role','img');
         element.replaceChildren(canvas); desks[id]=window.NoseDesk.create(canvas,'matcher');
         if(!desks[id]){ delete desks[id]; return renderBar(id,values,true); }
       }
       const shares=familyShares(values);
-      element.setAttribute('role','img');
-      element.setAttribute('aria-label',`Aroma profile: ${DESK_ORDER.filter(key=>shares[key]>.001).map(key=>`${FAMILIES[key].label} ${Math.round(shares[key]*100)}%`).join(', ') || 'no values'}`);
+      element.firstElementChild.setAttribute('aria-label',`Aroma profile: ${DESK_ORDER.filter(key=>shares[key]>.001).map(key=>`${FAMILIES[key].label} ${Math.round(shares[key]*100)}%`).join(', ') || 'no values'}`);
       desks[id].set(DESK_ORDER.map(key=>shares[key]||0),DESK_FULL);
     }
 
