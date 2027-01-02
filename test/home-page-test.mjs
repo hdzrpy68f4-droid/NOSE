@@ -14,10 +14,16 @@
  *   - the printed figures are the sample jar's, and the arrows, the loudness
  *     card's jars and the meter move together
  *   - the photograph beside the jar on show loads, and is called an illustration
- *   - the comparison, and the phone that shows it, read js/match-math's score
+ *   - the comparison, and the phone that shows it, read js/match-math's score,
+ *     and its two desks stand over its labels
  *   - picks: up to three, nothing stored until "See my match", then /app opens
  *     on them; its desks stand over their keys and labels too, and the score
  *     is on an iPhone's screen after "See my match"
+ *   - a guide's worked examples stand over their labels, and 40% stands taller
+ *     than 30%
+ *   - the reflection starts at the columns' feet, with pictures drawn as an
+ *     iPhone draws them
+ *   - every picker, here and on /app, has a height of its own
  *   - no error, no sideways scroll at 320, 390, 768 and 1280, and with motion
  *     reduced a still desk
  */
@@ -50,8 +56,22 @@ const server = http.createServer((req, res) => {
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
+/* An iPhone draws a picture with no smoothing at its edges, its corners on whole
+   pixels (WebKit's GraphicsContextCG.cpp, drawNativeImage, read 2027-01-01), so a
+   slanted one is cut in steps. No browser here does, so this page does it itself. */
+const asIPhone = () => {
+  const draw = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (img, x, y, w, h) {
+    const m = this.getTransform();
+    if (!m.b) return draw.apply(this, arguments);
+    const left = Math.round(m.a * x), top = Math.round(m.d * y), wide = Math.round(m.a * (x + w)) - left, tall = Math.round(m.d * (y + h)) - top, one = img.width / wide;
+    this.save(); this.setTransform(1, 0, 0, 1, 0, 0);
+    for (let i = 0; i < wide; i++) draw.call(this, img, i * one, 0, one, img.height, Math.round(m.e) + left + i, Math.round(m.f + top + m.b * (left + i + .5) / m.a), 1, tall);
+    this.restore();
+  };
+};
 let browser, errors = [];
-async function open(width, reducedMotion = 'reduce') {
+async function open(width, reducedMotion = 'reduce', first = () => {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion });
   /* WebKit styles its own <select> inline and reports itself, on any page with
      one (test/b2b-widget-test.mjs): those are left out, in WebKit alone, and
@@ -61,6 +81,7 @@ async function open(width, reducedMotion = 'reduce') {
     localStorage.setItem('nose-age-ok', '1');
     document.addEventListener('securitypolicyviolation', e => window.noseViolation(e.effectiveDirective, e.target.tagName || ''));
   });
+  await ctx.addInitScript(first);
   const page = await ctx.newPage();
   page.setDefaultTimeout(engine === 'chromium' ? 15000 : 45000);
   page.on('pageerror', e => errors.push(`${width}: ${e.message}`));
@@ -107,6 +128,11 @@ try {
     const k = box.width / c.width;
     return Math.max(Math.abs(box.left + l * k - under[0].left), Math.abs(box.left + r * k - under[under.length - 1].right));
   }, row);
+  /* iOS Safari puts a smaller min-height of its own on a picker, in place of
+     the page's, and only a height holds: the comparison's were 27px tall on the
+     owner's iPhone until 2027-01-01, and 44 here. Out of the layout, a
+     computed height is what the styles say. */
+  const short = page => page.$$eval('select', l => l.map(s => { s.style.display = 'none'; const h = parseFloat(getComputedStyle(s).height); s.style.display = ''; return h >= 42 ? '' : s.id || s.className; }).filter(Boolean));
   /* a phone turned on its side once left the columns 28px off, as the glow's
      margin was read once */
   const turned = await open(390), off = [];
@@ -158,6 +184,8 @@ try {
   check('picks: the closest sample jar is named, with the picks\' share of it', /^Closest sample jar: .+\. Citrus, spice and pine make up \d+% of its measured aroma\.$/.test(await text(p, '#homePicksSaid')), await text(p, '#homePicksSaid'));
   await Promise.all([p.waitForURL('**/app'), p.click('#homePicksGo')]);
   await p.waitForFunction(() => /Your picks:/.test(document.getElementById('starterSaid').textContent));
+  const pickers = await short(p);
+  check('every picker on /app has a height of its own', !pickers.length && (await p.$$('select')).length > 2, pickers.join(', '));
   check('picks: /app opens on them', (await text(p, '#starterSaid')) === 'Your picks: Citrus, Spice, Pine.', await text(p, '#starterSaid'));
   /* the matcher's desks lean over a mirror as the opening one does, and are
      taller for it. 664px is what Safari leaves of an iPhone's 844. */
@@ -176,10 +204,43 @@ try {
   for (const width of [320, 390, 768, 1280]) {
     const q = await open(width);
     check(`no sideways scroll at ${width}, nor anything the page has to hide`, await q.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= innerWidth), await q.evaluate(() => document.body.scrollWidth));
+    await q.selectOption('#heroPalate', 'cold-creek'); await q.waitForTimeout(200);   // in both seats: its first and last families are lit
+    const over = []; for (const jar of ['Palate', 'Candidate']) over.push(await astray(q, `#hero${jar}Bar canvas`, '.compare-jar .desk-channels li'));
+    check(`the comparison at ${width}: both desks stand over the labels, and its pickers have a height of their own`, over.every(v => v < 2) && !(await short(q)).length, over.join(' '));
     const small = await q.$$eval('main .button, main button, main select', els => els.filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 43.5 || r.width < 43.5); }).map(e => e.id || e.textContent.trim()));
     check(`every control is 44px or more at ${width}`, !small.length, small.join(', '));
     await q.context().close();
   }
+  /* straight down from the foot of every column 30px tall or more: how solid, of
+     255, the weakest of the next 6px is: 136 or more where the reflection starts at
+     the feet, 65 or less over a gap, and less again with no reflection. It was drawn
+     at a quarter of the size, where an iPhone's step is 4px (the owner, 2027-01-01). */
+  for (const width of [390, 1280]) {
+    const q = await open(width, 'reduce', asIPhone), feet = []; await q.waitForTimeout(300);
+    for (const desk of ['#hero-eq', '#heroCandidateBar canvas']) feet.push(...await q.$eval(desk, c => {
+      const box = c.getBoundingClientRect(), k = c.width / box.width, wide = c.parentNode.clientWidth, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, out = [];
+      for (let f = 0; f < 6; f++) {
+        const x = Math.round(((box.width - wide) / 2 + (f + .5) * wide / 6) * k), solid = y => d[4 * (y * c.width + x) + 3];
+        let foot = c.height - 1, top = 0; while (foot > 0 && solid(foot) < 250) foot--; while (top < foot && solid(top) < 250) top++;
+        if (foot - top >= 30 * k) out.push(Math.min(...Array.from({ length: 6 * k }, (_, j) => foot + 1 + j < c.height ? solid(foot + 1 + j) : 0)));
+      }
+      return out;
+    }));
+    check(`no gap between the columns and their reflection at ${width}, as an iPhone draws it`, feet.length > 5 && Math.min(...feet) >= 120, feet.join(' '));
+    await q.context().close();
+  }
+  /* a guide's examples: on a desk much under 168px high, 30% and 40% light the same rows */
+  const guide = await open(390); await guide.goto(`${base}/learn/intensity-versus-character/`, { waitUntil: 'load' });
+  for (const width of [390, 1280]) {
+    await guide.setViewportSize({ width, height: 844 }); await guide.waitForTimeout(400);
+    const over = await astray(guide, '.r-jar:last-child canvas', '.r-jar:last-child .desk-channels li');
+    const top = await guide.$eval('.r-jar canvas', c => {   // of jar A's citrus, 30%, and its earthy, 40%
+      const wide = c.parentNode.clientWidth, box = c.getBoundingClientRect(), k = c.width / box.width;
+      return [.5, 1.5].map(f => { const d = c.getContext('2d').getImageData(Math.round(((box.width - wide) / 2 + f * wide / 6) * k), 0, 1, c.height).data; let y = 0; while (y < c.height && d[4 * y + 3] < 250) y++; return y / k; });
+    });
+    check(`the guide's examples at ${width}: over their labels, and 40% a row or more above 30%`, over < 2 && top[0] - top[1] > 8, `${over} ${top.join(' ')}`);
+  }
+  await guide.context().close();
   for (const [motion, still] of [['reduce', true], ['no-preference', false]]) {
     const q = await open(1280, motion);
     const shot = () => q.$eval('#hero-eq', c => c.toDataURL());

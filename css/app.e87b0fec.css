@@ -16,6 +16,7 @@ h1,h2,h3{letter-spacing:-.035em}
 label{display:block;font-weight:700;font-size:.8125rem}
 /* a form field's border is soft, so the field can be found: rule is 1.5:1 on raised, soft 7.9:1 (DESIGN.md) */
 select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12px;border:1px solid var(--soft);background:var(--field);color:var(--ink)}
+select{height:46px}   /* iOS Safari puts a smaller min-height of its own on a picker, in place of the page's */
 .small{color:var(--soft);font-size:.875rem;line-height:1.55}
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 .u-mt-14{margin-top:14px}
@@ -91,12 +92,13 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .scanner-view{display:none}
 @media (max-width:720px){
   [data-page="app"] .scanner-reader{position:relative;display:block;min-height:0;aspect-ratio:1 / 1;max-height:none}
+  [data-page="app"] .scanner-reader:empty{display:grid}   /* its words in the middle, until the camera starts */
   [data-page="app"] .scanner-reader video{position:absolute;left:calc(-50% / 3 - 1px);top:calc(-50% / 3 - 1px);width:calc(400% / 3 + 2px) !important;height:calc(400% / 3 + 2px) !important;max-width:none;object-fit:contain}
   .scanner-view{display:block;position:absolute;inset:0;width:100%;height:100%}
 }
 .camera-picker{margin-top:12px}
 .camera-picker label{display:block;margin-bottom:6px;font-size:.8125rem;font-weight:700}
-.camera-picker select{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--soft);border-radius:var(--r);background:var(--raised);color:var(--ink)}
+.camera-picker select{width:100%;height:44px;min-height:0;padding:0 12px;border:1px solid var(--soft);border-radius:var(--r);background:var(--raised);color:var(--ink)}
 .scanner-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .scanner-note{margin-top:12px;color:var(--soft);font-size:.8125rem}
 
@@ -127,6 +129,7 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .manual-table td{padding:5px 8px}
 .manual-table td:last-child{width:48px}
 .manual-table input,.manual-table select{margin:0;min-height:42px}
+.manual-table select{height:42px}
 .icon-button{width:42px;height:42px;border:1px solid var(--rule);border-radius:var(--r);background:var(--field);color:var(--ink);cursor:pointer}
 
 /* ---- the result (each profile on the desk, css/world's .result-eq) ---- */

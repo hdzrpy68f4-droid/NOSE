@@ -56,7 +56,8 @@
 .r-jar-name{font-family:var(--display);font-size:1.5rem;line-height:1.1}
 .r-jar-name small{display:block;margin-top:4px;font-family:var(--body);font-size:.8125rem;color:var(--soft)}
 .r-jar-label{display:none}
-.r-jar .result-eq{height:96px}
+.r-jar .result-eq{height:168px}   /* any lower and 30% lights as many rows as 40% */
+.r-jar .desk-channels{margin-top:-21px}
 .r-meter{height:8px;background:var(--rule)}
 .r-meter i{display:block;height:100%;background:var(--ink)}
 .r-meter .r-m30{width:30%}
@@ -179,7 +180,7 @@
 .r-band > h2{max-width:16em;margin:0;font-size:clamp(2rem,4.6vw,3.25rem);line-height:1.05;letter-spacing:-.02em}
 .r-band-label{margin:14px 0 0;color:var(--soft);font-size:.9375rem}
 .r-band > .r-rows{margin-top:clamp(32px,5vw,48px);padding-bottom:0}
-.r-after{max-width:33em;margin:28px 0 0;color:var(--soft)}
+.r-after{max-width:33em;margin:28px 0 36px;color:var(--soft)}   /* the next band's line is right under it */
 .r-band:last-of-type{padding-bottom:var(--section)}
 .r-band + .r-final{border-top:1px solid var(--rule)}
 .r-final .r-band-label{margin-top:14px;font-size:.9375rem}
@@ -212,7 +213,6 @@
   .r-jars-head{display:none}
   .r-jar{grid-template-columns:1fr;gap:14px}
   .r-jar-label{display:block;margin-bottom:8px;color:var(--soft);font-size:.8125rem}
-  .r-jar .result-eq{height:84px}
   .r-table{font-size:.875rem}
   .r-table th,.r-table td{padding-right:12px}
 }

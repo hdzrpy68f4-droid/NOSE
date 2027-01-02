@@ -311,7 +311,7 @@
       if(!window.NoseDesk) return renderBar(id,values,true);
       if(!desks[id]){
         const canvas=document.createElement('canvas'); canvas.className='result-eq'; canvas.setAttribute('aria-hidden','true');
-        element.replaceChildren(canvas); desks[id]=window.NoseDesk.create(canvas,element.classList.contains('desk-lean')?'matcher':'flat');
+        element.replaceChildren(canvas); desks[id]=window.NoseDesk.create(canvas,'matcher');
         if(!desks[id]){ delete desks[id]; return renderBar(id,values,true); }
       }
       const shares=familyShares(values);

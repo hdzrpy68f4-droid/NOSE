@@ -46,7 +46,7 @@ A lit instrument in a dark room. The site shows a jar the way a mixing desk show
 
 ## Layout
 
-Phone first, at 390 wide. The container is `min(1240px, 100% - clamp(40px, 8vw, 112px))`; `/app` keeps its own 1160px and 40px, because the camera preview is sized by it. Sections are parted by space. Under 1000px two columns become one; the desk keeps its full width. Touch targets are 44px or more.
+Phone first, at 390 wide. The container is `min(1240px, 100% - clamp(40px, 8vw, 112px))`; `/app` keeps its own 1160px and 40px, because the camera preview is sized by it. Sections are parted by space. Under 1000px two columns become one; the desk keeps its full width. Touch targets are 44px or more. A `<select>` needs a `height` for that: iOS Safari puts a smaller `min-height` of its own in place of the page's.
 
 ## Shapes and depth
 
@@ -54,10 +54,10 @@ Cards 28px, controls 12px, buttons and picks fully round. Depth comes from light
 
 ## Components
 
-- **The desk.** `createDesk(canvas, still, look)` in `js/aroma-bar` runs it: size, levels, motion. The widget passes no look and gets the plain one; the site's is `js/hero`'s, `NoseDesk.create(canvas, name)`, with three sets of numbers in `LOOKS`. Rounded segments, a brighter top segment, a halo, and one sweep of colour: each family's own over its label, fading into the next. The opening screen's desk and the matcher's (`.desk-lean`: the picker, the result, the card after a scan, and the phone that shows them) also lean (the ground climbs 4% to the right, the far end a tenth smaller) and stand on a matte mirror, their labels where it has faded to 4.5:1 or better. They leave their unlit segments out, but for a picker with nothing picked. The home page's comparison and the guides' examples stay flat, unlit segments at 8.5%. Each column drifts about a third of its height around its level; the printed figures are exact. Still for reduced motion, paused off screen.
+- **The desk.** `createDesk(canvas, still, look)` in `js/aroma-bar` runs it: size, levels, motion. The widget passes no look and gets the plain one; the site's is `js/hero`'s, `NoseDesk.create(canvas, name)`, with two sets of numbers in `LOOKS`. Rounded segments, a brighter top segment, a halo, and one sweep of colour: each family's own over its label, fading into the next. Every desk leans (the ground climbs 4% to the right, the far end a tenth smaller) and stands on a matte mirror that starts at the columns' feet, its labels where it has faded to 4.5:1 or better: the opening screen's, and the rest in a `.desk-lean` box. Unlit segments show only on a picker with nothing picked. Give one 168px or more: much lower, and 30% and 40% light the same rows. Each column drifts about a third of its height around its level; the printed figures are exact. Still for reduced motion, paused off screen.
 - **The loudness meter** (home). Forty columns, a tenth of a percent of total terpenes each: it reaches as far as the jar is loud, its colours shared out by family. The scale under it is 0 to 4%, as on the intensity guide. There is no decibel scale, no "average" and no named range.
 - **The flower** (home). A photograph of a cured flower beside Cold Creek Kush (the owner, 2026-12-30), cut out and set on the desk's matte black floor with a little mist: `images/nug`, see-through, so the page shows round it. It is not that jar, and its caption says so ("Photo for illustration") and names the photographer. Pexels 6547532, by Terrance Barksdale, under the Pexels licence. `/images/*` is cached for a year: a new picture needs a new file name.
-- **The picker.** The aroma keys as round picks over a ribbon with a strand to a family. The picks are /app's starter picks, stored only on "See my match".
+- **The picker.** The aroma keys as round picks over a ribbon with a strand to a family. A picked one glows, short of its neighbour. The picks are /app's starter picks, stored only on "See my match".
 - **The phone** (home). Markup, not a picture: it shows the comparison above it, as the matcher would.
 - **Family cards.** The photograph, darkened, with a short line of the family's light.
 - **The family bar, budtender mode, starter picks, the vote and messages** work as before, in the new palette. The vote keeps its 👍 and 👎.
