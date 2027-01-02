@@ -31,16 +31,15 @@
      one, and are read again whenever the desk is resized or turned. cell is a
      segment's height, row the space above it, gap the space beside it and halo
      how far its light spreads (px); per is the columns to a family, else as
-     many as keep a segment's shape; floor is the part of the height a matte
-     mirror gets, and with it the desk leans; head is the room above a full
-     column (px). A canvas wider than its box hangs out at both sides. Only
-     light goes there, and into the head. */
+     many as keep a segment's shape; floor is the part of the height the matte
+     mirror gets; head is the room above a full column (px). A canvas wider
+     than its box hangs out at both sides. Only light goes there, and into
+     the head. */
   var LOOKS = {
     opening: { cell: [8, 12], row: [3, 3], gap: [3, 4], halo: [18, 34], per: [3, 3], floor: .28, head: 0 },   /* the home page's first screen */
-    matcher: { cell: [8, 10], row: [3, 3], gap: [3, 4], halo: [18, 20], floor: .25, head: 16 },
-    flat: { cell: [5, 5], row: [2, 3], gap: [3, 3], halo: [18, 34], per: [4, 8], floor: 0, head: 0 }
+    matcher: { cell: [8, 10], row: [3, 3], gap: [3, 4], halo: [18, 20], floor: .25, head: 16 }   /* every other desk */
   };
-  function create(canvas, name) { return BAR.createDesk(canvas, false, lit(LOOKS[name] || LOOKS.flat)); }
+  function create(canvas, name) { return BAR.createDesk(canvas, false, lit(LOOKS[name])); }
 
   /* the colour at u, from 0 to 1 across the desk: each family's own at the
      middle of its channel, and an even fade from there to the next one's */
@@ -52,7 +51,7 @@
   function lit(look) {
     return function (canvas, ctx) {
       var W, H, dpr, side, wide, n, cell, row, gap, halo, step, bW, base, floor, rows, rise, tall;
-      var soft = layer(), glass = layer(), sheets = null, fits = '', shown = '', less = look.floor ? .1 : 0;
+      var soft = layer(), glass = layer(), sheets = null, fits = '', shown = '', less = .1;
 
       function size(w, h, d) {
         var s = w < 560 ? 0 : 1, seats = [];
@@ -65,7 +64,7 @@
         /* the angle: the ground climbs to the right, and the far end is a little
            smaller. Only heights lean, so a column stays over its label, and every
            column keeps the same number of rows. */
-        rise = look.floor ? Math.min(.04 * wide, less * base) : 0;
+        rise = Math.min(.04 * wide, less * base);
         shown = '';
         if (fits !== (fits = [W, H, side, dpr].join())) sheets = null;
         for (var i = 0; i < n; i++) seats.push(ORDER.indexOf(SPECTRUM[Math.floor(i * 6 / n)]));
@@ -76,20 +75,20 @@
 
       function draw(levels) {
         var on = levels.map(function (v) { return Math.round(v * rows); });
-        /* the unlit segments: always there on a flat desk, and on a leaning one
-           only while nothing plays, so that it is never an empty strip */
-        var rest = look.floor ? Math.max(0, 1 - 8 * Math.max.apply(null, levels)) : 1;
+        /* the unlit segments: only while nothing plays, so that the desk is
+           never an empty strip */
+        var rest = Math.max(0, 1 - 8 * Math.max.apply(null, levels));
         var now = on.join(' ') + ' ' + rest.toFixed(2);
         if (now === shown) return;   /* no segment has changed since the last frame */
         shown = now; sheets = sheets || paint();
         glow(on);
         ctx.clearRect(0, 0, W, H);
-        if (floor) {   /* the near edge of the glass */
-          var edge = ctx.createLinearGradient(0, 0, W, 0);
-          edge.addColorStop(0, 'rgba(255,255,255,0)'); edge.addColorStop(.12, 'rgba(255,255,255,.2)'); edge.addColorStop(.8, 'rgba(255,255,255,.12)'); edge.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.save(); ctx.transform(1, -rise / wide, 0, 1, 0, base + rise * side / wide);
-          ctx.fillStyle = edge; ctx.fillRect(0, 2.5, W, 1); ctx.restore();
-        }
+        /* the near edge of the glass */
+        var edge = ctx.createLinearGradient(0, 0, W, 0);
+        edge.addColorStop(0, 'rgba(255,255,255,0)'); edge.addColorStop(.12, 'rgba(255,255,255,.2)'); edge.addColorStop(.8, 'rgba(255,255,255,.12)'); edge.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.save(); ctx.transform(1, -rise / wide, 0, 1, 0, base + rise * side / wide);
+        ctx.fillStyle = edge; ctx.fillRect(0, 0, W, 1); ctx.restore();
+        mirror(on);
         ctx.drawImage(soft, 0, 0, soft.width * 4, soft.height * 4);
         /* the segments, copied pixel for pixel: a cut falls in the gap above its row */
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -123,20 +122,18 @@
           g.setTransform(dpr, 0, 0, dpr, 0, sheet * tall);
           fill(sweep, sheet < 2 ? 1 : .085);
           if (sheet < 2) fill(shade, 1);
-          if (sheet === 1) fill('#fff', look.floor ? .1 : .42);
+          if (sheet === 1) fill('#fff', .1);
         }
         return c;
       }
 
-      /* The glow, the mirror and the halo, has no fine detail: it is drawn at a
-         quarter of the size and scaled up in one go, which a phone can do on
-         every frame. */
+      /* The halo has no fine detail: it is drawn at a quarter of the size and
+         scaled up in one go, which a phone can do on every frame. */
       function glow(on) {
         var q = soft.getContext('2d'), w = Math.ceil(W / 4), h = Math.ceil(H / 4);
         if (soft.width !== w || soft.height !== h) { soft.width = w; soft.height = h; }
         q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, w, h); q.scale(1 / 4, 1 / 4);
-        if (floor) mirror(q, on);
-        q.save();   /* the halo: drawn off the canvas, so only its shadow lands */
+        q.save();   /* drawn off the canvas, so only its shadow lands */
         q.shadowOffsetX = 20000 / 4; q.shadowBlur = halo / 4; q.fillStyle = '#000';
         on.forEach(function (lights, i) {
           if (!lights) return;
@@ -149,8 +146,10 @@
 
       /* A matte mirror: one soft streak under each column, as tall as the column
          up to the depth of the floor. Drawn very small and scaled up, which is
-         the blur (canvas filters are missing from older Safari). */
-      function mirror(to, on) {
+         the blur (canvas filters are missing from older Safari). It starts behind
+         the columns' feet: an iPhone cuts the edge of a slanted picture in whole
+         pixels, and a gap there opened and closed in steps. */
+      function mirror(on) {
         var PER = 4, g = glass.getContext('2d'), one = wide / n;
         if (glass.width !== (n + 2) * PER) { glass.width = (n + 2) * PER; glass.height = 32; }
         g.clearRect(0, 0, glass.width, glass.height);
@@ -160,10 +159,10 @@
           [[0, .66], [.15, .46], [.5, .2], [1, 0]].forEach(function (p) { wash.addColorStop(p[0], tint(hue((i + .5) / n), p[1])); });
           g.fillStyle = wash; g.fillRect((i + 1) * PER + .15, 0, PER - .3, deep);
         });
-        to.save();
-        to.transform(1, -rise / wide, 0, 1, side, base);
-        to.drawImage(glass, -one, 3, wide + 2 * one, floor - 3);
-        to.restore();
+        ctx.save();
+        ctx.transform(1, -rise / wide, 0, 1, side, base);
+        ctx.drawImage(glass, -one, -1, wide + 2 * one, floor + 1);
+        ctx.restore();
       }
 
       return { size: size, draw: draw };
@@ -294,7 +293,7 @@
      DOMContentLoaded, so the home page waits for that. */
   function examples() {
     [].forEach.call(document.querySelectorAll('canvas.result-eq[data-shares]'), function (c) {
-      var desk = create(c);
+      var desk = create(c, 'matcher');
       if (desk) desk.set(c.getAttribute('data-shares').split(',').map(function (v) { return v / 100; }), 0.6);
     });
   }
