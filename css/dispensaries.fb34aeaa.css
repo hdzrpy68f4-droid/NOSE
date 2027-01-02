@@ -20,7 +20,7 @@
 .d-shot-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px 24px;margin-top:40px}
 .d-shot{margin:0;display:flex;flex-direction:column}
 .d-frame{display:flex;align-items:center;justify-content:center;flex:1;padding:clamp(16px,3vw,32px);background:#fff}
-.d-frame img{display:block;width:100%;height:auto}
+.d-frame img{display:block;width:100%;height:auto;border-radius:20px}
 .d-shot:last-child{grid-column:1}
 .d-shot:last-child .d-frame{flex:none}
 .d-shot:last-child img{width:auto;max-width:100%}

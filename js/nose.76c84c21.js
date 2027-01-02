@@ -55,6 +55,7 @@
        before this file, so that the app and the dispensary widget draw one
        bar. Moved there verbatim on 2026-10-08. PARSER-HANDOFF s14. */
     const { FAMILIES, FAMILY_ORDER, familyShares, renderBar } = window.NoseBar;
+    const { SPECTRUM } = window.NoseBar;   // the order the site draws the families in (js/aroma-bar, LIT)
     const { reportAge } = window.NoseBar;
     /* The picks and their score, shared with budtender mode: js/aroma-picks. */
     const { MAX_PICKS, picksProfile, picksScore, picksPart, mountKeys } = window.NosePicks;
@@ -214,7 +215,7 @@
     function starterInUse(){ return !state.saved.some(isLiked)&&!state.palateIds.length&&state.starter.picks.length>0; }
     function pickNames(joiner){ return state.starter.picks.map(key=>FAMILIES[key].label).join(joiner); }
     function starterScore(jar){ return picksScore(state.starter.picks,jar.terps); }
-    function closestSample(){ return PROFILES.reduce((best,jar)=>starterScore(jar)>starterScore(best)?jar:best); }
+    function closestSample(picks=state.starter.picks){ return PROFILES.reduce((best,jar)=>picksScore(picks,jar.terps)>picksScore(picks,best.terps)?jar:best); }
     /* A sample being compared gives way to the sample closest to the picks; a
        jar the shopper brought never does. */
     function showClosestSample(){ if(starterInUse()&&PROFILES.some(jar=>jar.id===state.appCandidate)) state.appCandidate=closestSample().id; }
@@ -247,7 +248,7 @@
     }
     function wireStarter(){
       const keys=$id('starterKeys');
-      starterDraft=mountKeys(keys,$id('starterLimit'),drawStarterDraft);
+      starterDraft=mountKeys(keys,$id('starterLimit'),drawStarterDraft,SPECTRUM);   // each key under its own channel
       const redraw=()=>{ renderSampleButtons(); updateFullResult(); };
       const reopen=()=>{ redraw(); keys.querySelector('.note-btn').focus(); };
       on('starterUseButton','click',()=>{
@@ -260,6 +261,22 @@
       });
       on('starterChangeButton','click',()=>{ state.starterOpen=true; reopen(); });
       on('starterRemoveButton','click',()=>{ setStarter([],false); reopen(); if($id('starterBlock').hidden) $id('resultTitle').focus({preventScroll:true}); });
+    }
+
+    /* The home page's picker (2026-12-30): the same six keys. Nothing is kept
+       until "See My Match", which saves them as starter picks, so /app opens on
+       them; with none pressed it is a plain link and /app asks there. */
+    function wireHomePicks(){
+      const canvas=$id('homeRibbon'), ribbon=canvas&&window.NoseDesk&&window.NoseDesk.ribbon(canvas);
+      const show=picks=>{
+        if(ribbon) ribbon.set(picks);
+        if(!picks.length){ $id('homePicksSaid').textContent=''; return; }
+        const jar=closestSample(picks), names=picks.map((key,i)=>(i?(i===picks.length-1?' and ':', '):'')+(i?FAMILIES[key].label.toLowerCase():FAMILIES[key].label)).join('');
+        $id('homePicksSaid').textContent=`Closest sample jar: ${jar.name}. ${names} ${picks.length===1?'makes':'make'} up ${Math.round(picksPart(picks,jar.terps)*100)}% of its measured aroma.`;
+      };
+      const keys=mountKeys($id('homeKeys'),$id('homeKeysLimit'),show,SPECTRUM);
+      on('homePicksGo','click',()=>{ if(keys.get().length) setStarter(keys.get(),false); });
+      show([]);
     }
 
     function topFamilies(values){ return Object.entries(familyShares(values)).sort((a,b)=>b[1]-a[1]); }
@@ -291,11 +308,11 @@
     const desks={};
     function renderDesk(id,values){
       const element=document.getElementById(id); if(!element) return;
-      if(!window.NoseDesk) return renderBar(id,values);
+      if(!window.NoseDesk) return renderBar(id,values,true);
       if(!desks[id]){
         const canvas=document.createElement('canvas'); canvas.className='result-eq'; canvas.setAttribute('aria-hidden','true');
-        element.replaceChildren(canvas); desks[id]=window.NoseDesk.create(canvas);
-        if(!desks[id]){ delete desks[id]; return renderBar(id,values); }
+        element.replaceChildren(canvas); desks[id]=window.NoseDesk.create(canvas,element.classList.contains('desk-lean')?'matcher':'flat');
+        if(!desks[id]){ delete desks[id]; return renderBar(id,values,true); }
       }
       const shares=familyShares(values);
       element.setAttribute('role','img');
@@ -310,6 +327,14 @@
       document.getElementById('heroScore').textContent=shownScore(score);
       document.getElementById('heroScoreLabel').textContent=matchBand(score)[0];
       document.getElementById('heroScoreCopy').textContent=describeMatch(a,b,score);
+      /* the tick is for the two bands a person would call a match */
+      const good=['Strong','Good'].includes(matchBand(score)[1]);
+      each('.match-tick',tick=>{ tick.toggleAttribute('hidden',!good); });
+      if($id('phoneBar')){   // the phone shows the comparison above it, as the matcher would
+        renderDesk('phoneBar',b.terps);
+        $id('phoneScore').textContent=shownScore(score); $id('phoneBand').textContent=matchBand(score)[0];
+        $id('phoneJar').textContent=b.name; $id('phonePalate').textContent=`compared with ${a.name}`;
+      }
     }
 
     function populateSelect(selectId,selected){
@@ -342,7 +367,7 @@
         if(family.height) img.height=family.height;
         picture.append(img);
         figure.append(picture);
-        const swatch=document.createElement('div'); swatch.className='family-swatch'; swatch.style.background=family.color;
+        const swatch=document.createElement('div'); swatch.className=`family-swatch bg-${key}`;
         const heading=document.createElement(detail?'h2':'h3'); heading.textContent=family.label;
         const description=document.createElement('p'); description.textContent=family.description;
         article.append(figure,swatch,heading,description);
@@ -359,7 +384,7 @@
         }
         return article;
       };
-      ['homeFamilyCards','allFamilyCards'].forEach(id=>{ const node=$id(id); if(node) node.replaceChildren(...FAMILY_ORDER.map(key=>makeCard(key,false))); });
+      ['homeFamilyCards','allFamilyCards'].forEach(id=>{ const node=$id(id); if(node) node.replaceChildren(...SPECTRUM.map(key=>makeCard(key,false))); });
       const details=$id('familyDetails'); if(details) details.replaceChildren(...FAMILY_ORDER.map(key=>makeCard(key,true)));
     }
 
@@ -600,7 +625,7 @@
       document.getElementById('resultConfidence').textContent=seeded?'Low — your picks, not a lab report':confidence([...palateProfiles(),b]);
       renderDesk('resultPalateBar',a.terps); renderDesk('resultCandidateBar',b.terps);
       const tbody=document.getElementById('accessibleResultRows'); tbody.replaceChildren();
-      FAMILY_ORDER.forEach(key=>{ const tr=document.createElement('tr'); [FAMILIES[key].label,`${Math.round(familyA[key]*100)}%`,`${Math.round(familyB[key]*100)}%`,signedPoints(familyB[key]-familyA[key])].forEach(text=>{ const td=document.createElement('td'); td.textContent=text; tr.append(td); }); tbody.append(tr); });
+      SPECTRUM.forEach(key=>{ const tr=document.createElement('tr'); [FAMILIES[key].label,`${Math.round(familyA[key]*100)}%`,`${Math.round(familyB[key]*100)}%`,signedPoints(familyB[key]-familyA[key])].forEach(text=>{ const td=document.createElement('td'); td.textContent=text; tr.append(td); }); tbody.append(tr); });
     }
 
     function setTab(name){
@@ -1107,34 +1132,29 @@
     }
 
     const PHONE=matchMedia('(max-width:720px)');
-    /* iOS Safari draws a live camera fitted whole (contain) inside a square
-       as wide as the video, whatever object-fit, height or a transform say:
-       the owner's iPhone drew a 480x640 picture 265x354 in a 354px-wide video
-       every time - in a 4:3, a portrait and a square box, scaled or not
-       (measured with a temporary readout, 2026-11-17). So on a phone the
-       video is made a square wide enough that the picture fitted in it
-       covers the box, centred; the box clips the rest. Every browser is
-       asked for contain (css/world), so all draw the same.
-       The scanner sizes the canvas it decodes from the video's size when the
-       video starts playing; loadedmetadata comes before that, so the square
-       is set first and the whole frame is read (squashed to the square, which
-       read as fast as unsquashed at 390 and 1280 wide in Chromium). Resizing
-       the video after it plays would leave the scanner reading part of it. */
+    /* On a phone the camera's box shows the middle square of each frame, drawn
+       here on a canvas over the video. iOS Safari fits a live camera into a
+       size of its own, whatever size or object-fit the page gives the video;
+       sizes that had filled the box on the owner's iPhone in November 2026
+       left bands at both sides of it in December. A canvas is painted as the
+       page says. The video plays on underneath, in sight as far as iOS knows
+       (hidden, it lost its frames: 2026-11-17), as the scanner reads the
+       camera from it. */
     function fillPreview(){
-      const reader=$id('qrReader'), video=reader&&reader.querySelector('video');
-      if(!video) return;
-      if(!video.dataset.fill){ video.dataset.fill='1'; video.addEventListener('loadedmetadata',fillPreview); video.addEventListener('resize',fillPreview); }
-      const bw=reader.clientWidth, bh=reader.clientHeight, vw=video.videoWidth, vh=video.videoHeight;
-      const props=['width','height','left','top','right','bottom','max-width','transform'];
-      if(!PHONE.matches||!bw||!bh||!vw||!vh){ props.forEach(x=>video.style.removeProperty(x)); return; }
-      const long=Math.max(vw,vh);
-      const side=Math.ceil(Math.max(bw*long/vw,bh*long/vh));   // the square whose fitted picture covers the box
-      const set=(k,v)=>video.style.setProperty(k,v,'important');
-      set('width',`${side}px`); set('height',`${side}px`); set('max-width','none');
-      set('left',`${Math.round((bw-side)/2)}px`); set('top',`${Math.round((bh-side)/2)}px`);
-      set('right','auto'); set('bottom','auto'); video.style.removeProperty('transform');
+      const video=document.querySelector('#qrReader video'), view=document.createElement('canvas'), ctx=view.getContext('2d');
+      if(!video||!ctx) return;
+      view.className='scanner-view';
+      (function draw(){
+        if(!video.isConnected) return view.remove();   // the scanner takes its video away when it stops
+        const w=video.videoWidth, h=video.videoHeight, side=Math.min(w,h);
+        if(PHONE.matches&&side){
+          if(view.width!==side||view.height!==side) view.width=view.height=side;
+          ctx.drawImage(video,(w-side)/2,(h-side)/2,side,side,0,0,side,side);
+          if(!view.isConnected) video.after(view);
+        }
+        requestAnimationFrame(draw);
+      })();
     }
-    window.addEventListener('resize',()=>fillPreview());
 
     async function startQrScanner(cameraId=''){
       if(!scannerAvailable()) return false;
@@ -1355,7 +1375,7 @@
         li.append(meta);
       }
       if(grouped){
-        const bar=savedNode('div','saved-item-bar'); renderBar(bar,jar.terps); li.append(bar);
+        const bar=savedNode('div','saved-item-bar'); renderBar(bar,jar.terps,true); li.append(bar);
         if(above) li.append(savedNode('p','saved-item-meta',`Compared with the batch above: ${batchShift(above,jar)}.`));
       }
       const thumbs=savedNode('div','saved-thumbs');
@@ -1565,6 +1585,7 @@
          conditional on its anchor element and isolated by step(). */
       if($id('heroPalate')) step('hero',()=>{ populateSelect('heroPalate',state.heroPalate); populateSelect('heroCandidate',state.heroCandidate); updateHero(); });
       if($id('homeFamilyCards')||$id('allFamilyCards')||$id('familyDetails')) step('families',renderFamilies);
+      if($id('homeKeys')) step('home picks',wireHomePicks);
       if($id('starterBlock')) step('starter picks',()=>{ wireStarter(); showClosestSample(); });
       if($id('palateSamples')) step('samples',renderSampleButtons);
       if($id('savedPalateSummary')) step('saved summary',updateSavedSummary);

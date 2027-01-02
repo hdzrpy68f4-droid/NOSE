@@ -11,7 +11,8 @@
  *                   over the six family shares. A family is all a pick says,
  *                   so spreading it over compounds would make up a lab reading
  *   picksPart()     how much of a profile the picked families make up, 0..1
- *   mountKeys()     the six keys, drawn into an element, with their limit line
+ *   mountKeys()     the six keys, drawn into an element, with their limit line;
+ *                   in family order, or the order given
  *
  * It keeps nothing and sends nothing. The maths is NoseMatch's and the shares
  * are NoseBar's. A classic script after js/aroma-bar (window.NosePicks), and
@@ -43,11 +44,11 @@
 
   /* Six keys in family order, up to MAX_PICKS pressed; a fourth is refused in
      words. onChange(picks) runs after a press, never after set(). */
-  function mountKeys(keys, limit, onChange) {
+  function mountKeys(keys, limit, onChange, order) {
     let picked = new Set();
     const draw = () => keys.querySelectorAll('.note-btn').forEach(btn => btn.setAttribute('aria-pressed', String(picked.has(btn.dataset.family))));
     const get = () => FAMILY_ORDER.filter(key => picked.has(key));
-    keys.replaceChildren(...FAMILY_ORDER.map(key => {
+    keys.replaceChildren(...(order || FAMILY_ORDER).map(key => {
       const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'note-btn'; btn.dataset.family = key; btn.setAttribute('aria-pressed', 'false');
       const tick = document.createElement('span'); tick.className = 'note-tick'; tick.setAttribute('aria-hidden', 'true'); tick.textContent = '✓';
       btn.append(tick, document.createTextNode(FAMILIES[key].label));

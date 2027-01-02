@@ -15,8 +15,11 @@
 /legal/terms           /terms/      301
 /legal/terms/          /terms/      301
 
+# The sharing card before 2027-01-01, still named by previews apps have kept.
+/images/og-card.jpg    /images/og-card-2.jpg    301
+
 # Fingerprinted bundle: keep the unhashed path working if anything references it.
-/js/nose.js  /js/nose.1630321f.js  302
+/js/nose.js  /js/nose.76c84c21.js  302
 
 # Netlify serves /404.html automatically for unmatched paths.
 

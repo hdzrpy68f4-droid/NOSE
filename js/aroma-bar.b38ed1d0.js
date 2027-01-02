@@ -55,6 +55,15 @@
     };
     const FAMILY_ORDER = Object.keys(FAMILIES);
 
+    /* The website's own colours (2026-12-30): the families lit for a near-black
+       screen, and the order they make a spectrum in - yellow, orange, red,
+       purple, cyan, green. Copies css/tokens' --<family>-lit, held equal by
+       test/colour-tokens-test.js. js/hero draws with them, and renderBar() when
+       asked to; the widget never asks, so a store's cards keep FAMILIES'
+       colours and order. */
+    const LIT = Object.freeze({citrus:'#FFD34E',earthy:'#FF9B35',spice:'#FF5C49',pine:'#00D69A',floral:'#9B62FF',herbal:'#00C9E8'});
+    const SPECTRUM = Object.freeze(['citrus','earthy','spice','floral','herbal','pine']);
+
     function familyShares(values){ const normalized=normalize(values); const out=Object.fromEntries(FAMILY_ORDER.map(key=>[key,0])); Object.entries(normalized).forEach(([key,value])=>{ if(TERPENES[key]) out[TERPENES[key].family]+=value; }); return out; }
 
     /* Shares as whole tenths of a percent that add to exactly 1000: each
@@ -76,7 +85,7 @@
        nothing is cut off and its levels keep their true proportions. */
     const BAR_FULL=.6;
 
-    function renderBar(target,values){
+    function renderBar(target,values,lit){
       const element=typeof target==='string' ? document.getElementById(target) : target;
       const shares=familyShares(values);
       const description=FAMILY_ORDER.filter(key=>shares[key]>.001).map(key=>`${FAMILIES[key].label} ${Math.round(shares[key]*100)}%`).join(', ');
@@ -85,14 +94,14 @@
       bar.setAttribute('role','img');
       bar.setAttribute('aria-label',`Aroma profile: ${description || 'no values'}`);
       const full=Math.max(BAR_FULL,...FAMILY_ORDER.map(key=>shares[key]));
-      FAMILY_ORDER.forEach(key=>{
+      (lit?SPECTRUM:FAMILY_ORDER).forEach(key=>{
         const share=shares[key];
         const segment=document.createElement('div');
         segment.className='profile-segment';
         if(share>0) segment.title=`${FAMILIES[key].label} ${Math.round(share*100)}%`;
         const track=document.createElement('div');
         track.className='profile-track';
-        track.style.color=FAMILIES[key].color;
+        track.style.color=lit?LIT[key]:FAMILIES[key].color;
         const level=document.createElement('div');
         level.className='profile-level';
         level.style.height=`${(share/full*100).toFixed(2)}%`;
@@ -112,8 +121,13 @@
        column drifts around its level on two slow sines and travels to a new
        level on the next set(). Its fills are FAMILIES' colours. Motion stops
        for prefers-reduced-motion, and always with still set; it pauses while a desk is off screen or the
-       tab is hidden. Drawn by the app, the home page and the widget; in Node
-       it is defined, never called. DESIGN.md, "The desk". */
+       tab is hidden. A third argument is a page's own look, drawn in place of
+       that one: the website's, in js/hero, which no store's page loads
+       (2026-12-31). It is called with the canvas and its context and returns
+       two functions: size(width, height, dpr), run whenever the canvas is
+       blank again, which gives each column's family, as its place in
+       FAMILY_ORDER; and draw(levels), a number from 0 to 1 for each column.
+       In Node createDesk is defined, never called. DESIGN.md, "The desk". */
     const createDesk = (function () {
   var FILLS = FAMILY_ORDER.map(function (k) { return FAMILIES[k].color; });
   var SWING = 0.34;   /* how far a column drifts from its level */
@@ -122,12 +136,13 @@
   function mix(a, t) { return 'rgb(' + a.map(function (v) { return Math.round(v + (255 - v) * t); }).join(',') + ')'; }
   function tint(a, al) { return 'rgba(' + a.join(',') + ',' + al + ')'; }
 
-  function create(canvas, still) {
+  function create(canvas, still, look) {
     var reduce = reducedMotion || !!still;   /* still: drawn at its levels, never moving (the widget's cards) */
     var ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return null;
     var W = 0, H = 0, dpr = 1, cols = [], peaks = [], cur = [0,0,0,0,0,0], tgt = cur.slice(), scale = 1;
     var raf = 0, last = 0, seen = true, moved = false;
+    var own = look ? look(canvas, ctx) : null, seats = null;   /* own: the page's look, and its columns' families */
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -135,7 +150,8 @@
       if (!W || !H) return;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var n = 6 * (W < 560 ? 4 : 8);
+      seats = own && own.size(W, H, dpr);
+      var n = own ? seats.length : 6 * (W < 560 ? 4 : 8);
       if (cols.length !== n) {
         cols = []; peaks = [];
         for (var i = 0; i < n; i++) {
@@ -153,6 +169,7 @@
 
     function draw(t) {
       if (!W || !H || !cols.length) return;
+      if (own) return own.draw(seats.map(function (g, i) { return level(i, g, t); }));
       ctx.clearRect(0, 0, W, H);
       var per = cols.length / 6, gap = W < 560 ? 2 : 3, bW = (W - gap * (cols.length - 1)) / cols.length;
       var cell = W < 560 ? 4 : 5, vGap = 2, rows = Math.floor(H / (cell + vGap));
@@ -263,5 +280,5 @@
       return { year: y, month: mo, day: d, days, fresh: days >= -1 && days < FRESH_REPORT_DAYS };
     }
 
-    return Object.freeze({ FRESH_REPORT_DAYS, reportAge, FAMILIES, FAMILY_ORDER, familyShares, tenths, profileLabel, renderBar, createDesk });
+    return Object.freeze({ FRESH_REPORT_DAYS, reportAge, FAMILIES, FAMILY_ORDER, LIT, SPECTRUM, familyShares, tenths, profileLabel, renderBar, createDesk });
 });

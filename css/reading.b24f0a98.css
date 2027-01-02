@@ -35,7 +35,7 @@
 .r-body p > a,.r-body li > a{color:var(--ink)}
 
 /* the short version, before the long one: a raised panel, its points on rules (boxed: the owner's call, 2026-11-18) */
-.r-short{margin:0 0 8px;padding:24px 26px;background:var(--raised);border:1px solid var(--rule)}
+.r-short{margin:0 0 8px;padding:24px 26px;background:var(--raised);border:1px solid var(--rule);border-radius:20px}
 .r-short h2{margin:0 0 14px;font-size:1.625rem;line-height:1.15}
 .r-short :is(ul,ol){margin:0;padding:0;list-style:none}
 .r-short li{margin:0;padding:14px 0;border-bottom:1px solid var(--rule);color:var(--ink)}
@@ -75,12 +75,12 @@
 .r-table .num{color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* a note set apart from the text: raised, on a hairline */
-.r-aside{margin:36px 0;padding:24px;background:var(--raised);border:1px solid var(--rule)}
+.r-aside{margin:36px 0;padding:24px;background:var(--raised);border:1px solid var(--rule);border-radius:20px}
 .r-aside h2{margin:0 0 12px;font-size:1.375rem}
 .r-aside > :last-child{margin-bottom:0}
 
 /* ---- the example lab report (how-to-read-a-coa): a sheet in the site's tones ---- */
-.r-coa-sheet{background:var(--raised);border:1px solid var(--rule)}
+.r-coa-sheet{background:var(--raised);border:1px solid var(--rule);border-radius:var(--r)}
 .r-coa-banner{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;padding:12px 18px;border-bottom:1px solid var(--rule);font-size:.8125rem;font-weight:650}
 .r-coa-banner span + span{color:var(--soft);font-weight:450}
 .r-coa-block{padding:16px 18px 18px}
@@ -154,7 +154,7 @@
 .r-cols > div > p{max-width:33em}
 .r-cols > div > p{margin:0 0 16px}
 .r-cols > div > p:last-child{margin-bottom:0}
-.r-formula{padding:16px 18px;background:var(--raised);border:1px solid var(--rule);color:var(--ink) !important;font-family:var(--display);font-size:1.125rem;overflow-x:auto}
+.r-formula{padding:16px 18px;border-radius:var(--r);background:var(--raised);border:1px solid var(--rule);color:var(--ink) !important;font-family:var(--display);font-size:1.125rem;overflow-x:auto}
 .r-end{padding-bottom:var(--section)}
 .r-end .r-aside{max-width:46em;margin:0}
 .r-aside ul{margin:0;padding-left:1.25em;color:var(--soft)}

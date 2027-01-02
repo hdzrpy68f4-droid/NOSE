@@ -10,11 +10,12 @@
  * Offline; reads files only. PARSER-HANDOFF.md section 13, "One home for the
  * family colours". It checks:
  *   1. exactly one tokens file, css/tokens.<hash>.css (or an edited, unbuilt
- *      css/tokens.css), holding one :root block of the twelve properties -
- *      --citrus, --citrus-text and so on to --herbal-text, in family order,
+ *      css/tokens.css), holding one :root block of the eighteen properties -
+ *      --citrus, --citrus-text and so on to --herbal-text, then --citrus-lit
+ *      to --herbal-lit (the site's near-black look, 2026-12-30), in family order,
  *      each a #RRGGBB colour - and nothing else but comments
- *   2. no other stylesheet or page defines any of the twelve, or writes any
- *      of the six fills or six inks as a colour: #RRGGBB, or an opaque rgb()
+ *   2. no other stylesheet or page defines any of the eighteen, or writes any
+ *      of the six fills, inks or lights as a colour: #RRGGBB, or an opaque rgb()
  *      or rgba(). A translucent tint of a fill (rgba(..., .16)) is a
  *      different colour and is not counted. Every .css and .html in the
  *      tree, skipping node_modules, .git, vendor, b2b-out and wip/ (a stale
@@ -42,7 +43,8 @@ const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
 const FAMILY_KEYS = ['citrus', 'earthy', 'spice', 'pine', 'floral', 'herbal'];
-const NAMES = FAMILY_KEYS.flatMap(f => [`--${f}`, `--${f}-text`]);
+const NAMES = [...FAMILY_KEYS.flatMap(f => [`--${f}`, `--${f}-text`]), ...FAMILY_KEYS.map(f => `--${f}-lit`)];
+const SPECTRUM = ['citrus', 'earthy', 'spice', 'floral', 'herbal', 'pine'];   // the order the site draws the lit six in
 const SKIP_DIRS = new Set(['node_modules', '.git', 'vendor', 'b2b-out', 'wip', '.netlify']);
 const { builtFiles } = require(path.join(ROOT, 'scripts/lib/built.js'));
 const { trackedFiles } = require(path.join(ROOT, 'scripts/lib/tracked.js'));
@@ -65,7 +67,7 @@ const up = s => String(s).toUpperCase();
    nothing .gitignore keeps out (research/), no folder in SKIP_DIRS. */
 const walk = root => trackedFiles(root).filter(f => /\.(css|html)$/.test(f) && !f.split('/').slice(0, -1).some(d => SKIP_DIRS.has(d)));
 
-/* ---- 1. one tokens file, twelve properties, nothing else ---------------- */
+/* ---- 1. one tokens file, eighteen properties, nothing else ---------------- */
 const tokenFiles = builtFiles(path.join(ROOT, 'css'), 'tokens', 'css').map(f => `css/${f}`);
 const tokens = {};
 let tokensPath = null;
@@ -77,7 +79,7 @@ if (check(`one tokens file: ${tokenFiles.join(', ') || 'none'}`, tokenFiles.leng
   const decls = m ? m[1].split(';').filter(Boolean).map(d => d.split(':')) : [];
   const names = decls.map(d => d[0]);
   const colours = decls.every(d => d.length === 2 && /^#[0-9a-fA-F]{6}$/.test(d[1]));
-  check(`${tokensPath} holds one :root block of the twelve properties, in family order, each a #RRGGBB colour, and nothing else`,
+  check(`${tokensPath} holds one :root block of the eighteen properties, in family order, each a #RRGGBB colour, and nothing else`,
         m && colours && JSON.stringify(names) === JSON.stringify(NAMES),
         m ? `found ${names.join(' ')}` : 'not a single :root { ... } block');
   if (m && colours) for (const [n, v] of decls) tokens[n] = up(v);
@@ -85,6 +87,7 @@ if (check(`one tokens file: ${tokenFiles.join(', ') || 'none'}`, tokenFiles.leng
 const haveTokens = NAMES.every(n => tokens[n]);
 const fill = f => tokens[`--${f}`];
 const ink = f => tokens[`--${f}-text`];
+const lit = f => tokens[`--${f}-lit`];
 
 /* ---- 2. no other stylesheet or page defines them or writes them --------- */
 const files = walk(ROOT).filter(f => f !== tokensPath).sort();
@@ -104,21 +107,21 @@ function coloursIn(text) {   // [{ at, rgb: [r, g, b], opaque }]
 const hexOf = rgb => '#' + rgb.map(c => c.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 if (haveTokens) {
-  const twelve = new Map(FAMILY_KEYS.flatMap(f => [[fill(f), `${f}'s fill`], [ink(f), `${f}'s ink`]]));
+  const known = new Map(FAMILY_KEYS.flatMap(f => [[fill(f), `${f}'s fill`], [ink(f), `${f}'s ink`], [lit(f), `${f}'s light`]]));
   const defines = [], writes = [];
   for (const f of files) {
     let text = f.endsWith('.css') ? stripCss(read(f)) : stripHtml(read(f));
     if (AROMA_PAGE.test(f)) text = text.replace(THEME_META, '');
     const lines = text.split('\n');
     lines.forEach((line, i) => {
-      for (const m of line.matchAll(/(--(?:citrus|earthy|spice|pine|floral|herbal)(?:-text)?)\s*:/g))
+      for (const m of line.matchAll(/(--(?:citrus|earthy|spice|pine|floral|herbal)(?:-text|-lit)?)\s*:/g))
         defines.push(`${f}:${i + 1} defines ${m[1]}`);
       for (const c of coloursIn(line))
-        if (c.opaque && twelve.has(hexOf(c.rgb))) writes.push(`${f}:${i + 1} writes ${twelve.get(hexOf(c.rgb))} as ${c.at}`);
+        if (c.opaque && known.has(hexOf(c.rgb))) writes.push(`${f}:${i + 1} writes ${known.get(hexOf(c.rgb))} as ${c.at}`);
     });
   }
-  check(`no other stylesheet or page defines any of the twelve (${files.length} files)`, !defines.length, defines.join('\n        '));
-  check('...or writes any of the six fills or six inks as a colour', !writes.length, writes.join('\n        '));
+  check(`no other stylesheet or page defines any of the eighteen (${files.length} files)`, !defines.length, defines.join('\n        '));
+  check('...or writes any of the six fills, inks or lights as a colour', !writes.length, writes.join('\n        '));
 }
 
 /* ---- 3. every page links the tokens file first --------------------------- */
@@ -144,7 +147,6 @@ if (tokensPath) {
 
 /* ---- 4. the copies that cannot read it ---------------------------------- */
 if (haveTokens) {
-  const fills = FAMILY_KEYS.map(fill);
   const same = (a, b) => JSON.stringify(a.map(up)) === JSON.stringify(b.map(up));
 
   const bars = builtFiles(path.join(ROOT, 'js'), 'aroma-bar', 'js');
@@ -160,6 +162,12 @@ if (haveTokens) {
               || `order ${bar.FAMILY_ORDER}` : `could not load it: ${err}`);
   }
 
+  if (bars.length === 1) {
+    const bar = require(path.join(ROOT, 'js', bars[0]));
+    check(`js/${bars[0]}'s LIT is the six lights, and its SPECTRUM the order the site draws them in`,
+      FAMILY_KEYS.every(f => up(bar.LIT[f]) === lit(f)) && same(bar.SPECTRUM, SPECTRUM), JSON.stringify([bar.LIT, bar.SPECTRUM]));
+  }
+
   const heroes = builtFiles(path.join(ROOT, 'js'), 'hero', 'js');
   /* js/hero's FILLS went on 2026-11-18: the desk moved into js/aroma-bar and takes FAMILIES' colours. */
   check(`js/hero holds no copy of the fills: ${heroes.join(', ') || 'none'}`,
@@ -167,7 +175,7 @@ if (haveTokens) {
 
   const g = /<g\b[^>]*>([\s\S]*?)<\/g>/.exec(read('favicon.svg'));
   const icon = g ? [...g[1].matchAll(/\bfill="([^"]*)"/g)].map(m => m[1]) : [];
-  check("favicon.svg's six bars are the six fills, in family order", same(icon, fills), `found ${JSON.stringify(icon)}`);
+  check("favicon.svg's six bars are the six lights, in the site's order", same(icon, SPECTRUM.map(lit)), `found ${JSON.stringify(icon)}`);
 
   const metas = FAMILY_KEYS.map(f => {
     const found = [...read(`aromas/${f}/index.html`).matchAll(/<meta\s+name="theme-color"\s+content="([^"]*)"/g)].map(m => m[1]);

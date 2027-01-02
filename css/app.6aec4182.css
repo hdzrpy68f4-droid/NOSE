@@ -10,7 +10,7 @@
 /* the matcher keeps css/shell's 1160px measure: the camera preview is sized by
    it, and the QR reader stopped reading the test code when the preview grew
    (test/input-paths-test.mjs, 2026-11-16) */
-:root{--max:1160px}
+:root{--max:1160px;--gutter:40px}
 
 h1,h2,h3{letter-spacing:-.035em}
 label{display:block;font-weight:700;font-size:.8125rem}
@@ -81,21 +81,18 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .scanner-reader:empty::before{content:"Camera preview appears here";color:var(--soft);font-size:.875rem}
 .scanner-reader video{width:100% !important;height:auto !important;object-fit:cover}
 .scanner-reader img{max-width:100%}
-/* the matcher's camera preview fills its box on a phone (2026-11-17). The
-   box is square, and the video is pinned in it, asked for object-fit:
-   contain. iOS Safari draws a live camera fitted whole inside a square as
-   wide as the video, whatever object-fit, height or a transform say (the
-   owner's iPhone drew a 480x640 picture 265x354 in a 354px-wide video, in a
-   4:3, a portrait and a square box alike), so js/nose (fillPreview) makes
-   the video a larger square, wide enough that the fitted picture covers the
-   box, which clips the rest; every browser draws it the same way.
-   The scanner decodes a copy of each frame sized from the video's size on
-   the page, measured when the video starts playing - so the larger square
-   also gives it a sharper copy (13-records, "The camera works on the
-   owner's iPhone"). 720px is js/nose's PHONE: change the two together. */
+/* On a phone the camera's box is a square, and js/nose fills it: it draws the
+   middle of each frame on .scanner-view, over the video, as iOS Safari paints
+   a live camera at a size of its own (fillPreview says more). The video under
+   it is a square 4/3 the box's: the scanner decodes a copy of each frame sized
+   from the video's size on the page, so a larger one gives it a sharper copy
+   (13-records, "The camera works on the owner's iPhone"). 720px is js/nose's
+   PHONE: change the two together. */
+.scanner-view{display:none}
 @media (max-width:720px){
   [data-page="app"] .scanner-reader{position:relative;display:block;min-height:0;aspect-ratio:1 / 1;max-height:none}
-  [data-page="app"] .scanner-reader video{position:absolute;inset:0;width:100% !important;height:100% !important;object-fit:contain}
+  [data-page="app"] .scanner-reader video{position:absolute;left:calc(-50% / 3 - 1px);top:calc(-50% / 3 - 1px);width:calc(400% / 3 + 2px) !important;height:calc(400% / 3 + 2px) !important;max-width:none;object-fit:contain}
+  .scanner-view{display:block;position:absolute;inset:0;width:100%;height:100%}
 }
 .camera-picker{margin-top:12px}
 .camera-picker label{display:block;margin-bottom:6px;font-size:.8125rem;font-weight:700}
@@ -141,7 +138,7 @@ select,input,textarea{width:100%;margin-top:7px;min-height:46px;padding:10px 12p
 .badge{display:inline-flex;align-items:center;justify-content:center;min-height:0;padding:6px 10px;border:1px solid var(--rule);border-radius:var(--r);font-size:.9375rem;line-height:1.25;text-align:center}
 .profile-label{margin:16px 0 7px;color:var(--soft);font-size:.9375rem}
 .score-row{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:16px;margin-top:20px;padding-top:20px;border-top:1px solid var(--rule)}
-.score{font-family:var(--display);font-size:3.125rem;font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1}
+.score{font-family:var(--display);font-size:3.5rem;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1}
 .score small{font-size:1.375rem}
 .score-label{margin-bottom:3px;font-weight:800}
 .score-copy{margin:0;color:var(--soft);font-size:.875rem;line-height:1.5}

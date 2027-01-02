@@ -11,7 +11,7 @@
 
   /* Classes, not inline styles: CSP style-src 'self' blocks style="" attrs,
      which was silently rendering these bars colourless. */
-  var fam  = ['citrus','earthy','spice','pine','floral','herbal'];
+  var fam  = ['citrus','earthy','spice','floral','herbal','pine'];
   var bars = fam.map(function (n) { return '<i class="ag-' + n + '"></i>'; }).join('');
 
   var ask =

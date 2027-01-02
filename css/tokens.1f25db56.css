@@ -1,7 +1,9 @@
 /* NOSE - the six aroma families' colours, defined here and nowhere else in CSS.
  *
  * --<family> is the family's fill, --<family>-text its ink: the colour its
- * words take on a light background. Every page links this file before any
+ * words take on a light background, --<family>-lit its light: the colour it
+ * glows in on the site's near-black screens (2026-12-30), where every meter,
+ * bar and dot takes it. Every page links this file before any
  * other stylesheet, so css/world, css/agegate and each page's own sheet read
  * these variables. build.sh fingerprints it: css/tokens.<hash>.css.
  *
@@ -10,7 +12,7 @@
  *   js/aroma-bar's FAMILIES   color and text; it also runs inside the
  *                             dispensary widget on a store's page, where this
  *                             file is not loaded
- *   js/hero's FILLS           the home page's canvas, drawn by script
+ *   js/aroma-bar's LIT        the lit six, for the equalizers drawn by script
  *   favicon.svg               an image file
  *   the six aroma pages'      <meta name="theme-color">, an attribute the
  *   theme-color               browser reads before any stylesheet
@@ -31,4 +33,10 @@
   --floral-text:#4E3878;
   --herbal:#4E8D99;
   --herbal-text:#2C565E;
+  --citrus-lit:#FFD34E;
+  --earthy-lit:#FF9B35;
+  --spice-lit:#FF5C49;
+  --pine-lit:#00D69A;
+  --floral-lit:#9B62FF;
+  --herbal-lit:#00C9E8;
 }

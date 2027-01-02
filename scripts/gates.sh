@@ -259,6 +259,9 @@ gate 'b2b release'    'b2b-release clean'        '^b2b-release clean$' \
 # rewritten pages, the vendored QR library. Headless Chromium; see the header.
 gate 'input paths'    'input-paths clean'        '^input-paths clean$' \
   node test/input-paths-test.mjs
+# The home page's desk, loudness card, comparison and picks.
+gate 'home page'      'home-page clean'          '^home-page clean$' \
+  node test/home-page-test.mjs
 # Signing in as a person does, on two devices: sign-up and reset by code, "Log out on
 # every device", the palate loading back, the limits. The real pages and account
 # functions; Supabase and Blobs stood in for. Needs openssl (a throwaway certificate).

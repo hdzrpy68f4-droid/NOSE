@@ -233,9 +233,16 @@ done
 # Referenced by every page's <link rel="icon">.
 [ -f "./favicon.svg" ] || { echo "FAIL: missing /favicon.svg"; fail=1; }
 
+# The picture a page is shared with. /images/* is cached for a year, so a new
+# card takes a new name, and a page left naming one that is gone would be
+# shared with no picture: nothing on the page itself would show it.
+mapfile -t SHARED < <(grep -ohE 'https://nose-app\.com/images/[^"]+' "${HTML[@]}" | sort -u)
+[ ${#SHARED[@]} -gt 0 ] || { echo "FAIL: no page names a sharing picture"; fail=1; }
+for ref in "${SHARED[@]}"; do
+  [ -f ".${ref#https://nose-app.com}" ] || { echo "FAIL: missing ${ref#https://nose-app.com}"; fail=1; }
+done
+
 # Progressive enhancement — warn only.
-[ -f "./images/og-card.jpg" ] \
-  || echo "warn: missing /images/og-card.jpg (link previews will render bare)"
 [ -f "./apple-touch-icon.png" ] \
   || echo "warn: missing /apple-touch-icon.png (iOS home-screen icon)"
 
