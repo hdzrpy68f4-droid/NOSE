@@ -202,12 +202,6 @@ promise that NOSE keeps nothing.
   2026-11-17): the library measures the video once, when it starts playing;
   the box, and the video with it, changes size when the phone turns. Pressing
   "Restart camera" measures again. Not seen; follows from the library's code.
-- **The camera picture the page now draws has not been seen on the owner's
-  iPhone** (13-records, "The camera picture drawn by the page, and a new
-  sharing card", 2027-01-01). No browser in the gates paints a camera as that
-  phone does. Look for three things: it fills the square, it is upright, and a
-  code still reads. If it is wrong, start from a screenshot: what the canvas
-  shows is what the camera's frames hold.
 - **How `novelty` was verified, 2026-09-23.** No npm here: the gates ran on
 pdfjs-dist 5.7.284 standing in for unpdf (56/3, 56/0, clean, 4.124/0.944 on the
 untouched branch first), PGlite's API over a throwaway Postgres 16 cluster, and
