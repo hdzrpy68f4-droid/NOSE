@@ -19,7 +19,7 @@
 /images/og-card.jpg    /images/og-card-2.jpg    301
 
 # Fingerprinted bundle: keep the unhashed path working if anything references it.
-/js/nose.js  /js/nose.76c84c21.js  302
+/js/nose.js  /js/nose.37e737bb.js  302
 
 # Netlify serves /404.html automatically for unmatched paths.
 

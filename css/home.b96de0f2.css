@@ -101,9 +101,9 @@ h2{margin-bottom:0;font-size:clamp(2.125rem,4.7vw,3.75rem);line-height:1.04;lett
 .compare-grid h2{max-width:none;font-size:clamp(2.375rem,4.7vw,4rem);letter-spacing:-.055em;line-height:1}
 .compare-grid h2 span{display:block}
 .compare-panel{padding:clamp(20px,2.6vw,36px)}
-.compare-jar + .compare-jar{margin-top:26px}
-.compare-jar label{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px;font-size:.9375rem;color:var(--soft)}
-.compare-jar select{min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--soft);border-radius:var(--r);background:var(--field);color:var(--ink);font-weight:500}
+.compare-jar label{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px;font-size:.9375rem;color:var(--soft)}
+/* height: iOS Safari puts a smaller min-height of its own on a picker, in place of the page's */
+.compare-jar select{min-width:0;height:44px;padding:0 12px;border:1px solid var(--soft);border-radius:var(--r);background:var(--field);color:var(--ink);font-weight:500}
 .score-row{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;margin-top:26px;padding-top:26px;border-top:1px solid var(--rule)}
 .score{font-weight:600;font-size:4.5rem;line-height:.9;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
 .score-label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:1.125rem;letter-spacing:-.02em}
@@ -124,7 +124,7 @@ h2{margin-bottom:0;font-size:clamp(2.125rem,4.7vw,3.75rem);line-height:1.04;lett
 .pills [data-family="pine"]{--key:var(--pine-lit)}
 .pills [data-family="floral"]{--key:var(--floral-lit)}
 .pills [data-family="herbal"]{--key:var(--herbal-lit)}
-.pills .note-btn[aria-pressed="true"]{border-color:var(--key);background:color-mix(in srgb,var(--key) 13%,var(--field));color:var(--ink);box-shadow:0 0 26px -6px var(--key)}
+.pills .note-btn[aria-pressed="true"]{border-color:var(--key);background:color-mix(in srgb,var(--key) 13%,var(--field));color:var(--ink);box-shadow:0 0 10px -4px var(--key)}   /* its light ends short of the next pill, 8px away */
 .pills .note-btn[aria-pressed="true"] .note-tick{opacity:1;box-shadow:0 0 10px var(--key)}
 .picks-limit{margin:12px 0 0;color:var(--ink);font-size:.875rem}
 .picks-limit:empty{display:none}

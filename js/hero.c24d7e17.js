@@ -15,8 +15,8 @@
  *     NoseDesk.create), and the home page's picker (NoseDesk.ribbon).
  *   - a reading page's worked examples: a canvas.result-eq with data-shares,
  *     six whole percents in family order, full at 60% as the matcher's are.
- * The printed figures beside a desk are exact; the motion is a meter's shimmer
- * around them.
+ * The printed figures beside a desk are exact, and so are its columns once it
+ * has come to rest.
  */
 (function () {
   var BAR = window.NoseBar;
@@ -25,22 +25,89 @@
   var LIGHT = SPECTRUM.map(function (k) { return [1, 3, 5].map(function (i) { return parseInt(BAR.LIT[k].slice(i, i + 2), 16); }); });
   function tint(rgb, alpha) { return 'rgba(' + rgb.join(',') + ',' + alpha + ')'; }
   function layer() { return document.createElement('canvas'); }
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---- the website's desk: rounded segments in one sweep of colour -------
      Each look's numbers are a pair, for a desk under 560px and for a wider
      one, and are read again whenever the desk is resized or turned. cell is a
      segment's height, row the space above it, gap the space beside it and halo
      how far its light spreads (px); per is the columns to a family, else as
-     many as keep a segment's shape; floor is the part of the height a matte
-     mirror gets, and with it the desk leans; head is the room above a full
-     column (px). A canvas wider than its box hangs out at both sides. Only
-     light goes there, and into the head. */
+     many as keep a segment's shape; floor is the part of the height the matte
+     mirror gets; head is the room above a full column (px). A canvas wider
+     than its box hangs out at both sides. Only light goes there, and into
+     the head. */
   var LOOKS = {
     opening: { cell: [8, 12], row: [3, 3], gap: [3, 4], halo: [18, 34], per: [3, 3], floor: .28, head: 0 },   /* the home page's first screen */
-    matcher: { cell: [8, 10], row: [3, 3], gap: [3, 4], halo: [18, 20], floor: .25, head: 16 },
-    flat: { cell: [5, 5], row: [2, 3], gap: [3, 3], halo: [18, 34], per: [4, 8], floor: 0, head: 0 }
+    matcher: { cell: [8, 10], row: [3, 3], gap: [3, 4], halo: [18, 20], floor: .25, head: 16 }   /* every other desk */
   };
-  function create(canvas, name) { return BAR.createDesk(canvas, false, lit(LOOKS[name] || LOOKS.flat)); }
+
+  /* A desk plays when it comes on the screen: its columns rise and swing, calm
+     down, and stop at their true levels, to be read and compared. It plays again
+     when it is scrolled back to; a new jar only moves the columns to its own
+     levels. The key over a desk (css/world, .desk-key) shows each family's figure
+     over its columns, on every desk of its section or figure at once, and then
+     they come straight to rest. word() says how a figure reads: a share of the
+     jar's aroma in whole percent, unless the page prints another under the desk. A
+     picture of a desk (aria-hidden) has no key. With motion reduced a desk never
+     plays. */
+  var PLAY = 3, SWING = .6, DARK = [0,0,0,0,0,0];   /* seconds, the last half second too little to see; how far a column swings at first, of its level */
+  function swing(i, t) { return .6 * Math.sin(t * (4.5 + i * 7 % 5 * .6) + i * 2.4) + .4 * Math.sin(t * (8 + i * 3 % 7 * .7) + i * 4.7); }
+  function pressed(key) { return !!key && key.getAttribute('aria-pressed') === 'true'; }
+  function percent(share) { return Math.round(share * 100) + '%'; }
+
+  function create(canvas, name, word) {
+    var own, key = null, seats = [], given = DARK, goal = DARK, at = DARK, played = 0, last = 0, rest = false;
+    var seed = Math.random() * 60, watched = 'IntersectionObserver' in window, here = !watched;
+    var desk = BAR.createDesk(canvas, false, function (canvas, ctx) {
+      own = lit(LOOKS[name])(canvas, ctx);
+      return {
+        size: function (w, h, dpr) { rest = false; return seats = own.size(w, h, dpr); },
+        draw: function () {
+          var now = performance.now() / 1000, dt = Math.min(.1, now - last), left; last = now;
+          if (rest) return;
+          if (still) { at = goal; played = PLAY; }
+          else if ((here || pressed(key)) && !document.getElementById('nose-ag')) {   /* not behind the age question */
+            played = Math.min(PLAY, played + dt * (pressed(key) ? 10 : 1));
+            at = goal.every(function (v, g) { return Math.abs(v - at[g]) < .01; }) ? goal : at.map(function (v, g) { return v + (goal[g] - v) * Math.min(1, dt * 7); });
+          }
+          left = 1 - played / PLAY; left = SWING * left * left * (3 - 2 * left);
+          own.draw(seats.map(function (g, i) { return Math.min(1, at[g] * (1 + left * swing(i, now + seed))); }));
+          rest = at === goal && played === PLAY;
+          if (key) tell();
+        }
+      };
+    });
+    if (!desk) return null;
+    /* A page is not told when the browser drops its canvases' pictures, as an
+       iPhone may in the background: a moment after it is back on the screen, a
+       desk is painted anew. */
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { own.forget(); desk.resize(); }, 300); });
+    if (watched && !still) new IntersectionObserver(function (seen) {
+      var e = seen[seen.length - 1];
+      if (!e.isIntersecting) { here = rest = false; played = 0; at = DARK; }
+      else if (2 * e.intersectionRect.height >= Math.min(e.boundingClientRect.height, innerHeight)) here = true;   /* half the desk, or half a screen lower than that */
+    }, { threshold: [0, .1, .2, .3, .4, .5, .6] }).observe(canvas);
+    function tell() {
+      key.classList.toggle('is-still', rest);
+      if (rest) [].forEach.call(key.children, function (b, f) {
+        var g = ORDER.indexOf(SPECTRUM[f]);
+        b.textContent = (word || percent)(given[g]); b.style.marginBottom = own.top(f, goal[g]) + 'px';
+      });
+    }
+    var place = canvas.closest('section,figure'), set = desk.set;
+    if (place && !canvas.parentNode.closest('[aria-hidden="true"]')) {
+      key = document.createElement('button');
+      key.type = 'button'; key.className = 'desk-key'; key.setAttribute('aria-label', 'Show %'); key.setAttribute('aria-pressed', 'false');
+      SPECTRUM.forEach(function () { key.append(document.createElement('b')); });
+      key.addEventListener('click', function () {
+        var on = String(!pressed(key));
+        [].forEach.call(place.querySelectorAll('.desk-key'), function (k) { k.setAttribute('aria-pressed', on); });
+      });
+      canvas.after(key);
+    }
+    desk.set = function (levels, full) { rest = false; given = levels; goal = levels.map(function (v) { return Math.min(1, v / full); }); set(levels, full); };
+    return desk;
+  }
 
   /* the colour at u, from 0 to 1 across the desk: each family's own at the
      middle of its channel, and an even fade from there to the next one's */
@@ -52,7 +119,7 @@
   function lit(look) {
     return function (canvas, ctx) {
       var W, H, dpr, side, wide, n, cell, row, gap, halo, step, bW, base, floor, rows, rise, tall;
-      var soft = layer(), glass = layer(), sheets = null, fits = '', shown = '', less = look.floor ? .1 : 0;
+      var soft = layer(), glass = layer(), sheets = null, fits = '', shown = '', less = .1;
 
       function size(w, h, d) {
         var s = w < 560 ? 0 : 1, seats = [];
@@ -65,7 +132,7 @@
         /* the angle: the ground climbs to the right, and the far end is a little
            smaller. Only heights lean, so a column stays over its label, and every
            column keeps the same number of rows. */
-        rise = look.floor ? Math.min(.04 * wide, less * base) : 0;
+        rise = Math.min(.04 * wide, less * base);
         shown = '';
         if (fits !== (fits = [W, H, side, dpr].join())) sheets = null;
         for (var i = 0; i < n; i++) seats.push(ORDER.indexOf(SPECTRUM[Math.floor(i * 6 / n)]));
@@ -73,23 +140,25 @@
       }
       function ground(x) { return base - rise * x / wide; }
       function shrink(x) { return 1 - less * x / wide; }
+      /* how far over the foot of the desk a family's figure stands at a level (px) */
+      function top(f, level) { var mid = (f + .5) * wide / 6; return H - ground(mid) + Math.round(level * rows) * step * shrink(mid) + 4; }
 
       function draw(levels) {
         var on = levels.map(function (v) { return Math.round(v * rows); });
-        /* the unlit segments: always there on a flat desk, and on a leaning one
-           only while nothing plays, so that it is never an empty strip */
-        var rest = look.floor ? Math.max(0, 1 - 8 * Math.max.apply(null, levels)) : 1;
+        /* the unlit segments: only while nothing plays, so that the desk is
+           never an empty strip */
+        var rest = Math.max(0, 1 - 8 * Math.max.apply(null, levels));
         var now = on.join(' ') + ' ' + rest.toFixed(2);
         if (now === shown) return;   /* no segment has changed since the last frame */
         shown = now; sheets = sheets || paint();
         glow(on);
         ctx.clearRect(0, 0, W, H);
-        if (floor) {   /* the near edge of the glass */
-          var edge = ctx.createLinearGradient(0, 0, W, 0);
-          edge.addColorStop(0, 'rgba(255,255,255,0)'); edge.addColorStop(.12, 'rgba(255,255,255,.2)'); edge.addColorStop(.8, 'rgba(255,255,255,.12)'); edge.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.save(); ctx.transform(1, -rise / wide, 0, 1, 0, base + rise * side / wide);
-          ctx.fillStyle = edge; ctx.fillRect(0, 2.5, W, 1); ctx.restore();
-        }
+        /* the near edge of the glass */
+        var edge = ctx.createLinearGradient(0, 0, W, 0);
+        edge.addColorStop(0, 'rgba(255,255,255,0)'); edge.addColorStop(.12, 'rgba(255,255,255,.2)'); edge.addColorStop(.8, 'rgba(255,255,255,.12)'); edge.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.save(); ctx.transform(1, -rise / wide, 0, 1, 0, base + rise * side / wide);
+        ctx.fillStyle = edge; ctx.fillRect(0, 0, W, 1); ctx.restore();
+        mirror(on);
         ctx.drawImage(soft, 0, 0, soft.width * 4, soft.height * 4);
         /* the segments, copied pixel for pixel: a cut falls in the gap above its row */
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -123,20 +192,18 @@
           g.setTransform(dpr, 0, 0, dpr, 0, sheet * tall);
           fill(sweep, sheet < 2 ? 1 : .085);
           if (sheet < 2) fill(shade, 1);
-          if (sheet === 1) fill('#fff', look.floor ? .1 : .42);
+          if (sheet === 1) fill('#fff', .1);
         }
         return c;
       }
 
-      /* The glow, the mirror and the halo, has no fine detail: it is drawn at a
-         quarter of the size and scaled up in one go, which a phone can do on
-         every frame. */
+      /* The halo has no fine detail: it is drawn at a quarter of the size and
+         scaled up in one go, which a phone can do on every frame. */
       function glow(on) {
         var q = soft.getContext('2d'), w = Math.ceil(W / 4), h = Math.ceil(H / 4);
         if (soft.width !== w || soft.height !== h) { soft.width = w; soft.height = h; }
         q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, w, h); q.scale(1 / 4, 1 / 4);
-        if (floor) mirror(q, on);
-        q.save();   /* the halo: drawn off the canvas, so only its shadow lands */
+        q.save();   /* drawn off the canvas, so only its shadow lands */
         q.shadowOffsetX = 20000 / 4; q.shadowBlur = halo / 4; q.fillStyle = '#000';
         on.forEach(function (lights, i) {
           if (!lights) return;
@@ -149,8 +216,10 @@
 
       /* A matte mirror: one soft streak under each column, as tall as the column
          up to the depth of the floor. Drawn very small and scaled up, which is
-         the blur (canvas filters are missing from older Safari). */
-      function mirror(to, on) {
+         the blur (canvas filters are missing from older Safari). It starts behind
+         the columns' feet: an iPhone cuts the edge of a slanted picture in whole
+         pixels, and a gap there opened and closed in steps. */
+      function mirror(on) {
         var PER = 4, g = glass.getContext('2d'), one = wide / n;
         if (glass.width !== (n + 2) * PER) { glass.width = (n + 2) * PER; glass.height = 32; }
         g.clearRect(0, 0, glass.width, glass.height);
@@ -160,13 +229,13 @@
           [[0, .66], [.15, .46], [.5, .2], [1, 0]].forEach(function (p) { wash.addColorStop(p[0], tint(hue((i + .5) / n), p[1])); });
           g.fillStyle = wash; g.fillRect((i + 1) * PER + .15, 0, PER - .3, deep);
         });
-        to.save();
-        to.transform(1, -rise / wide, 0, 1, side, base);
-        to.drawImage(glass, -one, 3, wide + 2 * one, floor - 3);
-        to.restore();
+        ctx.save();
+        ctx.transform(1, -rise / wide, 0, 1, side, base);
+        ctx.drawImage(glass, -one, -1, wide + 2 * one, floor + 1);
+        ctx.restore();
       }
 
-      return { size: size, draw: draw };
+      return { size: size, draw: draw, top: top, forget: function () { fits = ''; } };
     };
   }
 
@@ -174,7 +243,6 @@
   function ribbon(canvas) {
     var ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return null;
-    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var goal = SPECTRUM.map(function () { return .8; }), now = goal.slice(), raf = 0, seen = true, W = 0, H = 0;
     function draw(t) {
       ctx.clearRect(0, 0, W, H);
@@ -237,7 +305,8 @@
       return { id: p.id, name: p.name, sub: p.subtitle, fam: fam, total: total, terps: p.terps };
     });
     jars.sort(function (a, b) { return (b.id === FIRST) - (a.id === FIRST); });
-    var desk = create(canvas, 'opening');
+    function weight(v) { return v ? v.toFixed(2) + '%' : '0%'; }
+    var desk = create(canvas, 'opening', weight);
     if (!desk) return;
     var at = 0, vals = document.querySelectorAll('.ch-val');   /* in SPECTRUM order, as the page lists them */
 
@@ -262,7 +331,7 @@
       byId('jarName').textContent = j.name;
       byId('jarSub').textContent = j.sub;
       ['vol', 'loudVol'].forEach(function (id) { byId(id).textContent = j.total.toFixed(2); });
-      SPECTRUM.forEach(function (k, n) { var v = j.fam[ORDER.indexOf(k)]; if (vals[n]) vals[n].textContent = v ? v.toFixed(2) + '%' : '0%'; });
+      SPECTRUM.forEach(function (k, n) { if (vals[n]) vals[n].textContent = weight(j.fam[ORDER.indexOf(k)]); });
       cells.forEach(function (c, n) {
         var mid = (n + .5) / 10, on = mid < j.total;
         c.className = on ? 'on bg-' + SPECTRUM[ends.findIndex(function (e) { return mid < e; })] : '';
@@ -294,7 +363,7 @@
      DOMContentLoaded, so the home page waits for that. */
   function examples() {
     [].forEach.call(document.querySelectorAll('canvas.result-eq[data-shares]'), function (c) {
-      var desk = create(c);
+      var desk = create(c, 'matcher');
       if (desk) desk.set(c.getAttribute('data-shares').split(',').map(function (v) { return v / 100; }), 0.6);
     });
   }
